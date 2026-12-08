@@ -8,6 +8,7 @@ import {
 	Database,
 	Gauge,
 	Lock,
+	Pencil,
 	RefreshCw,
 	Route as RouteIcon,
 	Server,
@@ -35,6 +36,10 @@ import { SearchInput } from "@/components/asharca/search-input";
 import { StatusBadge } from "@/components/asharca/status-badge";
 import { Toolbar } from "@/components/asharca/toolbar";
 import { Sparkline } from "@/components/charts/sparkline";
+import {
+	DeviceAliasDrawer,
+	type DeviceAliasTarget,
+} from "@/components/gateway/device-alias-drawer";
 import { RulesWorkbench } from "@/components/gateway/rules-workbench";
 import {
 	Alert,
@@ -66,6 +71,7 @@ import {
 	useCloseGatewayConnection,
 	useGatewayConfig,
 	useGatewayConnections,
+	useGatewayDevices,
 	useGatewayProviders,
 	useGatewayProxies,
 	useGatewayRuleProviders,
@@ -118,6 +124,7 @@ function delayTone(delay: number, alive: boolean) {
 const EMPTY_SPARK: number[] = [0, 0];
 const EMPTY_PROVIDERS: gateway.ProviderSummary[] = [];
 const EMPTY_SYNC_LOGS: gateway.SyncLogEntry[] = [];
+const EMPTY_DEVICES: gateway.DeviceAlias[] = [];
 
 function MihomoPage() {
 	const navigate = useNavigate();
@@ -126,8 +133,19 @@ function MihomoPage() {
 	const [ruleProviderSearch, setRuleProviderSearch] = useState("");
 	const [connSearch, setConnSearch] = useState("");
 	const [closeAllOpen, setCloseAllOpen] = useState(false);
+	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(null);
+	const [aliasOpen, setAliasOpen] = useState(false);
 	const [speedHistory, setSpeedHistory] = useState<number[]>([]);
 	const [origin, setOrigin] = useState("");
+	const devicesQuery = useGatewayDevices(tab === "connections");
+
+	const deviceMap = useMemo(() => {
+		const map = new Map<string, gateway.DeviceAlias>();
+		for (const d of devicesQuery.data?.devices ?? EMPTY_DEVICES) {
+			map.set(d.ip, d);
+		}
+		return map;
+	}, [devicesQuery.data]);
 
 	const statusQuery = useGatewayStatus(4000);
 	const configQuery = useGatewayConfig();
@@ -193,6 +211,9 @@ function MihomoPage() {
 				c.host.toLowerCase().includes(q) ||
 				c.dest_ip.toLowerCase().includes(q) ||
 				c.source_ip.toLowerCase().includes(q) ||
+				(c.device_name ?? "").toLowerCase().includes(q) ||
+				(c.device_site ?? "").toLowerCase().includes(q) ||
+				(c.inbound_name ?? "").toLowerCase().includes(q) ||
 				c.outbound.toLowerCase().includes(q) ||
 				c.rule_group.toLowerCase().includes(q) ||
 				c.process.toLowerCase().includes(q),
@@ -275,13 +296,48 @@ function MihomoPage() {
 				key: "source_ip",
 				header: "来源",
 				sortable: true,
-				width: "160px",
-				cell: (c) => (
-					<span className="truncate text-muted-foreground">
-						{c.source_ip || "—"}
-						{c.process ? ` · ${c.process}` : ""}
-					</span>
-				),
+				width: "220px",
+				cell: (c) => {
+					const alias = deviceMap.get(c.source_ip);
+					const displayName =
+						c.device_name || alias?.display_name || c.source_ip || "—";
+					const site = c.device_site || alias?.site;
+					return (
+						<div className="min-w-0">
+							<div className="flex items-center gap-1.5">
+								<span className="truncate font-medium" title={displayName}>
+									{displayName}
+								</span>
+								{site && (
+									<Badge tone="neutral" className="shrink-0 text-[10px]">
+										{site}
+									</Badge>
+								)}
+								{c.source_ip && (
+									<IconButton
+										label={`编辑 ${c.source_ip} 备注`}
+										icon={<Pencil className="size-3" />}
+										onClick={() => {
+											setAliasTarget({
+												ip: c.source_ip,
+												customName: alias?.custom_name,
+												dhcpHostname: alias?.dhcp_hostname,
+												routerComment: alias?.router_comment,
+												site,
+											});
+											setAliasOpen(true);
+										}}
+									/>
+								)}
+							</div>
+							<p className="truncate font-mono text-[11px] text-muted-foreground">
+								{c.source_ip || "—"}
+								{c.inbound_name ? ` · ${c.inbound_name}` : ""}
+								{c.process ? ` · ${c.process}` : ""}
+							</p>
+						</div>
+					);
+				},
 			},
 			{
 				key: "rule_group",
@@ -853,6 +909,12 @@ function MihomoPage() {
 						)}
 					</TabsContent>
 				</Tabs>
+
+				<DeviceAliasDrawer
+					open={aliasOpen}
+					onOpenChange={setAliasOpen}
+					target={aliasTarget}
+				/>
 
 				<ConfirmDialog
 					open={closeAllOpen}

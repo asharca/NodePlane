@@ -209,11 +209,15 @@ export function useTrafficTimeseries(params: gateway.TrafficRangeParams) {
 	});
 }
 
-export function useTrafficBreakdown(params: gateway.TrafficBreakdownParams) {
+export function useTrafficBreakdown(
+	params: gateway.TrafficBreakdownParams,
+	enabled = true,
+) {
 	return useQuery({
 		queryKey: queryKeys.trafficBreakdown({ ...params }),
 		queryFn: () => client.gateway.GetTrafficBreakdown(params),
-		refetchInterval: 15_000,
+		enabled,
+		refetchInterval: enabled ? 15_000 : false,
 	});
 }
 
@@ -224,5 +228,58 @@ export function useClearTraffic() {
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: ["gateway", "traffic"] });
 		},
+	});
+}
+
+export function useGatewayDevices(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayDevices(),
+		queryFn: () => client.gateway.ListDevices(),
+		enabled,
+		staleTime: 60_000,
+	});
+}
+
+export function useUpsertDeviceAlias() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			ip,
+			custom_name,
+			site,
+		}: {
+			ip: string;
+			custom_name: string;
+			site: string;
+		}) => client.gateway.UpsertDeviceAlias(ip, { custom_name, site }),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayDevices() });
+			void qc.invalidateQueries({ queryKey: ["gateway", "traffic"] });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayConnections() });
+		},
+	});
+}
+
+export function useSyncDHCPDevices() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: () => client.gateway.SyncDHCPDevices(),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayDevices() });
+			void qc.invalidateQueries({ queryKey: ["gateway", "traffic"] });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayConnections() });
+		},
+	});
+}
+
+export function useGatewayProxyAccounts(
+	params: gateway.ProxyAccountsParams,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: queryKeys.gatewayProxyAccounts({ ...params }),
+		queryFn: () => client.gateway.ListProxyAccounts(params),
+		enabled,
+		refetchInterval: enabled ? 15_000 : false,
 	});
 }

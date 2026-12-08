@@ -49,6 +49,12 @@ services:
       MIHOMO_API_URL: ${MIHOMO_API_URL:-http://host.docker.internal:9090}
       MIHOMO_SECRET: ${MIHOMO_SECRET:-}
       MIHOMO_CONFIG_PATH: ${MIHOMO_CONFIG_PATH:-}
+      ROUTEROS_MCP_URL: ${ROUTEROS_MCP_URL:-}
+      ROUTEROS_MCP_TOKEN: ${ROUTEROS_MCP_TOKEN:-}
+      ROUTEROS_MCP_DEVICES: ${ROUTEROS_MCP_DEVICES:-guiyang,zhuhailu}
+      HYSTERIA_STATS_ENDPOINTS: ${HYSTERIA_STATS_ENDPOINTS:-}
+      HYSTERIA_STATS_SECRET: ${HYSTERIA_STATS_SECRET:-}
+      SUI_DB_PATH: ${SUI_DB_PATH:-}
     volumes:
       - ./deploy/infra.config.json:/etc/encore/infra-config.json
     extra_hosts:

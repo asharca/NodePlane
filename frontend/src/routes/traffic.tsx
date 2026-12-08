@@ -1,14 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Filter, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Filter, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
 import { EmptyState } from "@/components/asharca/empty-state";
+import { IconButton } from "@/components/asharca/icon-button";
 import { Page, PageHeader } from "@/components/asharca/page";
 import { Panel } from "@/components/asharca/panel";
 import { Progress } from "@/components/asharca/progress";
+import { StatusBadge } from "@/components/asharca/status-badge";
 import { LineChart } from "@/components/charts/line-chart";
 import { Sparkline } from "@/components/charts/sparkline";
+import {
+	DeviceAliasDrawer,
+	type DeviceAliasTarget,
+} from "@/components/gateway/device-alias-drawer";
 import {
 	Alert,
 	AlertAction,
@@ -29,6 +35,9 @@ import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
 import {
 	useClearTraffic,
+	useGatewayDevices,
+	useGatewayProxyAccounts,
+	useSyncDHCPDevices,
 	useTrafficBreakdown,
 	useTrafficSummary,
 	useTrafficTimeseries,
@@ -45,12 +54,37 @@ const DIMENSIONS = [
 	{ id: "host", label: "目标域名" },
 	{ id: "source_ip", label: "来源设备 IP" },
 	{ id: "process", label: "进程" },
+	{ id: "proxy_accounts", label: "远程代理账号" },
 ] as const;
 
 type DimensionId = (typeof DIMENSIONS)[number]["id"];
 
+const ACCOUNT_SOURCES = [
+	{ id: "all", label: "全部来源" },
+	{ id: "s-ui", label: "s-ui" },
+	{ id: "hysteria2", label: "Hysteria2" },
+] as const;
+
+type AccountSourceId = (typeof ACCOUNT_SOURCES)[number]["id"];
+
 const EMPTY_POINTS: gateway.TrafficSeriesPoint[] = [];
 const EMPTY_ROWS: gateway.TrafficBreakdownRow[] = [];
+const EMPTY_ACCOUNTS: gateway.ProxyAccountItem[] = [];
+const EMPTY_SOURCES: gateway.ProxySourceStatus[] = [];
+const EMPTY_DEVICES: gateway.DeviceAlias[] = [];
+
+function formatTimeAgo(iso: string) {
+	if (!iso) return "—";
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "—";
+	return d.toLocaleString("zh-CN", {
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false,
+	});
+}
 
 function formatBucketLabel(iso: string, longRange: boolean) {
 	const d = new Date(iso);
@@ -74,6 +108,9 @@ function formatBucketLabel(iso: string, longRange: boolean) {
 function TrafficPage() {
 	const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
 	const [groupBy, setGroupBy] = useState<DimensionId>("outbound");
+	const [accountSource, setAccountSource] = useState<AccountSourceId>("all");
+	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(null);
+	const [aliasOpen, setAliasOpen] = useState(false);
 	const [filters, setFilters] = useState({
 		SourceIP: "",
 		Host: "",
@@ -88,19 +125,56 @@ function TrafficPage() {
 		...filters,
 	};
 
+	const isProxyAccounts = groupBy === "proxy_accounts";
+
 	const summaryQuery = useTrafficSummary(rangeParams);
 	const tsQuery = useTrafficTimeseries(rangeParams);
-	const breakdownQuery = useTrafficBreakdown({
-		...rangeParams,
-		GroupBy: groupBy,
-		Limit: 50,
-	});
+	const breakdownQuery = useTrafficBreakdown(
+		{
+			...rangeParams,
+			GroupBy: isProxyAccounts ? "outbound" : groupBy,
+			Limit: 50,
+		},
+		!isProxyAccounts,
+	);
+	const devicesQuery = useGatewayDevices(groupBy === "source_ip");
+	const syncDHCPMut = useSyncDHCPDevices();
+	const proxyAccountsQuery = useGatewayProxyAccounts(
+		{ Range: range, Source: accountSource },
+		isProxyAccounts,
+	);
 	const clearMut = useClearTraffic();
 
 	const summary = summaryQuery.data;
 	const points = tsQuery.data?.points ?? EMPTY_POINTS;
 	const rows = breakdownQuery.data?.rows ?? EMPTY_ROWS;
+	const accounts = proxyAccountsQuery.data?.accounts ?? EMPTY_ACCOUNTS;
+	const sourcesStatus =
+		proxyAccountsQuery.data?.sources_status ?? EMPTY_SOURCES;
+	const devicesList = devicesQuery.data?.devices ?? EMPTY_DEVICES;
+	const deviceMap = useMemo(() => {
+		const m = new Map<string, gateway.DeviceAlias>();
+		for (const d of devicesList) m.set(d.ip, d);
+		return m;
+	}, [devicesList]);
+
 	const maxRowTotal = Math.max(1, ...rows.map((r) => r.total_bytes));
+	const maxAccountTotal = Math.max(
+		1,
+		...accounts.map((a) => a.range_total_bytes || a.cumulative_total_bytes),
+	);
+
+	const openAliasEditor = (ip: string, rowSite?: string) => {
+		const known = deviceMap.get(ip);
+		setAliasTarget({
+			ip,
+			customName: known?.custom_name ?? "",
+			dhcpHostname: known?.dhcp_hostname ?? "",
+			routerComment: known?.router_comment ?? "",
+			site: known?.site ?? rowSite ?? "",
+		});
+		setAliasOpen(true);
+	};
 
 	const applyDrilldown = (label: string) => {
 		if (!label || label === "(empty)") return;
@@ -116,6 +190,8 @@ function TrafficPage() {
 					return { ...prev, SourceIP: prev.SourceIP === label ? "" : label };
 				case "process":
 					return { ...prev, Process: prev.Process === label ? "" : label };
+				case "proxy_accounts":
+					return prev;
 			}
 		});
 	};
@@ -166,18 +242,54 @@ function TrafficPage() {
 		() => [
 			{
 				key: "label",
-				header: "名称",
+				header: groupBy === "source_ip" ? "设备与来源 IP" : "名称",
 				sortable: true,
-				width: "260px",
-				cell: (r) => (
-					<button
-						type="button"
-						className="max-w-full truncate text-left font-medium hover:text-primary"
-						onClick={() => applyDrilldown(r.label)}
-					>
-						{r.label}
-					</button>
-				),
+				width: groupBy === "source_ip" ? "300px" : "260px",
+				cell: (r) => {
+					if (groupBy !== "source_ip") {
+						return (
+							<button
+								type="button"
+								className="max-w-full truncate text-left font-medium hover:text-primary"
+								onClick={() => applyDrilldown(r.label)}
+							>
+								{r.label}
+							</button>
+						);
+					}
+					const known = deviceMap.get(r.label);
+					const name = r.display_name || known?.display_name || r.label;
+					const site = r.site || known?.site || "";
+					return (
+						<div className="flex min-w-0 items-center justify-between gap-2">
+							<button
+								type="button"
+								className="min-w-0 flex-1 text-left hover:text-primary"
+								onClick={() => applyDrilldown(r.label)}
+							>
+								<div className="flex items-center gap-1.5">
+									<span className="truncate font-medium">{name}</span>
+									{site && (
+										<Badge tone="neutral" className="shrink-0 text-[10px]">
+											{site}
+										</Badge>
+									)}
+								</div>
+								<p className="truncate font-mono text-[11px] text-muted-foreground">
+									{r.label}
+								</p>
+							</button>
+							<IconButton
+								label={`编辑 ${r.label} 备注`}
+								icon={<Pencil className="size-3.5" />}
+								onClick={(e) => {
+									e.stopPropagation();
+									openAliasEditor(r.label, site);
+								}}
+							/>
+						</div>
+					);
+				},
 			},
 			{
 				key: "share",
@@ -236,7 +348,117 @@ function TrafficPage() {
 				),
 			},
 		],
-		[maxRowTotal, groupBy],
+		[maxRowTotal, groupBy, deviceMap],
+	);
+
+	const accountColumns = useMemo<TableColumn<gateway.ProxyAccountItem>[]>(
+		() => [
+			{
+				key: "account",
+				header: "账号 / 备注",
+				sortable: true,
+				width: "220px",
+				cell: (a) => (
+					<div className="min-w-0">
+						<p className="truncate font-medium">
+							{a.account}
+							{a.remark ? (
+								<span className="ml-1.5 text-xs font-normal text-muted-foreground">
+									({a.remark})
+								</span>
+							) : null}
+						</p>
+						<p className="truncate text-[11px] text-muted-foreground">
+							{a.source === "s-ui" ? "s-ui 入站 (10.0.10.4)" : `Hysteria2 · ${a.instance}`}
+						</p>
+					</div>
+				),
+			},
+			{
+				key: "online",
+				header: "状态",
+				sortable: true,
+				width: "110px",
+				sortValue: (a) => (a.online ? 1 : 0),
+				cell: (a) => (
+					<StatusBadge
+						tone={a.online ? "success" : "neutral"}
+						label={
+							a.online
+								? a.online_count > 1
+									? `在线 (${a.online_count})`
+									: "在线"
+								: "离线"
+						}
+					/>
+				),
+			},
+			{
+				key: "share",
+				header: "占比",
+				width: "160px",
+				cell: (a) => {
+					const val = a.range_total_bytes || a.cumulative_total_bytes;
+					const pct = Math.max(2, Math.round((val / maxAccountTotal) * 100));
+					return (
+						<Progress
+							label={`${a.account} 占比`}
+							value={pct}
+							showValue={false}
+						/>
+					);
+				},
+			},
+			{
+				key: "range_download_bytes",
+				header: `区间下载 (${range})`,
+				sortable: true,
+				align: "right",
+				width: "120px",
+				cell: (a) => (
+					<span className="tabular-nums">
+						{formatBytes(a.range_download_bytes)}
+					</span>
+				),
+			},
+			{
+				key: "range_upload_bytes",
+				header: `区间上传 (${range})`,
+				sortable: true,
+				align: "right",
+				width: "120px",
+				cell: (a) => (
+					<span className="tabular-nums text-muted-foreground">
+						{formatBytes(a.range_upload_bytes)}
+					</span>
+				),
+			},
+			{
+				key: "cumulative_total_bytes",
+				header: "累计总流量",
+				sortable: true,
+				align: "right",
+				width: "130px",
+				cell: (a) => (
+					<span className="font-semibold tabular-nums">
+						{formatBytes(a.cumulative_total_bytes || a.range_total_bytes)}
+					</span>
+				),
+			},
+			{
+				key: "last_active_at",
+				header: "最后活跃",
+				sortable: true,
+				align: "right",
+				width: "130px",
+				cell: (a) => (
+					<span className="text-xs tabular-nums text-muted-foreground">
+						{formatTimeAgo(a.last_active_at)}
+					</span>
+				),
+			},
+		],
+		[maxAccountTotal, range],
 	);
 
 	return (
@@ -421,34 +643,106 @@ function TrafficPage() {
 
 				<Panel
 					title="流量多维排行分析"
-					description="点击任意维度标签切换统计视角，点击行名称或总流量可下钻过滤。"
+					description="点击任意维度标签切换统计视角；「来源设备 IP」已自动同步路由器 DHCP 设备名，支持手动备注。"
+					actions={
+						groupBy === "source_ip" ? (
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={syncDHCPMut.isPending}
+								onClick={() =>
+									syncDHCPMut.mutate(undefined, {
+										onSuccess: (res) =>
+											toast.success(`已从路由器同步 ${res.total_synced} 条 DHCP 设备记录`),
+										onError: (err) =>
+											toast.error(isApiError(err) ? err.message : "DHCP 同步失败"),
+									})
+								}
+							>
+								<RefreshCw
+									className={syncDHCPMut.isPending ? "size-3.5 animate-spin" : "size-3.5"}
+								/>
+								同步 DHCP
+							</Button>
+						) : undefined
+					}
 				>
 					<div className="space-y-4">
-						<Tabs
-							value={groupBy}
-							onValueChange={(v) => setGroupBy(v as DimensionId)}
-							variant="pill"
-						>
-							<TabsList aria-label="流量统计维度">
-								{DIMENSIONS.map((d) => (
-									<TabsTrigger key={d.id} value={d.id}>
-										{d.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<Tabs
+								value={groupBy}
+								onValueChange={(v) => setGroupBy(v as DimensionId)}
+								variant="pill"
+							>
+								<TabsList aria-label="流量统计维度">
+									{DIMENSIONS.map((d) => (
+										<TabsTrigger key={d.id} value={d.id}>
+											{d.label}
+										</TabsTrigger>
+									))}
+								</TabsList>
+							</Tabs>
 
-						<Table
-							data={rows}
-							columns={breakdownColumns}
-							getRowId={(r) => r.label}
-							loading={breakdownQuery.isLoading}
-							height={460}
-							rowHeight={48}
-							emptyState={<EmptyState title="当前时间窗口内暂无采集到的流量数据" />}
-						/>
+							{isProxyAccounts && (
+								<Tabs
+									value={accountSource}
+									onValueChange={(v) => setAccountSource(v as AccountSourceId)}
+									variant="segment"
+								>
+									<TabsList aria-label="账号来源筛选" wrapperClassName="w-auto">
+										{ACCOUNT_SOURCES.map((s) => (
+											<TabsTrigger key={s.id} value={s.id} className="px-2.5 py-1 text-xs">
+												{s.label}
+											</TabsTrigger>
+										))}
+									</TabsList>
+								</Tabs>
+							)}
+						</div>
+
+						{isProxyAccounts ? (
+							<>
+								{sourcesStatus.length > 0 && (
+									<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+										{sourcesStatus.map((s) => (
+											<Badge
+												key={s.source}
+												tone={s.available ? "success" : "warning"}
+											>
+												{s.label}：{s.detail || (s.available ? "正常" : "不可用")}
+											</Badge>
+										))}
+									</div>
+								)}
+								<Table
+									data={accounts}
+									columns={accountColumns}
+									getRowId={(a) => `${a.source}:${a.instance}:${a.account}`}
+									loading={proxyAccountsQuery.isLoading}
+									height={460}
+									rowHeight={56}
+									emptyState={<EmptyState title="暂无远程代理账号统计数据" />}
+								/>
+							</>
+						) : (
+							<Table
+								data={rows}
+								columns={breakdownColumns}
+								getRowId={(r) => r.label}
+								loading={breakdownQuery.isLoading}
+								height={460}
+								rowHeight={groupBy === "source_ip" ? 56 : 48}
+								emptyState={<EmptyState title="当前时间窗口内暂无采集到的流量数据" />}
+							/>
+						)}
 					</div>
 				</Panel>
+
+				<DeviceAliasDrawer
+					open={aliasOpen}
+					onOpenChange={setAliasOpen}
+					target={aliasTarget}
+				/>
 
 				<ConfirmDialog
 					open={clearOpen}

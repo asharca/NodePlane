@@ -205,6 +205,8 @@ type TrafficBreakdownParams struct {
 
 type TrafficBreakdownRow struct {
 	Label         string `json:"label"`
+	DisplayName   string `json:"display_name,omitempty"`
+	Site          string `json:"site,omitempty"`
 	UploadBytes   int64  `json:"upload_bytes"`
 	DownloadBytes int64  `json:"download_bytes"`
 	TotalBytes    int64  `json:"total_bytes"`
@@ -288,6 +290,17 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 			return nil, errs.B().Code(errs.Internal).Msg("scan breakdown failed").Err()
 		}
 		out = append(out, r)
+	}
+	if groupBy == "source_ip" && len(out) > 0 {
+		aliasMap := loadDeviceAliasMap(ctx)
+		for i := range out {
+			if a, ok := aliasMap[out[i].Label]; ok {
+				out[i].DisplayName = a.DisplayName
+				out[i].Site = a.Site
+			} else {
+				out[i].Site = inferSiteFromIP(out[i].Label)
+			}
+		}
 	}
 	return &TrafficBreakdownResponse{GroupBy: groupBy, Rows: out}, nil
 }

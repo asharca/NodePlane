@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 //encore:service
@@ -10,6 +11,7 @@ type Service struct{}
 
 type collectorRuntime struct {
 	tracker      *trafficTracker
+	hy2Tracker   *hysteriaStatsTracker
 	configNotify chan struct{}
 	cancel       context.CancelFunc
 	wg           sync.WaitGroup
@@ -24,6 +26,7 @@ func initService() (*Service, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := &collectorRuntime{
 		tracker:      newTrafficTracker(),
+		hy2Tracker:   newHysteriaStatsTracker(),
 		configNotify: make(chan struct{}, 1),
 		cancel:       cancel,
 	}
@@ -31,12 +34,63 @@ func initService() (*Service, error) {
 	runtime = rt
 	svcMu.Unlock()
 
-	rt.wg.Add(1)
+	rt.wg.Add(3)
 	go func() {
 		defer rt.wg.Done()
 		rt.runCollector(ctx)
 	}()
+	go func() {
+		defer rt.wg.Done()
+		runDHCPSyncLoop(ctx)
+	}()
+	go func() {
+		defer rt.wg.Done()
+		rt.runHysteriaStatsLoop(ctx)
+	}()
 	return &Service{}, nil
+}
+
+func runDHCPSyncLoop(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(3 * time.Second):
+	}
+	_, _ = syncDHCPFromRouterOS(ctx)
+
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, _ = syncDHCPFromRouterOS(ctx)
+		}
+	}
+}
+
+func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
+	pollTicker := time.NewTicker(30 * time.Second)
+	cleanupTicker := time.NewTicker(1 * time.Hour)
+	defer pollTicker.Stop()
+	defer cleanupTicker.Stop()
+
+	// Initial baseline sample immediately so first 30s tick captures exact delta.
+	pollHysteriaStatsOnce(ctx, s.hy2Tracker)
+
+	for {
+		select {
+		case <-ctx.Done():
+			_ = flushHysteriaBuckets(context.Background(), s.hy2Tracker.drainBuckets())
+			return
+		case <-pollTicker.C:
+			pollHysteriaStatsOnce(ctx, s.hy2Tracker)
+		case <-cleanupTicker.C:
+			_, _, days := loadActiveCollectorTarget(ctx)
+			_ = purgeExpiredProxyAccounts(ctx, days)
+		}
+	}
 }
 
 func (s *Service) Shutdown(force context.Context) {

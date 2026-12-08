@@ -27,6 +27,9 @@ export const queryKeys = {
 	gatewayProviders: () => ["gateway", "providers"] as const,
 	gatewaySyncLogs: () => ["gateway", "sync-logs"] as const,
 	gatewayConnections: () => ["gateway", "connections"] as const,
+	gatewayDevices: () => ["gateway", "devices"] as const,
+	gatewayProxyAccounts: (params: Record<string, string>) =>
+		["gateway", "proxy-accounts", params] as const,
 	gatewayRules: () => ["gateway", "rules"] as const,
 	gatewayRuleProviders: () => ["gateway", "rule-providers"] as const,
 	trafficSummary: (params: Record<string, string>) =>

@@ -586,6 +586,9 @@ type ConnectionItem struct {
 	DestIP      string   `json:"dest_ip"`
 	DestPort    string   `json:"dest_port"`
 	SourceIP    string   `json:"source_ip"`
+	DeviceName  string   `json:"device_name,omitempty"`
+	DeviceSite  string   `json:"device_site,omitempty"`
+	InboundName string   `json:"inbound_name,omitempty"`
 	Process     string   `json:"process"`
 	Network     string   `json:"network"`
 	Rule        string   `json:"rule"`
@@ -619,6 +622,7 @@ func ListConnections(ctx context.Context) (*ConnectionsResponse, error) {
 	if err != nil {
 		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
 	}
+	aliasMap := loadDeviceAliasMap(ctx)
 	items := make([]ConnectionItem, 0, len(raw.Connections))
 	for _, c := range raw.Connections {
 		outbound := "DIRECT"
@@ -631,12 +635,26 @@ func ListConnections(ctx context.Context) (*ConnectionsResponse, error) {
 		if chains == nil {
 			chains = []string{}
 		}
+		srcKey := strings.TrimSpace(c.Metadata.SourceIP)
+		if srcKey == "" {
+			srcKey = "Inner"
+		}
+		var devName, devSite string
+		if a, ok := aliasMap[srcKey]; ok {
+			devName = a.DisplayName
+			devSite = a.Site
+		} else {
+			devSite = inferSiteFromIP(srcKey)
+		}
 		items = append(items, ConnectionItem{
 			ID:          c.ID,
 			Host:        c.Metadata.Host,
 			DestIP:      c.Metadata.DestinationIP,
 			DestPort:    c.Metadata.DestinationPort,
 			SourceIP:    c.Metadata.SourceIP,
+			DeviceName:  devName,
+			DeviceSite:  devSite,
+			InboundName: c.Metadata.InboundName,
 			Process:     c.Metadata.Process,
 			Network:     c.Metadata.Network,
 			Rule:        c.Rule,

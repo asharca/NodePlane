@@ -923,6 +923,9 @@ export namespace gateway {
         "dest_ip": string
         "dest_port": string
         "source_ip": string
+        "device_name": string
+        "device_site": string
+        "inbound_name": string
         process: string
         network: string
         rule: string
@@ -939,6 +942,23 @@ export namespace gateway {
         "upload_total": number
         "download_total": number
         connections: ConnectionItem[]
+    }
+
+    export interface DeviceAlias {
+        ip: string
+        "display_name": string
+        "custom_name": string
+        "dhcp_hostname": string
+        "router_comment": string
+        "mac_address": string
+        site: string
+        "last_seen": string
+        "updated_at": string
+    }
+
+    export interface DevicesResponse {
+        "dhcp_configured": boolean
+        devices: DeviceAlias[]
     }
 
     /**
@@ -992,6 +1012,46 @@ export namespace gateway {
         "claude_audit": ClaudeAuditResult
     }
 
+    export interface ProxyAccountItem {
+        /**
+         * s-ui, hysteria2
+         */
+        source: string
+
+        instance: string
+        account: string
+        remark: string
+        enabled: boolean
+        online: boolean
+        "online_count": number
+        "range_upload_bytes": number
+        "range_download_bytes": number
+        "range_total_bytes": number
+        "cumulative_upload_bytes": number
+        "cumulative_download_bytes": number
+        "cumulative_total_bytes": number
+        "last_active_at": string
+    }
+
+    export interface ProxyAccountsParams {
+        /**
+         * 1h, 6h, 24h, 7d, 14d
+         */
+        Range: string
+
+        /**
+         * all, s-ui, hysteria2
+         */
+        Source: string
+    }
+
+    export interface ProxyAccountsResponse {
+        range: string
+        source: string
+        "sources_status": ProxySourceStatus[]
+        accounts: ProxyAccountItem[]
+    }
+
     export interface ProxyGroup {
         name: string
         type: string
@@ -1015,6 +1075,13 @@ export namespace gateway {
         country: string
         "unlocked_platforms": string[]
         score: number
+    }
+
+    export interface ProxySourceStatus {
+        source: string
+        label: string
+        available: boolean
+        detail: string
     }
 
     export interface RefreshProvidersParams {
@@ -1111,6 +1178,18 @@ export namespace gateway {
         "last_sync": SyncLogEntry
     }
 
+    export interface SyncDHCPResponse {
+        "total_synced": number
+        results: SyncDHCPResult[]
+    }
+
+    export interface SyncDHCPResult {
+        device: string
+        site: string
+        count: number
+        error: string
+    }
+
     export interface SyncLogEntry {
         id: string
         "trigger_type": string
@@ -1161,6 +1240,8 @@ export namespace gateway {
 
     export interface TrafficBreakdownRow {
         label: string
+        "display_name": string
+        site: string
         "upload_bytes": number
         "download_bytes": number
         "total_bytes": number
@@ -1219,6 +1300,11 @@ export namespace gateway {
         "traffic_retention_days": number
     }
 
+    export interface UpsertDeviceAliasParams {
+        "custom_name": string
+        site: string
+    }
+
     export class ServiceClient {
         private baseClient: BaseClient
 
@@ -1234,8 +1320,10 @@ export namespace gateway {
             this.GetTrafficSummary = this.GetTrafficSummary.bind(this)
             this.GetTrafficTimeseries = this.GetTrafficTimeseries.bind(this)
             this.ListConnections = this.ListConnections.bind(this)
+            this.ListDevices = this.ListDevices.bind(this)
             this.ListProviders = this.ListProviders.bind(this)
             this.ListProxies = this.ListProxies.bind(this)
+            this.ListProxyAccounts = this.ListProxyAccounts.bind(this)
             this.ListRuleProviders = this.ListRuleProviders.bind(this)
             this.ListRules = this.ListRules.bind(this)
             this.ListSyncLogs = this.ListSyncLogs.bind(this)
@@ -1244,8 +1332,10 @@ export namespace gateway {
             this.SaveRules = this.SaveRules.bind(this)
             this.SelectProxy = this.SelectProxy.bind(this)
             this.SetRuleDisabled = this.SetRuleDisabled.bind(this)
+            this.SyncDHCPDevices = this.SyncDHCPDevices.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
+            this.UpsertDeviceAlias = this.UpsertDeviceAlias.bind(this)
         }
 
         public async AddRule(params: AddRuleParams): Promise<RulesMutationResponse> {
@@ -1334,6 +1424,12 @@ export namespace gateway {
             return await resp.json() as ConnectionsResponse
         }
 
+        public async ListDevices(): Promise<DevicesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/devices`)
+            return await resp.json() as DevicesResponse
+        }
+
         public async ListProviders(): Promise<ProvidersResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/providers`)
@@ -1344,6 +1440,18 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/proxies`)
             return await resp.json() as ProxiesResponse
+        }
+
+        public async ListProxyAccounts(params: ProxyAccountsParams): Promise<ProxyAccountsResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                range:  params.Range,
+                source: params.Source,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/proxy-accounts`, undefined, {query})
+            return await resp.json() as ProxyAccountsResponse
         }
 
         public async ListRuleProviders(): Promise<RuleProvidersResponse> {
@@ -1399,6 +1507,12 @@ export namespace gateway {
             return await resp.json() as SetRuleDisabledResponse
         }
 
+        public async SyncDHCPDevices(): Promise<SyncDHCPResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/devices/sync-dhcp`)
+            return await resp.json() as SyncDHCPResponse
+        }
+
         public async TestProxyDelay(name: string, params: TestDelayParams): Promise<TestDelayResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/proxies/${encodeURIComponent(name)}/delay`, JSON.stringify(params))
@@ -1409,6 +1523,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/config`, JSON.stringify(params))
             return await resp.json() as GetConfigResponse
+        }
+
+        public async UpsertDeviceAlias(ip: string, params: UpsertDeviceAliasParams): Promise<DeviceAlias> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/devices/${encodeURIComponent(ip)}`, JSON.stringify(params))
+            return await resp.json() as DeviceAlias
         }
     }
 }
