@@ -19,6 +19,9 @@ export default defineEventHandler(async (event) => {
 
 	return proxyRequest(event, target, {
 		headers,
-		...(body !== undefined ? { fetchOptions: { body } } : {}),
+		fetchOptions: {
+			redirect: "manual",
+			...(body !== undefined ? { body } : {}),
+		},
 	});
 });
