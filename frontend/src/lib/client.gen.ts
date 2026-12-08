@@ -1066,7 +1066,7 @@ export namespace gateway {
 
     export interface ProxyAccountItem {
         /**
-         * s-ui, hysteria2
+         * hysteria2
          */
         source: string
 
@@ -1092,7 +1092,7 @@ export namespace gateway {
         Range: string
 
         /**
-         * all, s-ui, hysteria2
+         * all, hysteria2
          */
         Source: string
     }

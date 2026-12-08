@@ -697,23 +697,16 @@ type boundAccountSnapshot struct {
 
 func loadBoundStatsMap(ctx context.Context, shares []userShareRecord) map[string]boundAccountSnapshot {
 	out := make(map[string]boundAccountSnapshot)
-	needSUI := false
 	needHy2 := false
 	for _, s := range shares {
 		if strings.TrimSpace(s.BoundProxyAccount) == "" {
 			continue
 		}
-		switch s.BoundProxySource {
-		case "s-ui":
-			needSUI = true
-		case "hysteria2":
-			needHy2 = true
-		case "":
-			needSUI = true
+		if s.BoundProxySource == "hysteria2" || s.BoundProxySource == "" {
 			needHy2 = true
 		}
 	}
-	if !needSUI && !needHy2 {
+	if !needHy2 {
 		return out
 	}
 
@@ -738,23 +731,15 @@ func loadBoundStatsMap(ctx context.Context, shares []userShareRecord) map[string
 		out[fbKey] = fb
 	}
 
-	if needSUI {
-		suiList, _ := querySUIAccountsFromPath(ctx, suiDBPath(), since, time.Now().UTC())
-		for _, a := range suiList {
-			addAccount("s-ui", a.Account, a.CumulativeUploadBytes, a.CumulativeDownBytes, a.Online)
-		}
+	var tracker *hysteriaStatsTracker
+	svcMu.RLock()
+	if runtime != nil {
+		tracker = runtime.hy2Tracker
 	}
-	if needHy2 {
-		var tracker *hysteriaStatsTracker
-		svcMu.RLock()
-		if runtime != nil {
-			tracker = runtime.hy2Tracker
-		}
-		svcMu.RUnlock()
-		hyList, _ := queryHysteriaAccounts(ctx, since, tracker)
-		for _, a := range hyList {
-			addAccount("hysteria2", a.Account, a.CumulativeUploadBytes, a.CumulativeDownBytes, a.Online)
-		}
+	svcMu.RUnlock()
+	hyList, _ := queryHysteriaAccounts(ctx, since, tracker)
+	for _, a := range hyList {
+		addAccount("hysteria2", a.Account, a.CumulativeUploadBytes, a.CumulativeDownBytes, a.Online)
 	}
 	return out
 }

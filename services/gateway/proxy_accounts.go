@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"encore.dev/rlog"
-	_ "modernc.org/sqlite"
 )
 
 type hysteriaEndpoint struct {
@@ -305,11 +303,11 @@ func purgeExpiredProxyAccounts(ctx context.Context, retentionDays int) error {
 	return err
 }
 
-// --- API & s-ui SQLite Read-Only Query ---
+// --- Proxy Accounts API ---
 
 type ProxyAccountsParams struct {
 	Range  string `query:"range"`  // 1h, 6h, 24h, 7d, 14d
-	Source string `query:"source"` // all, s-ui, hysteria2
+	Source string `query:"source"` // all, hysteria2
 }
 
 type ProxySourceStatus struct {
@@ -320,7 +318,7 @@ type ProxySourceStatus struct {
 }
 
 type ProxyAccountItem struct {
-	Source                string `json:"source"` // s-ui, hysteria2
+	Source                string `json:"source"` // hysteria2
 	Instance              string `json:"instance"`
 	Account               string `json:"account"`
 	Remark                string `json:"remark"`
@@ -341,124 +339,6 @@ type ProxyAccountsResponse struct {
 	Source        string              `json:"source"`
 	SourcesStatus []ProxySourceStatus `json:"sources_status"`
 	Accounts      []ProxyAccountItem  `json:"accounts"`
-}
-
-func suiDBPath() string {
-	p := strings.TrimSpace(os.Getenv("SUI_DB_PATH"))
-	if p == "" {
-		return "/data/s-ui-db/s-ui.db"
-	}
-	return p
-}
-
-func querySUIAccountsFromPath(ctx context.Context, dbPath string, since time.Time, now time.Time) ([]ProxyAccountItem, ProxySourceStatus) {
-	status := ProxySourceStatus{Source: "s-ui", Label: "s-ui (10.0.10.4)"}
-	if dbPath == "" {
-		status.Detail = "SUI_DB_PATH 未配置"
-		return nil, status
-	}
-	if _, err := os.Stat(dbPath); err != nil {
-		status.Detail = "数据库文件不可访问"
-		return nil, status
-	}
-
-	dsn := fmt.Sprintf("file:%s?mode=ro&_busy_timeout=3000", dbPath)
-	sdb, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		status.Detail = err.Error()
-		return nil, status
-	}
-	defer sdb.Close()
-
-	type rangeTotals struct {
-		up   int64
-		down int64
-	}
-	rangeByUser := make(map[string]rangeTotals)
-	statRows, err := sdb.QueryContext(ctx, `
-		SELECT tag,
-		       COALESCE(SUM(CASE WHEN direction = 1 THEN traffic ELSE 0 END), 0) AS range_up,
-		       COALESCE(SUM(CASE WHEN direction = 0 THEN traffic ELSE 0 END), 0) AS range_down
-		FROM stats
-		WHERE resource = 'user' AND date_time >= ?
-		GROUP BY tag
-	`, since.Unix())
-	if err != nil {
-		status.Detail = fmt.Sprintf("读取 stats 失败: %v", err)
-		return nil, status
-	}
-	for statRows.Next() {
-		var tag string
-		var rUp, rDown int64
-		if err := statRows.Scan(&tag, &rUp, &rDown); err == nil {
-			rangeByUser[tag] = rangeTotals{up: rUp, down: rDown}
-		}
-	}
-	_ = statRows.Close()
-
-	clientRows, err := sdb.QueryContext(ctx, `
-		SELECT name, enable, COALESCE(up, 0), COALESCE(down, 0),
-		       COALESCE(total_up, 0), COALESCE(total_down, 0),
-		       COALESCE(online_at, 0), COALESCE("desc", ''), COALESCE("group", '')
-		FROM clients
-		ORDER BY id ASC
-	`)
-	if err != nil {
-		status.Detail = fmt.Sprintf("读取 clients 失败: %v", err)
-		return nil, status
-	}
-	defer clientRows.Close()
-
-	nowUnix := now.Unix()
-	out := make([]ProxyAccountItem, 0)
-	onlineCntTotal := 0
-	for clientRows.Next() {
-		var (
-			name, desc, grp             string
-			enableInt                   int64
-			up, down, totalUp, totalDn  int64
-			onlineAt                    int64
-		)
-		if err := clientRows.Scan(&name, &enableInt, &up, &down, &totalUp, &totalDn, &onlineAt, &desc, &grp); err != nil {
-			continue
-		}
-		rt := rangeByUser[name]
-		cumUp := totalUp + up
-		cumDown := totalDn + down
-		isOnline := onlineAt > 0 && (nowUnix-onlineAt) <= 300
-		onlineCnt := 0
-		if isOnline {
-			onlineCnt = 1
-			onlineCntTotal++
-		}
-		lastActive := ""
-		if onlineAt > 0 {
-			lastActive = time.Unix(onlineAt, 0).UTC().Format(time.RFC3339)
-		}
-		remark := strings.TrimSpace(desc)
-		if remark == "" {
-			remark = strings.TrimSpace(grp)
-		}
-		out = append(out, ProxyAccountItem{
-			Source:                "s-ui",
-			Instance:              "s-ui",
-			Account:               name,
-			Remark:                remark,
-			Enabled:               enableInt != 0,
-			Online:                isOnline,
-			OnlineCount:           onlineCnt,
-			RangeUploadBytes:      rt.up,
-			RangeDownloadBytes:    rt.down,
-			RangeTotalBytes:       rt.up + rt.down,
-			CumulativeUploadBytes: cumUp,
-			CumulativeDownBytes:   cumDown,
-			CumulativeTotalBytes:  cumUp + cumDown,
-			LastActiveAt:          lastActive,
-		})
-	}
-	status.Available = true
-	status.Detail = fmt.Sprintf("%d 个账号 · %d 在线", len(out), onlineCntTotal)
-	return out, status
 }
 
 func queryHysteriaAccounts(ctx context.Context, since time.Time, tracker *hysteriaStatsTracker) ([]ProxyAccountItem, ProxySourceStatus) {
@@ -611,17 +491,11 @@ func ListProxyAccounts(ctx context.Context, p *ProxyAccountsParams) (*ProxyAccou
 	svcMu.RUnlock()
 
 	accounts := make([]ProxyAccountItem, 0)
-	statuses := make([]ProxySourceStatus, 0, 2)
-
-	suiList, suiStatus := querySUIAccountsFromPath(ctx, suiDBPath(), since, time.Now().UTC())
-	statuses = append(statuses, suiStatus)
-	if source == "all" || source == "s-ui" {
-		accounts = append(accounts, suiList...)
-	}
+	statuses := make([]ProxySourceStatus, 0, 1)
 
 	hy2List, hy2Status := queryHysteriaAccounts(ctx, since, tracker)
 	statuses = append(statuses, hy2Status)
-	if source == "all" || source == "hysteria2" {
+	if source == "" || source == "all" || source == "hysteria2" {
 		accounts = append(accounts, hy2List...)
 	}
 

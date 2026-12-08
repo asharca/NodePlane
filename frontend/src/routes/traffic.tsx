@@ -59,14 +59,6 @@ const DIMENSIONS = [
 
 type DimensionId = (typeof DIMENSIONS)[number]["id"];
 
-const ACCOUNT_SOURCES = [
-	{ id: "all", label: "全部来源" },
-	{ id: "s-ui", label: "s-ui" },
-	{ id: "hysteria2", label: "Hysteria2" },
-] as const;
-
-type AccountSourceId = (typeof ACCOUNT_SOURCES)[number]["id"];
-
 const EMPTY_POINTS: gateway.TrafficSeriesPoint[] = [];
 const EMPTY_ROWS: gateway.TrafficBreakdownRow[] = [];
 const EMPTY_ACCOUNTS: gateway.ProxyAccountItem[] = [];
@@ -108,7 +100,6 @@ function formatBucketLabel(iso: string, longRange: boolean) {
 function TrafficPage() {
 	const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
 	const [groupBy, setGroupBy] = useState<DimensionId>("outbound");
-	const [accountSource, setAccountSource] = useState<AccountSourceId>("all");
 	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(null);
 	const [aliasOpen, setAliasOpen] = useState(false);
 	const [filters, setFilters] = useState({
@@ -140,7 +131,7 @@ function TrafficPage() {
 	const devicesQuery = useGatewayDevices(groupBy === "source_ip");
 	const syncDHCPMut = useSyncDHCPDevices();
 	const proxyAccountsQuery = useGatewayProxyAccounts(
-		{ Range: range, Source: accountSource },
+		{ Range: range, Source: "hysteria2" },
 		isProxyAccounts,
 	);
 	const clearMut = useClearTraffic();
@@ -369,7 +360,7 @@ function TrafficPage() {
 							) : null}
 						</p>
 						<p className="truncate text-[11px] text-muted-foreground">
-							{a.source === "s-ui" ? "s-ui 入站 (10.0.10.4)" : `Hysteria2 · ${a.instance}`}
+							{`Hysteria2 · ${a.instance}`}
 						</p>
 					</div>
 				),
@@ -682,22 +673,6 @@ function TrafficPage() {
 									))}
 								</TabsList>
 							</Tabs>
-
-							{isProxyAccounts && (
-								<Tabs
-									value={accountSource}
-									onValueChange={(v) => setAccountSource(v as AccountSourceId)}
-									variant="segment"
-								>
-									<TabsList aria-label="账号来源筛选" wrapperClassName="w-auto">
-										{ACCOUNT_SOURCES.map((s) => (
-											<TabsTrigger key={s.id} value={s.id} className="px-2.5 py-1 text-xs">
-												{s.label}
-											</TabsTrigger>
-										))}
-									</TabsList>
-								</Tabs>
-							)}
 						</div>
 
 						{isProxyAccounts ? (

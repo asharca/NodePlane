@@ -1,9 +1,6 @@
 package gateway
 
 import (
-	"context"
-	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -95,80 +92,5 @@ func TestHysteriaStatsTrackerDeltasAndResets(t *testing.T) {
 	}
 	if buckets[0].OnlineCount != 3 {
 		t.Fatalf("expected max online_count=3, got %d", buckets[0].OnlineCount)
-	}
-}
-
-func TestQuerySUIAccountsFromSQLite(t *testing.T) {
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "s-ui.db")
-
-	sdb, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatalf("open temp sqlite: %v", err)
-	}
-	_, err = sdb.Exec(`
-		CREATE TABLE clients (
-			id INTEGER PRIMARY KEY,
-			enable INTEGER,
-			name TEXT,
-			up INTEGER,
-			down INTEGER,
-			total_up INTEGER,
-			total_down INTEGER,
-			online_at INTEGER,
-			"desc" TEXT,
-			"group" TEXT
-		);
-		CREATE TABLE stats (
-			id INTEGER PRIMARY KEY,
-			date_time INTEGER,
-			resource TEXT,
-			tag TEXT,
-			direction INTEGER,
-			traffic INTEGER
-		);
-	`)
-	if err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-
-	now := time.Unix(1796740500, 0).UTC()
-	_, err = sdb.Exec(`
-		INSERT INTO clients (id, enable, name, up, down, total_up, total_down, online_at, "desc", "group") VALUES
-			(1, 1, 'teacherhe', 500, 1000, 200, 400, ?, '何老师', ''),
-			(2, 1, 'common', 100, 200, 0, 0, ?, '', '默认组')
-	`, now.Unix()-60, now.Unix()-3600)
-	if err != nil {
-		t.Fatalf("seed clients: %v", err)
-	}
-	_, err = sdb.Exec(`
-		INSERT INTO stats (id, date_time, resource, tag, direction, traffic) VALUES
-			(1, ?, 'user', 'teacherhe', 0, 300),
-			(2, ?, 'user', 'teacherhe', 1, 120),
-			(3, ?, 'user', 'teacherhe', 0, 9999),
-			(4, ?, 'inbound', 'hy2-renhedata', 0, 8888)
-	`, now.Unix()-120, now.Unix()-120, now.Unix()-7200, now.Unix()-60)
-	if err != nil {
-		t.Fatalf("seed stats: %v", err)
-	}
-	_ = sdb.Close()
-
-	items, st := querySUIAccountsFromPath(context.Background(), dbPath, now.Add(-1*time.Hour), now)
-	if !st.Available || len(items) != 2 {
-		t.Fatalf("expected 2 s-ui items & available=true, got status=%+v items=%+v", st, items)
-	}
-	th := items[0]
-	if th.Account != "teacherhe" || th.Remark != "何老师" || !th.Online {
-		t.Fatalf("unexpected teacherhe item: %+v", th)
-	}
-	if th.RangeDownloadBytes != 300 || th.RangeUploadBytes != 120 || th.RangeTotalBytes != 420 {
-		t.Fatalf("unexpected range totals (direction 0=down, 1=up): %+v", th)
-	}
-	if th.CumulativeUploadBytes != 700 || th.CumulativeDownBytes != 1400 || th.CumulativeTotalBytes != 2100 {
-		t.Fatalf("unexpected cumulative totals: %+v", th)
-	}
-	cm := items[1]
-	if cm.Account != "common" || cm.Online || cm.Remark != "默认组" {
-		t.Fatalf("unexpected common item: %+v", cm)
 	}
 }

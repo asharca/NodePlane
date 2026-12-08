@@ -27,7 +27,6 @@ const NONE_SENTINEL = "__none__";
 const BOUND_SOURCE_OPTIONS = [
 	{ value: NONE_SENTINEL, label: "不绑定远程账号" },
 	{ value: "hysteria2", label: "Hysteria2 (10.0.10.2)" },
-	{ value: "s-ui", label: "s-ui (10.0.10.4)" },
 ];
 
 const QUICK_COUNTRIES = [
