@@ -9,9 +9,11 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TrafficRouteImport } from './routes/traffic'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SchedulerRouteImport } from './routes/scheduler'
 import { Route as RulesRouteImport } from './routes/rules'
+import { Route as MihomoRouteImport } from './routes/mihomo'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SubscriptionsIndexRouteImport } from './routes/subscriptions/index'
@@ -19,10 +21,16 @@ import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SubscriptionsIdRouteImport } from './routes/subscriptions/$id'
 import { Route as SettingsNotifyRouteImport } from './routes/settings/notify'
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general'
+import { Route as SettingsGatewayRouteImport } from './routes/settings/gateway'
 import { Route as SettingsExportTagsRouteImport } from './routes/settings/export-tags'
 import { Route as SettingsExportRouteImport } from './routes/settings/export'
 import { Route as SettingsAccountRouteImport } from './routes/settings/account'
 
+const TrafficRoute = TrafficRouteImport.update({
+  id: '/traffic',
+  path: '/traffic',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -36,6 +44,11 @@ const SchedulerRoute = SchedulerRouteImport.update({
 const RulesRoute = RulesRouteImport.update({
   id: '/rules',
   path: '/rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MihomoRoute = MihomoRouteImport.update({
+  id: '/mihomo',
+  path: '/mihomo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -73,6 +86,11 @@ const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   path: '/general',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsGatewayRoute = SettingsGatewayRouteImport.update({
+  id: '/gateway',
+  path: '/gateway',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsExportTagsRoute = SettingsExportTagsRouteImport.update({
   id: '/export-tags',
   path: '/export-tags',
@@ -92,12 +110,15 @@ const SettingsAccountRoute = SettingsAccountRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mihomo': typeof MihomoRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
+  '/settings/gateway': typeof SettingsGatewayRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/notify': typeof SettingsNotifyRoute
   '/subscriptions/$id': typeof SubscriptionsIdRoute
@@ -107,11 +128,14 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mihomo': typeof MihomoRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
+  '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
+  '/settings/gateway': typeof SettingsGatewayRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/notify': typeof SettingsNotifyRoute
   '/subscriptions/$id': typeof SubscriptionsIdRoute
@@ -122,12 +146,15 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/mihomo': typeof MihomoRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
+  '/settings/gateway': typeof SettingsGatewayRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/notify': typeof SettingsNotifyRoute
   '/subscriptions/$id': typeof SubscriptionsIdRoute
@@ -139,12 +166,15 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/mihomo'
     | '/rules'
     | '/scheduler'
     | '/settings'
+    | '/traffic'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
+    | '/settings/gateway'
     | '/settings/general'
     | '/settings/notify'
     | '/subscriptions/$id'
@@ -154,11 +184,14 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/mihomo'
     | '/rules'
     | '/scheduler'
+    | '/traffic'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
+    | '/settings/gateway'
     | '/settings/general'
     | '/settings/notify'
     | '/subscriptions/$id'
@@ -168,12 +201,15 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
+    | '/mihomo'
     | '/rules'
     | '/scheduler'
     | '/settings'
+    | '/traffic'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
+    | '/settings/gateway'
     | '/settings/general'
     | '/settings/notify'
     | '/subscriptions/$id'
@@ -184,15 +220,24 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  MihomoRoute: typeof MihomoRoute
   RulesRoute: typeof RulesRoute
   SchedulerRoute: typeof SchedulerRoute
   SettingsRoute: typeof SettingsRouteWithChildren
+  TrafficRoute: typeof TrafficRoute
   SubscriptionsIdRoute: typeof SubscriptionsIdRoute
   SubscriptionsIndexRoute: typeof SubscriptionsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/traffic': {
+      id: '/traffic'
+      path: '/traffic'
+      fullPath: '/traffic'
+      preLoaderRoute: typeof TrafficRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -212,6 +257,13 @@ declare module '@tanstack/react-router' {
       path: '/rules'
       fullPath: '/rules'
       preLoaderRoute: typeof RulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mihomo': {
+      id: '/mihomo'
+      path: '/mihomo'
+      fullPath: '/mihomo'
+      preLoaderRoute: typeof MihomoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -263,6 +315,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsGeneralRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/gateway': {
+      id: '/settings/gateway'
+      path: '/gateway'
+      fullPath: '/settings/gateway'
+      preLoaderRoute: typeof SettingsGatewayRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/export-tags': {
       id: '/settings/export-tags'
       path: '/export-tags'
@@ -291,6 +350,7 @@ interface SettingsRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsExportRoute: typeof SettingsExportRoute
   SettingsExportTagsRoute: typeof SettingsExportTagsRoute
+  SettingsGatewayRoute: typeof SettingsGatewayRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsNotifyRoute: typeof SettingsNotifyRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
@@ -300,6 +360,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsExportRoute: SettingsExportRoute,
   SettingsExportTagsRoute: SettingsExportTagsRoute,
+  SettingsGatewayRoute: SettingsGatewayRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsNotifyRoute: SettingsNotifyRoute,
   SettingsIndexRoute: SettingsIndexRoute,
@@ -312,9 +373,11 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  MihomoRoute: MihomoRoute,
   RulesRoute: RulesRoute,
   SchedulerRoute: SchedulerRoute,
   SettingsRoute: SettingsRouteWithChildren,
+  TrafficRoute: TrafficRoute,
   SubscriptionsIdRoute: SubscriptionsIdRoute,
   SubscriptionsIndexRoute: SubscriptionsIndexRoute,
 }

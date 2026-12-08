@@ -35,6 +35,10 @@
         "settings": {
           "username": { "$env": "DB_USER" },
           "password": { "$env": "DB_PASSWORD" }
+        },
+        "gateway": {
+          "username": { "$env": "DB_USER" },
+          "password": { "$env": "DB_PASSWORD" }
         }
       }
     }
@@ -52,6 +56,9 @@
           "subscriptions": {
             "notify-on-job-completed": {
               "name": "notify-on-job-completed"
+            },
+            "gateway-refresh-on-job-completed": {
+              "name": "gateway-refresh-on-job-completed"
             }
           }
         }

@@ -1,7 +1,16 @@
-import { CalendarClock, Layers3, Radar, Settings2 } from "lucide-react";
+import {
+	Activity,
+	CalendarClock,
+	Layers3,
+	Radar,
+	Route,
+	Settings2,
+} from "lucide-react";
 
 export const WORKSPACE_NAV = [
 	{ id: "groups", to: "/", label: "Node groups", icon: Layers3 },
+	{ id: "mihomo", to: "/mihomo", label: "Mihomo", icon: Route },
+	{ id: "traffic", to: "/traffic", label: "Traffic", icon: Activity },
 	{
 		id: "scheduler",
 		to: "/scheduler",
@@ -18,11 +27,15 @@ export const WORKSPACE_NAV = [
 ] as const;
 
 export function getWorkspacePage(pathname: string) {
-	if (pathname === "/scheduler" || pathname.startsWith("/scheduler/"))
+	if (pathname === "/mihomo" || pathname.startsWith("/mihomo/"))
 		return WORKSPACE_NAV[1];
-	if (pathname === "/rules" || pathname.startsWith("/rules/"))
+	if (pathname === "/traffic" || pathname.startsWith("/traffic/"))
 		return WORKSPACE_NAV[2];
-	if (pathname === "/settings" || pathname.startsWith("/settings/"))
+	if (pathname === "/scheduler" || pathname.startsWith("/scheduler/"))
 		return WORKSPACE_NAV[3];
+	if (pathname === "/rules" || pathname.startsWith("/rules/"))
+		return WORKSPACE_NAV[4];
+	if (pathname === "/settings" || pathname.startsWith("/settings/"))
+		return WORKSPACE_NAV[5];
 	return WORKSPACE_NAV[0];
 }

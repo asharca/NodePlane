@@ -34,6 +34,7 @@ const BROWSER = typeof globalThis === "object" && ("window" in globalThis);
 export default class Client {
     public readonly auth: auth.ServiceClient
     public readonly checker: checker.ServiceClient
+    public readonly gateway: gateway.ServiceClient
     public readonly notify: notify.ServiceClient
     public readonly scheduler: scheduler.ServiceClient
     public readonly settings: settings.ServiceClient
@@ -70,6 +71,7 @@ export default class Client {
         const base = new BaseClient(this.target, this.options)
         this.auth = new auth.ServiceClient(base)
         this.checker = new checker.ServiceClient(base)
+        this.gateway = new gateway.ServiceClient(base)
         this.notify = new notify.ServiceClient(base)
         this.scheduler = new scheduler.ServiceClient(base)
         this.settings = new settings.ServiceClient(base)
@@ -117,9 +119,27 @@ export interface ClientOptions {
  * services/auth/auth.go
  */
 export namespace auth {
+    export interface AuthConfigResponse {
+        "oidc_enabled": boolean
+        "provider_name": string
+        "allow_password_login": boolean
+        "allow_registration": boolean
+    }
+
     export interface ChangePasswordParams {
         "current_password": string
         "new_password": string
+    }
+
+    export interface ExchangeOIDCParams {
+        ticket: string
+        remember: boolean
+    }
+
+    export interface ExchangeOIDCResponse {
+        token: string
+        "user_id": string
+        "logout_url": string
     }
 
     export interface LoginParams {
@@ -133,11 +153,21 @@ export namespace auth {
         "user_id": string
     }
 
+    export interface LogoutURLParams {
+        Origin: string
+    }
+
+    export interface LogoutURLResponse {
+        "logout_url": string
+    }
+
     export interface MeResponse {
         "user_id": string
         username: string
         email: string
         "display_name": string
+        role: string
+        "auth_provider": string
     }
 
     export interface RegisterParams {
@@ -161,15 +191,43 @@ export namespace auth {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.AuthConfig = this.AuthConfig.bind(this)
             this.ChangePassword = this.ChangePassword.bind(this)
+            this.ExchangeOIDC = this.ExchangeOIDC.bind(this)
+            this.GetLogoutURL = this.GetLogoutURL.bind(this)
             this.Login = this.Login.bind(this)
             this.Me = this.Me.bind(this)
+            this.OIDCCallback = this.OIDCCallback.bind(this)
+            this.OIDCStart = this.OIDCStart.bind(this)
             this.Register = this.Register.bind(this)
             this.UpdateProfile = this.UpdateProfile.bind(this)
         }
 
+        public async AuthConfig(): Promise<AuthConfigResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/auth/config`)
+            return await resp.json() as AuthConfigResponse
+        }
+
         public async ChangePassword(params: ChangePasswordParams): Promise<void> {
             await this.baseClient.callTypedAPI("POST", `/auth/change-password`, JSON.stringify(params))
+        }
+
+        public async ExchangeOIDC(params: ExchangeOIDCParams): Promise<ExchangeOIDCResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/auth/oidc/exchange`, JSON.stringify(params))
+            return await resp.json() as ExchangeOIDCResponse
+        }
+
+        public async GetLogoutURL(params: LogoutURLParams): Promise<LogoutURLResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                origin: params.Origin,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/auth/oidc/logout-url`, undefined, {query})
+            return await resp.json() as LogoutURLResponse
         }
 
         public async Login(params: LoginParams): Promise<LoginResponse> {
@@ -182,6 +240,14 @@ export namespace auth {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/auth/me`)
             return await resp.json() as MeResponse
+        }
+
+        public async OIDCCallback(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/auth/oidc/callback`, body, options)
+        }
+
+        public async OIDCStart(method: "GET", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/auth/oidc/start`, body, options)
         }
 
         public async Register(params: RegisterParams): Promise<RegisterResponse> {
@@ -631,6 +697,8 @@ export namespace checker {
          * 
          * Supported targets: clash (default), base64, routeros
          * For routeros target, use ?list=<address-list-name> (default: clash_servers)
+         * Optional quality-gate params: top, fallback_top, min_speed, max_latency,
+         * platforms, countries, include_subs, exclude_subs, exclude_name, sort.
          */
         public async Export(method: "GET", subscriptionID: string, body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
             return this.baseClient.callAPI(method, `/export/${encodeURIComponent(subscriptionID)}`, body, options)
@@ -646,8 +714,7 @@ export namespace checker {
         }
 
         /**
-         * GetLocalUnlock checks which platforms are accessible from the server's own
-         * network, running the current user's ENABLED rules (not the hardcoded defaults).
+         * GetLocalUnlock checks the signed-in user's enabled rules.
          */
         public async GetLocalUnlock(): Promise<LocalUnlockResult> {
             // Now make the actual call to the API
@@ -810,6 +877,422 @@ export namespace checker {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/platform-rules/${encodeURIComponent(ruleId)}`, JSON.stringify(params))
             return await resp.json() as PlatformRule
+        }
+    }
+}
+
+export namespace gateway {
+    /**
+     * ClaudeAuditResult reports live compliance of Mihomo's proxy groups against
+     * the bidirectional Claude residential isolation policy.
+     */
+    export interface ClaudeAuditResult {
+        compliant: boolean
+        "claude_group_found": boolean
+        "claude_exit": string
+        "residential_alive": boolean
+        "relay_group_now": string
+        issues: string[]
+    }
+
+    export interface CollectorStatus {
+        connected: boolean
+        "last_error": string
+        "last_sample_at": string
+        "up_speed_bps": number
+        "down_speed_bps": number
+        "upload_total": number
+        "download_total": number
+        "active_conns": number
+    }
+
+    export interface ConnectionItem {
+        id: string
+        host: string
+        "dest_ip": string
+        "dest_port": string
+        "source_ip": string
+        process: string
+        network: string
+        rule: string
+        "rule_payload": string
+        outbound: string
+        "rule_group": string
+        chains: string[]
+        upload: number
+        download: number
+        start: string
+    }
+
+    export interface ConnectionsResponse {
+        "upload_total": number
+        "download_total": number
+        connections: ConnectionItem[]
+    }
+
+    /**
+     * GatewayConfig stores Mihomo integration, Claude isolation guard, and collector settings.
+     */
+    export interface GatewayConfig {
+        "mihomo_api_url": string
+        "has_secret": boolean
+        "auto_refresh_after_check": boolean
+        "auto_refresh_providers": string[]
+        "claude_guard_enabled": boolean
+        "claude_group_name": string
+        "residential_group_name": string
+        "residential_proxy_names": string[]
+        "celerity_panel_url": string
+        "traffic_retention_days": number
+    }
+
+    export interface GetConfigResponse {
+        config: GatewayConfig
+    }
+
+    export interface MihomoRule {
+        type: string
+        payload: string
+        proxy: string
+        size: number
+    }
+
+    export interface ProviderSummary {
+        name: string
+        type: string
+        "vehicle_type": string
+        "updated_at": string
+        "proxy_count": number
+        "alive_count": number
+    }
+
+    export interface ProvidersResponse {
+        providers: ProviderSummary[]
+    }
+
+    export interface ProxiesResponse {
+        groups: ProxyGroup[]
+        "claude_audit": ClaudeAuditResult
+    }
+
+    export interface ProxyGroup {
+        name: string
+        type: string
+        now: string
+        alive: boolean
+        "is_claude_group": boolean
+        "is_residential_only": boolean
+        candidates: ProxyItem[]
+    }
+
+    export interface ProxyItem {
+        name: string
+        type: string
+        alive: boolean
+        "delay_ms": number
+        "is_group": boolean
+        "is_residential": boolean
+        selectable: boolean
+        "blocked_reason": string
+        "speed_kbps": number
+        country: string
+        "unlocked_platforms": string[]
+        score: number
+    }
+
+    export interface RefreshProvidersParams {
+        providers: string[]
+    }
+
+    export interface RefreshProvidersResponse {
+        "sync_log": SyncLogEntry
+    }
+
+    export interface RulesResponse {
+        rules: MihomoRule[]
+    }
+
+    export interface SelectProxyParams {
+        target: string
+    }
+
+    export interface SelectProxyResponse {
+        group: string
+        target: string
+    }
+
+    export interface StatusResponse {
+        "mihomo_reachable": boolean
+        "mihomo_version": string
+        "mihomo_error": string
+        collector: CollectorStatus
+        "claude_audit": ClaudeAuditResult
+        "last_sync": SyncLogEntry
+    }
+
+    export interface SyncLogEntry {
+        id: string
+        "trigger_type": string
+        providers: string[]
+        status: string
+        "error_message": string
+        "duration_ms": number
+        "created_at": string
+    }
+
+    export interface SyncLogsParams {
+        Limit: number
+    }
+
+    export interface SyncLogsResponse {
+        logs: SyncLogEntry[]
+    }
+
+    export interface TestDelayParams {
+        "test_url": string
+        "timeout_ms": number
+    }
+
+    export interface TestDelayResponse {
+        name: string
+        "delay_ms": number
+    }
+
+    export interface TrafficBreakdownParams {
+        Range: string
+        /**
+         * outbound, rule_group, host, source_ip, process
+         */
+        GroupBy: string
+
+        Limit: number
+        SourceIP: string
+        Host: string
+        Outbound: string
+        RuleGroup: string
+        Process: string
+    }
+
+    export interface TrafficBreakdownResponse {
+        "group_by": string
+        rows: TrafficBreakdownRow[]
+    }
+
+    export interface TrafficBreakdownRow {
+        label: string
+        "upload_bytes": number
+        "download_bytes": number
+        "total_bytes": number
+        "conn_hits": number
+    }
+
+    export interface TrafficRangeParams {
+        /**
+         * 1h, 6h, 24h, 7d, 14d
+         */
+        Range: string
+
+        SourceIP: string
+        Host: string
+        Outbound: string
+        RuleGroup: string
+        Process: string
+    }
+
+    export interface TrafficSeriesPoint {
+        timestamp: string
+        "upload_bytes": number
+        "download_bytes": number
+        "conn_hits": number
+    }
+
+    export interface TrafficSummaryResponse {
+        range: string
+        "upload_bytes": number
+        "download_bytes": number
+        "conn_hits": number
+        "distinct_hosts": number
+        "distinct_outbounds": number
+        "top_outbound": string
+        "top_rule_group": string
+        "retention_days": number
+        "approx_table_mb": number
+    }
+
+    export interface TrafficTimeseriesResponse {
+        "bucket_seconds": number
+        points: TrafficSeriesPoint[]
+    }
+
+    export interface UpdateConfigParams {
+        "mihomo_api_url": string
+        "mihomo_secret": string
+        "clear_secret": boolean
+        "auto_refresh_after_check": boolean
+        "auto_refresh_providers": string[]
+        "claude_guard_enabled": boolean
+        "claude_group_name": string
+        "residential_group_name": string
+        "residential_proxy_names": string[]
+        "celerity_panel_url": string
+        "traffic_retention_days": number
+    }
+
+    export class ServiceClient {
+        private baseClient: BaseClient
+
+        constructor(baseClient: BaseClient) {
+            this.baseClient = baseClient
+            this.ClearTraffic = this.ClearTraffic.bind(this)
+            this.CloseAllConnections = this.CloseAllConnections.bind(this)
+            this.CloseConnection = this.CloseConnection.bind(this)
+            this.GetConfig = this.GetConfig.bind(this)
+            this.GetStatus = this.GetStatus.bind(this)
+            this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
+            this.GetTrafficSummary = this.GetTrafficSummary.bind(this)
+            this.GetTrafficTimeseries = this.GetTrafficTimeseries.bind(this)
+            this.ListConnections = this.ListConnections.bind(this)
+            this.ListProviders = this.ListProviders.bind(this)
+            this.ListProxies = this.ListProxies.bind(this)
+            this.ListRules = this.ListRules.bind(this)
+            this.ListSyncLogs = this.ListSyncLogs.bind(this)
+            this.RefreshProviders = this.RefreshProviders.bind(this)
+            this.SelectProxy = this.SelectProxy.bind(this)
+            this.TestProxyDelay = this.TestProxyDelay.bind(this)
+            this.UpdateConfig = this.UpdateConfig.bind(this)
+        }
+
+        public async ClearTraffic(): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/traffic`)
+        }
+
+        public async CloseAllConnections(): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/connections`)
+        }
+
+        public async CloseConnection(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/connections/${encodeURIComponent(id)}`)
+        }
+
+        public async GetConfig(): Promise<GetConfigResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/config`)
+            return await resp.json() as GetConfigResponse
+        }
+
+        public async GetStatus(): Promise<StatusResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/status`)
+            return await resp.json() as StatusResponse
+        }
+
+        public async GetTrafficBreakdown(params: TrafficBreakdownParams): Promise<TrafficBreakdownResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                "group_by":   params.GroupBy,
+                host:         params.Host,
+                limit:        String(params.Limit),
+                outbound:     params.Outbound,
+                process:      params.Process,
+                range:        params.Range,
+                "rule_group": params.RuleGroup,
+                "source_ip":  params.SourceIP,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/breakdown`, undefined, {query})
+            return await resp.json() as TrafficBreakdownResponse
+        }
+
+        public async GetTrafficSummary(params: TrafficRangeParams): Promise<TrafficSummaryResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                host:         params.Host,
+                outbound:     params.Outbound,
+                process:      params.Process,
+                range:        params.Range,
+                "rule_group": params.RuleGroup,
+                "source_ip":  params.SourceIP,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/summary`, undefined, {query})
+            return await resp.json() as TrafficSummaryResponse
+        }
+
+        public async GetTrafficTimeseries(params: TrafficRangeParams): Promise<TrafficTimeseriesResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                host:         params.Host,
+                outbound:     params.Outbound,
+                process:      params.Process,
+                range:        params.Range,
+                "rule_group": params.RuleGroup,
+                "source_ip":  params.SourceIP,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/timeseries`, undefined, {query})
+            return await resp.json() as TrafficTimeseriesResponse
+        }
+
+        public async ListConnections(): Promise<ConnectionsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/connections`)
+            return await resp.json() as ConnectionsResponse
+        }
+
+        public async ListProviders(): Promise<ProvidersResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/providers`)
+            return await resp.json() as ProvidersResponse
+        }
+
+        public async ListProxies(): Promise<ProxiesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/proxies`)
+            return await resp.json() as ProxiesResponse
+        }
+
+        public async ListRules(): Promise<RulesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/rules`)
+            return await resp.json() as RulesResponse
+        }
+
+        public async ListSyncLogs(params: SyncLogsParams): Promise<SyncLogsResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                limit: String(params.Limit),
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/sync-logs`, undefined, {query})
+            return await resp.json() as SyncLogsResponse
+        }
+
+        public async RefreshProviders(params: RefreshProvidersParams): Promise<RefreshProvidersResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/providers/refresh`, JSON.stringify(params))
+            return await resp.json() as RefreshProvidersResponse
+        }
+
+        public async SelectProxy(group: string, params: SelectProxyParams): Promise<SelectProxyResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/proxies/${encodeURIComponent(group)}`, JSON.stringify(params))
+            return await resp.json() as SelectProxyResponse
+        }
+
+        public async TestProxyDelay(name: string, params: TestDelayParams): Promise<TestDelayResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/proxies/${encodeURIComponent(name)}/delay`, JSON.stringify(params))
+            return await resp.json() as TestDelayResponse
+        }
+
+        public async UpdateConfig(params: UpdateConfigParams): Promise<GetConfigResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/config`, JSON.stringify(params))
+            return await resp.json() as GetConfigResponse
         }
     }
 }

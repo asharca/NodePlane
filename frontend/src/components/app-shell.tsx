@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
 	ChevronRight,
+	ExternalLink,
 	LogOut,
 	Menu,
 	Moon,
@@ -21,9 +22,10 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { clearToken } from "@/lib/auth";
+import { client } from "@/lib/client";
 import { getWorkspacePage, WORKSPACE_NAV } from "@/lib/navigation";
 import { useTheme } from "@/lib/theme";
-import { useMe } from "@/queries";
+import { useAuthConfig, useGatewayConfig, useMe } from "@/queries";
 
 const SIDEBAR_KEY = "nodeplane:sidebar-collapsed";
 const navigationGroups = [
@@ -46,10 +48,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const queryClient = useQueryClient();
 	const { theme, toggle } = useTheme();
 	const { data: me } = useMe();
+	const { data: authConfig } = useAuthConfig();
+	const { data: gatewayConfigResp } = useGatewayConfig();
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const page = getWorkspacePage(pathname);
 	const username = me?.display_name || me?.username || "Your account";
+	const celerityUrl = gatewayConfigResp?.config.celerity_panel_url ?? "";
 	useEffect(() => {
 		try {
 			const saved = window.localStorage.getItem(SIDEBAR_KEY);
@@ -72,9 +77,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 			/* Storage is optional. */
 		}
 	}
-	function logout() {
+	async function logout() {
+		let logoutUrl = "";
+		if (authConfig?.oidc_enabled && typeof window !== "undefined") {
+			try {
+				const res = await client.auth.GetLogoutURL({
+					Origin: window.location.origin,
+				});
+				logoutUrl = res.logout_url || "";
+			} catch {
+				// Best-effort RP logout redirect; always clear local session.
+			}
+		}
 		clearToken();
 		queryClient.clear();
+		if (logoutUrl) {
+			window.location.href = logoutUrl;
+			return;
+		}
 		void navigate({ to: "/login" });
 	}
 	return (
@@ -100,11 +120,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 							if (target) void navigate({ to: target.to });
 						}}
 						footer={
-							<div className="rounded-xl border border-border/60 bg-background/60 p-3">
-								<p className="text-xs font-medium">Your network, in focus.</p>
-								<p className="mt-1 text-xs leading-5 text-muted-foreground">
-									Subscriptions, checks and automation in one workspace.
-								</p>
+							<div className="space-y-2">
+								{celerityUrl && (
+									<a
+										href={celerityUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-background"
+									>
+										<span>CELERITY Panel</span>
+										<ExternalLink className="size-3.5 text-muted-foreground" />
+									</a>
+								)}
+								<div className="rounded-xl border border-border/60 bg-background/60 p-3">
+									<p className="text-xs font-medium">Your network, in focus.</p>
+									<p className="mt-1 text-xs leading-5 text-muted-foreground">
+										Subscriptions, Mihomo control and traffic in one workspace.
+									</p>
+								</div>
 							</div>
 						}
 					/>

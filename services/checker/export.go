@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	settingssvc "subs-check-re/services/settings"
@@ -23,11 +25,41 @@ type Exporter interface {
 	Export(ctx context.Context, w http.ResponseWriter, subscriptionID, userID string, opts ExportOpts) error
 }
 
+// ExportFilter narrows and re-ranks exported proxies for scenario-specific
+// Mihomo proxy-providers (e.g. Pool-Relay, Pool-AI, Pool-Fast, Pool-General).
+type ExportFilter struct {
+	Top          int
+	FallbackTop  int
+	MinSpeedKbps int
+	MaxLatencyMs int
+	Platforms    []string
+	Countries    []string
+	IncludeSubs  []string
+	ExcludeSubs  []string
+	ExcludeName  string
+	Sort         string // "", "score", "speed_desc", "latency_asc"
+	excludeRe    *regexp.Regexp
+}
+
+func (f ExportFilter) active() bool {
+	return f.Top > 0 ||
+		f.FallbackTop > 0 ||
+		f.MinSpeedKbps > 0 ||
+		f.MaxLatencyMs > 0 ||
+		len(f.Platforms) > 0 ||
+		len(f.Countries) > 0 ||
+		len(f.IncludeSubs) > 0 ||
+		len(f.ExcludeSubs) > 0 ||
+		f.ExcludeName != "" ||
+		f.Sort != ""
+}
+
 // ExportOpts carries target-specific knobs (e.g. RouterOS list name) plus
-// metadata that exporters need to log the request.
+// metadata and optional quality-gating filters.
 type ExportOpts struct {
 	ListName string
 	ClientIP string
+	Filter   ExportFilter
 }
 
 // exporters is the dispatch table. New formats register here.
@@ -42,6 +74,8 @@ var exporters = map[string]Exporter{
 //
 // Supported targets: clash (default), base64, routeros
 // For routeros target, use ?list=<address-list-name> (default: clash_servers)
+// Optional quality-gate params: top, fallback_top, min_speed, max_latency,
+// platforms, countries, include_subs, exclude_subs, exclude_name, sort.
 //
 //encore:api public raw method=GET path=/export/:subscriptionID
 func Export(w http.ResponseWriter, req *http.Request) {
@@ -58,6 +92,61 @@ func ExportAll(w http.ResponseWriter, req *http.Request) {
 	dispatchExport(w, req, "all")
 }
 
+func parseCSVParam(raw string, lower bool) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if lower {
+			part = strings.ToLower(part)
+		} else {
+			part = strings.ToUpper(part)
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+func parsePositiveInt(raw string) int {
+	if raw == "" {
+		return 0
+	}
+	v, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
+}
+
+func parseExportFilter(req *http.Request) (ExportFilter, error) {
+	q := req.URL.Query()
+	f := ExportFilter{
+		Top:          parsePositiveInt(q.Get("top")),
+		FallbackTop:  parsePositiveInt(q.Get("fallback_top")),
+		MinSpeedKbps: parsePositiveInt(q.Get("min_speed")),
+		MaxLatencyMs: parsePositiveInt(q.Get("max_latency")),
+		Platforms:    parseCSVParam(q.Get("platforms"), true),
+		Countries:    parseCSVParam(q.Get("countries"), false),
+		IncludeSubs:  parseCSVParam(q.Get("include_subs"), true),
+		ExcludeSubs:  parseCSVParam(q.Get("exclude_subs"), true),
+		ExcludeName:  strings.TrimSpace(q.Get("exclude_name")),
+		Sort:         strings.ToLower(strings.TrimSpace(q.Get("sort"))),
+	}
+	if f.Sort != "" && f.Sort != "score" && f.Sort != "speed_desc" && f.Sort != "latency_asc" {
+		return f, fmt.Errorf("invalid sort %q", f.Sort)
+	}
+	if f.ExcludeName != "" {
+		re, err := regexp.Compile(f.ExcludeName)
+		if err != nil {
+			return f, fmt.Errorf("invalid exclude_name regex: %w", err)
+		}
+		f.excludeRe = re
+	}
+	return f, nil
+}
+
 func dispatchExport(w http.ResponseWriter, req *http.Request, subscriptionID string) {
 	ctx := req.Context()
 
@@ -69,6 +158,12 @@ func dispatchExport(w http.ResponseWriter, req *http.Request, subscriptionID str
 	userResp, err := settingssvc.GetUserIDByAPIKey(ctx, token)
 	if err != nil {
 		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+
+	filter, err := parseExportFilter(req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -84,6 +179,7 @@ func dispatchExport(w http.ResponseWriter, req *http.Request, subscriptionID str
 	opts := ExportOpts{
 		ListName: req.URL.Query().Get("list"),
 		ClientIP: clientIP(req),
+		Filter:   filter,
 	}
 	if opts.ListName == "" {
 		opts.ListName = "clash_servers"
@@ -107,7 +203,7 @@ type clashExporter struct{}
 func (clashExporter) ContentType() string          { return "text/yaml; charset=utf-8" }
 func (clashExporter) Filename(_ ExportOpts) string { return "" }
 func (clashExporter) Export(ctx context.Context, w http.ResponseWriter, subID, userID string, opts ExportOpts) error {
-	proxies, err := loadExportProxies(ctx, subID, userID)
+	proxies, err := loadExportProxiesWithFilter(ctx, subID, userID, opts.Filter)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return nil
@@ -121,7 +217,7 @@ type base64Exporter struct{}
 func (base64Exporter) ContentType() string          { return "text/plain; charset=utf-8" }
 func (base64Exporter) Filename(_ ExportOpts) string { return "" }
 func (base64Exporter) Export(ctx context.Context, w http.ResponseWriter, subID, userID string, opts ExportOpts) error {
-	proxies, err := loadExportProxies(ctx, subID, userID)
+	proxies, err := loadExportProxiesWithFilter(ctx, subID, userID, opts.Filter)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return nil
@@ -152,6 +248,10 @@ func (routerOSExporter) Export(ctx context.Context, w http.ResponseWriter, subID
 // loadExportProxies fetches the per-user export tag config once, then routes
 // single-vs-all to the right loader.
 func loadExportProxies(ctx context.Context, subID, userID string) ([]map[string]any, error) {
+	return loadExportProxiesWithFilter(ctx, subID, userID, ExportFilter{})
+}
+
+func loadExportProxiesWithFilter(ctx context.Context, subID, userID string, filter ExportFilter) ([]map[string]any, error) {
 	cfg, err := settingssvc.GetExportTagsForUser(ctx, userID)
 	if err != nil || cfg == nil {
 		// On a settings-service error, fall back to full defaults so export
@@ -160,12 +260,11 @@ func loadExportProxies(ctx context.Context, subID, userID string) ([]map[string]
 		cfg = &d
 	}
 	if subID == "all" {
-		return latestUsableProxiesAcrossAllSubs(ctx, userID, *cfg)
+		return latestUsableProxiesAcrossAllSubsFiltered(ctx, userID, *cfg, filter)
 	}
 	prefs := exportPrefs{Sort: "speed_desc"}
 	if sub, err := subsvc.GetSubscriptionByID(ctx, &subsvc.GetByIDParams{ID: subID}); err == nil {
 		prefs = exportPrefs{IncludeDead: sub.ExportIncludeDead, Sort: sub.ExportSort}
 	}
-	return latestUsableProxies(ctx, subID, userID, *cfg, prefs)
+	return latestUsableProxiesFiltered(ctx, subID, userID, *cfg, prefs, filter)
 }
-

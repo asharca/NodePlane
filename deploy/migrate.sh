@@ -12,7 +12,7 @@ DB_HOST="${DB_HOST:-host.docker.internal:5432}"
 DB_USER="${DB_USER}"
 DB_PASSWORD="${DB_PASSWORD}"
 
-for service in auth subscription checker scheduler notify settings; do
+for service in auth subscription checker scheduler notify settings gateway; do
     echo "==> Migrating: $service"
     migrate \
         -path "/services/${service}/migrations" \

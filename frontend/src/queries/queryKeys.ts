@@ -2,6 +2,7 @@
 // its key from here so that invalidations always match and stale keys never drift.
 export const queryKeys = {
 	me: () => ["me"] as const,
+	authConfig: () => ["auth-config"] as const,
 	apiKey: () => ["api-key"] as const,
 	settings: () => ["settings"] as const,
 	subscriptions: () => ["subscriptions"] as const,
@@ -20,4 +21,17 @@ export const queryKeys = {
 	schedulerHistory: (subscriptionId: string) =>
 		["scheduler-history", subscriptionId] as const,
 	nodes: (subscriptionId: string) => ["nodes", subscriptionId] as const,
+	gatewayConfig: () => ["gateway", "config"] as const,
+	gatewayStatus: () => ["gateway", "status"] as const,
+	gatewayProxies: () => ["gateway", "proxies"] as const,
+	gatewayProviders: () => ["gateway", "providers"] as const,
+	gatewaySyncLogs: () => ["gateway", "sync-logs"] as const,
+	gatewayConnections: () => ["gateway", "connections"] as const,
+	gatewayRules: () => ["gateway", "rules"] as const,
+	trafficSummary: (params: Record<string, string>) =>
+		["gateway", "traffic", "summary", params] as const,
+	trafficTimeseries: (params: Record<string, string>) =>
+		["gateway", "traffic", "timeseries", params] as const,
+	trafficBreakdown: (params: Record<string, string | number>) =>
+		["gateway", "traffic", "breakdown", params] as const,
 };

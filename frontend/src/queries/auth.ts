@@ -3,6 +3,14 @@ import { client } from "../lib/client";
 import type { auth } from "../lib/client.gen";
 import { queryKeys } from "./queryKeys";
 
+export function useAuthConfig() {
+	return useQuery({
+		queryKey: queryKeys.authConfig(),
+		queryFn: () => client.auth.AuthConfig(),
+		staleTime: 60_000,
+	});
+}
+
 export function useMe() {
 	return useQuery({
 		queryKey: queryKeys.me(),
@@ -15,6 +23,12 @@ export function useMe() {
 export function useLogin() {
 	return useMutation({
 		mutationFn: (p: auth.LoginParams) => client.auth.Login(p),
+	});
+}
+
+export function useExchangeOIDC() {
+	return useMutation({
+		mutationFn: (p: auth.ExchangeOIDCParams) => client.auth.ExchangeOIDC(p),
 	});
 }
 

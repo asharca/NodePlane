@@ -5,20 +5,24 @@ import {
 	Layers3,
 	Plus,
 	Radar,
+	RefreshCw,
 	ShieldCheck,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
 import { Page, PageHeader } from "@/components/asharca/page";
 import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isApiError } from "@/lib/client";
 import type { checker, subscription } from "@/lib/client.gen";
 import {
 	groupDisplayName,
 	groupSourceLabel,
 	summarizeGroups,
 } from "@/lib/group-view";
+import { useRefreshGatewayProviders } from "@/queries";
 
 export function WorkbenchOverview({
 	subs,
@@ -38,6 +42,7 @@ export function WorkbenchOverview({
 	onSelect: (id: string) => void;
 }) {
 	const stats = summarizeGroups(subs, latestJobs);
+	const refreshMut = useRefreshGatewayProviders();
 	return (
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-6xl lg:p-8">
@@ -46,10 +51,31 @@ export function WorkbenchOverview({
 					title="Your network, at a glance"
 					description="One workspace for your subscriptions, node checks and automation."
 					actions={
-						<Button onClick={onAdd}>
-							<Plus className="size-4" />
-							Add node group
-						</Button>
+						<div className="flex flex-wrap items-center gap-2">
+							<Button
+								variant="outline"
+								loading={refreshMut.isPending}
+								onClick={() =>
+									refreshMut.mutate([], {
+										onSuccess: (res) =>
+											toast.success(
+												`Mihomo 已同步 ${res.sync_log.providers.length} 个订阅池`,
+											),
+										onError: (e) =>
+											toast.error(
+												isApiError(e) ? e.message : "Mihomo 刷新失败",
+											),
+									})
+								}
+							>
+								<RefreshCw className="size-4" />
+								刷新 Mihomo
+							</Button>
+							<Button onClick={onAdd}>
+								<Plus className="size-4" />
+								Add node group
+							</Button>
+						</div>
 					}
 				/>
 				{loading ? (

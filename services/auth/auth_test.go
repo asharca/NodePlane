@@ -7,6 +7,7 @@ import (
 )
 
 func TestRegister(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	resp, err := Register(ctx, &RegisterParams{
 		Username:   "testuser",
@@ -22,6 +23,7 @@ func TestRegister(t *testing.T) {
 }
 
 func TestRegisterDuplicateUsername(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	params := &RegisterParams{Username: "dupuser", Password: "pass", InviteCode: "ashark"}
 	_, _ = Register(ctx, params)
@@ -32,6 +34,7 @@ func TestRegisterDuplicateUsername(t *testing.T) {
 }
 
 func TestLogin(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	_, _ = Register(ctx, &RegisterParams{Username: "loginuser", Password: "mypassword", InviteCode: "ashark"})
 	resp, err := Login(ctx, &LoginParams{Username: "loginuser", Password: "mypassword"})
@@ -44,6 +47,7 @@ func TestLogin(t *testing.T) {
 }
 
 func TestLoginWrongPassword(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	_, _ = Register(ctx, &RegisterParams{Username: "authuser", Password: "correct", InviteCode: "ashark"})
 	_, err := Login(ctx, &LoginParams{Username: "authuser", Password: "wrong"})
@@ -53,6 +57,7 @@ func TestLoginWrongPassword(t *testing.T) {
 }
 
 func TestRegisterWrongInviteCode(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	_, err := Register(ctx, &RegisterParams{
 		Username:   "badinvite",
@@ -65,6 +70,7 @@ func TestRegisterWrongInviteCode(t *testing.T) {
 }
 
 func TestRegisterMissingInviteCode(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	_, err := Register(ctx, &RegisterParams{
 		Username: "noinvite",
@@ -76,6 +82,7 @@ func TestRegisterMissingInviteCode(t *testing.T) {
 }
 
 func TestMeByIDDefaults(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, err := Register(ctx, &RegisterParams{
 		Username: "meuser", Password: "pass1234", InviteCode: "ashark",
@@ -93,6 +100,7 @@ func TestMeByIDDefaults(t *testing.T) {
 }
 
 func TestUpdateProfile(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, _ := Register(ctx, &RegisterParams{
 		Username: "profuser", Password: "pass1234", InviteCode: "ashark",
@@ -109,6 +117,7 @@ func TestUpdateProfile(t *testing.T) {
 }
 
 func TestUpdateProfileDuplicateUsername(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	_, _ = Register(ctx, &RegisterParams{Username: "taken", Password: "pass1234", InviteCode: "ashark"})
 	reg, _ := Register(ctx, &RegisterParams{Username: "mover", Password: "pass1234", InviteCode: "ashark"})
@@ -119,6 +128,7 @@ func TestUpdateProfileDuplicateUsername(t *testing.T) {
 }
 
 func TestUpdateProfileInvalidEmail(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, _ := Register(ctx, &RegisterParams{Username: "emailuser", Password: "pass1234", InviteCode: "ashark"})
 	_, err := updateProfile(ctx, reg.UserID, &UpdateProfileParams{Username: "emailuser", Email: "not-an-email"})
@@ -128,6 +138,7 @@ func TestUpdateProfileInvalidEmail(t *testing.T) {
 }
 
 func TestChangePassword(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, _ := Register(ctx, &RegisterParams{Username: "pwuser", Password: "oldpass12", InviteCode: "ashark"})
 	if err := changePassword(ctx, reg.UserID, &ChangePasswordParams{
@@ -141,6 +152,7 @@ func TestChangePassword(t *testing.T) {
 }
 
 func TestChangePasswordWrongCurrent(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, _ := Register(ctx, &RegisterParams{Username: "pwuser2", Password: "oldpass12", InviteCode: "ashark"})
 	err := changePassword(ctx, reg.UserID, &ChangePasswordParams{
@@ -152,6 +164,7 @@ func TestChangePasswordWrongCurrent(t *testing.T) {
 }
 
 func TestUpdateProfileRejectsDisplayNameEmail(t *testing.T) {
+	t.Setenv("ALLOW_REGISTRATION", "true")
 	ctx := context.Background()
 	reg, _ := Register(ctx, &RegisterParams{Username: "dnemail", Password: "pass1234", InviteCode: "ashark"})
 	_, err := updateProfile(ctx, reg.UserID, &UpdateProfileParams{Username: "dnemail", Email: "Foo Bar <x@example.com>"})

@@ -1,0 +1,6 @@
+DROP TABLE IF EXISTS oidc_tickets;
+DROP TABLE IF EXISTS oidc_states;
+DROP INDEX IF EXISTS idx_users_oidc_identity;
+ALTER TABLE users DROP COLUMN IF EXISTS oidc_sub;
+ALTER TABLE users DROP COLUMN IF EXISTS oidc_issuer;
+ALTER TABLE users DROP COLUMN IF EXISTS role;

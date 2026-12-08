@@ -1,11 +1,12 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { Bell, Download, Settings2, Tags, UserRound } from "lucide-react";
+import { Bell, Download, Route as RouteIcon, Settings2, Tags, UserRound } from "lucide-react";
 import { Page, PageHeader } from "@/components/asharca/page";
 export const Route = createFileRoute("/settings")({
 	component: SettingsLayout,
 });
 const TABS = [
 	{ to: "/settings/general" as const, label: "General", icon: Settings2 },
+	{ to: "/settings/gateway" as const, label: "Mihomo 网关", icon: RouteIcon },
 	{ to: "/settings/notify" as const, label: "Notifications", icon: Bell },
 	{ to: "/settings/export" as const, label: "Export API", icon: Download },
 	{ to: "/settings/export-tags" as const, label: "Export tags", icon: Tags },

@@ -1,4 +1,5 @@
 export * from "./auth";
+export * from "./gateway";
 export * from "./jobs";
 export * from "./nodes";
 export * from "./notify";

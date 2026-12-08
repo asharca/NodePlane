@@ -41,6 +41,9 @@ type RegisterResponse struct {
 
 //encore:api public method=POST path=/auth/register
 func Register(ctx context.Context, p *RegisterParams) (*RegisterResponse, error) {
+	if !loadOIDCSettings().AllowRegistration {
+		return nil, errs.B().Code(errs.PermissionDenied).Msg("public registration is disabled").Err()
+	}
 	if p.Username == "" || p.Password == "" {
 		return nil, errs.B().Code(errs.InvalidArgument).Msg("username and password required").Err()
 	}
@@ -79,6 +82,10 @@ type LoginResponse struct {
 
 //encore:api public method=POST path=/auth/login
 func Login(ctx context.Context, p *LoginParams) (*LoginResponse, error) {
+	cfg := loadOIDCSettings()
+	if cfg.enabled() && !cfg.AllowPasswordLogin {
+		return nil, errs.B().Code(errs.PermissionDenied).Msg("password login is disabled; sign in with SSO").Err()
+	}
 	var id, hash string
 	err := db.QueryRow(ctx, `
 		SELECT id, password_hash FROM users WHERE username = $1
@@ -101,22 +108,35 @@ func Login(ctx context.Context, p *LoginParams) (*LoginResponse, error) {
 }
 
 type MeResponse struct {
-	UserID      string `json:"user_id"`
-	Username    string `json:"username"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
+	UserID       string `json:"user_id"`
+	Username     string `json:"username"`
+	Email        string `json:"email"`
+	DisplayName  string `json:"display_name"`
+	Role         string `json:"role"`
+	AuthProvider string `json:"auth_provider"`
 }
 
 func meByID(ctx context.Context, userID string) (*MeResponse, error) {
-	var username, email, displayName string
+	var username, email, displayName, role, oidcSub string
 	err := db.QueryRow(ctx, `
-		SELECT username, COALESCE(email, ''), COALESCE(display_name, '')
+		SELECT username, COALESCE(email, ''), COALESCE(display_name, ''), COALESCE(role, 'user'), COALESCE(oidc_sub, '')
 		FROM users WHERE id = $1
-	`, userID).Scan(&username, &email, &displayName)
+	`, userID).Scan(&username, &email, &displayName, &role, &oidcSub)
 	if err != nil {
 		return nil, errs.B().Code(errs.NotFound).Msg("user not found").Err()
 	}
-	return &MeResponse{UserID: userID, Username: username, Email: email, DisplayName: displayName}, nil
+	provider := "local"
+	if oidcSub != "" {
+		provider = "oidc"
+	}
+	return &MeResponse{
+		UserID:       userID,
+		Username:     username,
+		Email:        email,
+		DisplayName:  displayName,
+		Role:         role,
+		AuthProvider: provider,
+	}, nil
 }
 
 //encore:api auth method=GET path=/auth/me
