@@ -32,6 +32,8 @@ func defaultGatewayConfig() (GatewayConfig, string) {
 		ResidentialProxyNames: []string{"🏠静态住宅ip", "住宅IP"},
 		CelerityPanelURL:      "https://oversea.rhzy.ai",
 		TrafficRetentionDays:  14,
+		ConfigEditable:        isConfigEditable(),
+		ConfigPath:            mihomoConfigPath(),
 	}, secret
 }
 
@@ -87,6 +89,8 @@ func loadUserGatewayConfig(ctx context.Context, userID string) (GatewayConfig, s
 	if retentionDays > 0 {
 		cfg.TrafficRetentionDays = retentionDays
 	}
+	cfg.ConfigEditable = isConfigEditable()
+	cfg.ConfigPath = mihomoConfigPath()
 	var providers []string
 	if len(providersJSON) > 0 && json.Unmarshal(providersJSON, &providers) == nil && len(providers) > 0 {
 		cfg.AutoRefreshProviders = providers

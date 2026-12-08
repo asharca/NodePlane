@@ -94,18 +94,46 @@ type MihomoConnectionsResponse struct {
 	Connections   []MihomoConnection `json:"connections"`
 }
 
+type MihomoRuleExtra struct {
+	Disabled  bool   `json:"disabled"`
+	HitCount  int64  `json:"hitCount"`
+	HitAt     string `json:"hitAt"`
+	MissCount int64  `json:"missCount"`
+	MissAt    string `json:"missAt"`
+}
+
 type MihomoRule struct {
-	Type    string `json:"type"`
-	Payload string `json:"payload"`
-	Proxy   string `json:"proxy"`
-	Size    int    `json:"size"`
+	Index   int              `json:"index"`
+	Type    string           `json:"type"`
+	Payload string           `json:"payload"`
+	Proxy   string           `json:"proxy"`
+	Size    int              `json:"size"`
+	Extra   *MihomoRuleExtra `json:"extra,omitempty"`
 }
 
 type mihomoRulesEnvelope struct {
 	Rules []MihomoRule `json:"rules"`
 }
 
+type MihomoRuleProvider struct {
+	Name        string `json:"name"`
+	Behavior    string `json:"behavior"`
+	Format      string `json:"format"`
+	RuleCount   int    `json:"ruleCount"`
+	Type        string `json:"type"`
+	VehicleType string `json:"vehicleType"`
+	UpdatedAt   string `json:"updatedAt"`
+}
+
+type mihomoRuleProvidersEnvelope struct {
+	Providers map[string]MihomoRuleProvider `json:"providers"`
+}
+
 func (c *mihomoClient) doJSON(ctx context.Context, method, path string, body any, out any) error {
+	return c.doJSONWithClient(ctx, c.http, method, path, body, out)
+}
+
+func (c *mihomoClient) doJSONWithClient(ctx context.Context, httpClient *http.Client, method, path string, body any, out any) error {
 	if c.baseURL == "" {
 		return fmt.Errorf("mihomo_api_url is not configured")
 	}
@@ -127,7 +155,7 @@ func (c *mihomoClient) doJSON(ctx context.Context, method, path string, body any
 	if c.secret != "" {
 		req.Header.Set("Authorization", "Bearer "+c.secret)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -228,4 +256,33 @@ func (c *mihomoClient) GetRules(ctx context.Context) ([]MihomoRule, error) {
 		return nil, err
 	}
 	return env.Rules, nil
+}
+
+func (c *mihomoClient) SetRulesDisabled(ctx context.Context, updates map[string]bool) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return c.doJSON(ctx, http.MethodPatch, "/rules/disable", updates, nil)
+}
+
+func (c *mihomoClient) ReloadConfig(ctx context.Context) error {
+	hc := &http.Client{Timeout: 45 * time.Second}
+	return c.doJSONWithClient(ctx, hc, http.MethodPut, "/configs?force=true", map[string]string{
+		"path":    "",
+		"payload": "",
+	}, nil)
+}
+
+func (c *mihomoClient) GetRuleProviders(ctx context.Context) (map[string]MihomoRuleProvider, error) {
+	var env mihomoRuleProvidersEnvelope
+	if err := c.doJSON(ctx, http.MethodGet, "/providers/rules", nil, &env); err != nil {
+		return nil, err
+	}
+	return env.Providers, nil
+}
+
+func (c *mihomoClient) RefreshRuleProvider(ctx context.Context, name string) error {
+	hc := &http.Client{Timeout: 30 * time.Second}
+	path := "/providers/rules/" + url.PathEscape(name)
+	return c.doJSONWithClient(ctx, hc, http.MethodPut, path, nil, nil)
 }

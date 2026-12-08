@@ -882,6 +882,17 @@ export namespace checker {
 }
 
 export namespace gateway {
+    export interface AddRuleParams {
+        rule: EditableRule
+        /**
+         * "top" | "before_match" | "index"
+         */
+        position: string
+
+        index: number
+        "close_matching_connections": boolean
+    }
+
     /**
      * ClaudeAuditResult reports live compliance of Mihomo's proxy groups against
      * the bidirectional Claude residential isolation policy.
@@ -931,6 +942,17 @@ export namespace gateway {
     }
 
     /**
+     * EditableRule represents a single Mihomo routing rule from config.yaml.
+     */
+    export interface EditableRule {
+        raw: string
+        type: string
+        payload: string
+        proxy: string
+        options: string
+    }
+
+    /**
      * GatewayConfig stores Mihomo integration, Claude isolation guard, and collector settings.
      */
     export interface GatewayConfig {
@@ -944,17 +966,12 @@ export namespace gateway {
         "residential_proxy_names": string[]
         "celerity_panel_url": string
         "traffic_retention_days": number
+        "config_editable": boolean
+        "config_path": string
     }
 
     export interface GetConfigResponse {
         config: GatewayConfig
-    }
-
-    export interface MihomoRule {
-        type: string
-        payload: string
-        proxy: string
-        size: number
     }
 
     export interface ProviderSummary {
@@ -1008,8 +1025,60 @@ export namespace gateway {
         "sync_log": SyncLogEntry
     }
 
+    export interface RefreshRuleProvidersParams {
+        providers: string[]
+    }
+
+    export interface RefreshRuleProvidersResponse {
+        refreshed: string[]
+        failed: string[]
+        "duration_ms": number
+    }
+
+    export interface RuleItem {
+        index: number
+        raw: string
+        type: string
+        payload: string
+        proxy: string
+        options: string
+        size: number
+        disabled: boolean
+        "hit_count": number
+        "hit_at": string
+        "miss_count": number
+    }
+
+    export interface RuleProviderSummary {
+        name: string
+        behavior: string
+        format: string
+        "rule_count": number
+        "vehicle_type": string
+        "updated_at": string
+    }
+
+    export interface RuleProvidersResponse {
+        providers: RuleProviderSummary[]
+    }
+
+    export interface RulesMutationResponse {
+        rules: RulesResponse
+        "closed_connections": number
+    }
+
     export interface RulesResponse {
-        rules: MihomoRule[]
+        editable: boolean
+        "config_path": string
+        rules: RuleItem[]
+        targets: string[]
+        "rule_sets": string[]
+    }
+
+    export interface SaveRulesParams {
+        rules: EditableRule[]
+        "close_matching_connections": boolean
+        "match_rule": EditableRule
     }
 
     export interface SelectProxyParams {
@@ -1019,6 +1088,18 @@ export namespace gateway {
     export interface SelectProxyResponse {
         group: string
         target: string
+    }
+
+    export interface SetRuleDisabledParams {
+        index: number
+        disabled: boolean
+        "close_matching_connections": boolean
+    }
+
+    export interface SetRuleDisabledResponse {
+        index: number
+        disabled: boolean
+        "closed_connections": number
     }
 
     export interface StatusResponse {
@@ -1143,6 +1224,7 @@ export namespace gateway {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.AddRule = this.AddRule.bind(this)
             this.ClearTraffic = this.ClearTraffic.bind(this)
             this.CloseAllConnections = this.CloseAllConnections.bind(this)
             this.CloseConnection = this.CloseConnection.bind(this)
@@ -1154,12 +1236,22 @@ export namespace gateway {
             this.ListConnections = this.ListConnections.bind(this)
             this.ListProviders = this.ListProviders.bind(this)
             this.ListProxies = this.ListProxies.bind(this)
+            this.ListRuleProviders = this.ListRuleProviders.bind(this)
             this.ListRules = this.ListRules.bind(this)
             this.ListSyncLogs = this.ListSyncLogs.bind(this)
             this.RefreshProviders = this.RefreshProviders.bind(this)
+            this.RefreshRuleProviders = this.RefreshRuleProviders.bind(this)
+            this.SaveRules = this.SaveRules.bind(this)
             this.SelectProxy = this.SelectProxy.bind(this)
+            this.SetRuleDisabled = this.SetRuleDisabled.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
+        }
+
+        public async AddRule(params: AddRuleParams): Promise<RulesMutationResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/rules/add`, JSON.stringify(params))
+            return await resp.json() as RulesMutationResponse
         }
 
         public async ClearTraffic(): Promise<void> {
@@ -1254,6 +1346,12 @@ export namespace gateway {
             return await resp.json() as ProxiesResponse
         }
 
+        public async ListRuleProviders(): Promise<RuleProvidersResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/rule-providers`)
+            return await resp.json() as RuleProvidersResponse
+        }
+
         public async ListRules(): Promise<RulesResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/rules`)
@@ -1277,10 +1375,28 @@ export namespace gateway {
             return await resp.json() as RefreshProvidersResponse
         }
 
+        public async RefreshRuleProviders(params: RefreshRuleProvidersParams): Promise<RefreshRuleProvidersResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/rule-providers/refresh`, JSON.stringify(params))
+            return await resp.json() as RefreshRuleProvidersResponse
+        }
+
+        public async SaveRules(params: SaveRulesParams): Promise<RulesMutationResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/rules`, JSON.stringify(params))
+            return await resp.json() as RulesMutationResponse
+        }
+
         public async SelectProxy(group: string, params: SelectProxyParams): Promise<SelectProxyResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/proxies/${encodeURIComponent(group)}`, JSON.stringify(params))
             return await resp.json() as SelectProxyResponse
+        }
+
+        public async SetRuleDisabled(params: SetRuleDisabledParams): Promise<SetRuleDisabledResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/gateway/rules/disable`, JSON.stringify(params))
+            return await resp.json() as SetRuleDisabledResponse
         }
 
         public async TestProxyDelay(name: string, params: TestDelayParams): Promise<TestDelayResponse> {

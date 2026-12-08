@@ -128,7 +128,68 @@ export function useGatewayRules(enabled = true) {
 		queryKey: queryKeys.gatewayRules(),
 		queryFn: () => client.gateway.ListRules(),
 		enabled,
-		staleTime: 60_000,
+		staleTime: 15_000,
+	});
+}
+
+export function useToggleGatewayRule() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.SetRuleDisabledParams) =>
+			client.gateway.SetRuleDisabled(params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRules() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayConnections() });
+		},
+	});
+}
+
+export function useAddGatewayRule() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.AddRuleParams) =>
+			client.gateway.AddRule(params),
+		onSuccess: (res) => {
+			qc.setQueryData(queryKeys.gatewayRules(), res.rules);
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRules() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayConnections() });
+		},
+	});
+}
+
+export function useSaveGatewayRules() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.SaveRulesParams) =>
+			client.gateway.SaveRules(params),
+		onSuccess: (res) => {
+			qc.setQueryData(queryKeys.gatewayRules(), res.rules);
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRules() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayConnections() });
+		},
+	});
+}
+
+export function useGatewayRuleProviders(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayRuleProviders(),
+		queryFn: () => client.gateway.ListRuleProviders(),
+		enabled,
+		staleTime: 30_000,
+	});
+}
+
+export function useRefreshGatewayRuleProviders() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (providers: string[] = []) =>
+			client.gateway.RefreshRuleProviders({ providers }),
+		onSuccess: () => {
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayRuleProviders(),
+			});
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRules() });
+		},
 	});
 }
 

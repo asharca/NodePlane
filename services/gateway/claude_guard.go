@@ -21,6 +21,8 @@ type GatewayConfig struct {
 	ResidentialProxyNames []string `json:"residential_proxy_names"`
 	CelerityPanelURL      string   `json:"celerity_panel_url"`
 	TrafficRetentionDays  int      `json:"traffic_retention_days"`
+	ConfigEditable        bool     `json:"config_editable"`
+	ConfigPath            string   `json:"config_path"`
 }
 
 func isResidentialProxy(cfg GatewayConfig, name string) bool {

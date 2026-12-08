@@ -3,8 +3,10 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -691,8 +693,235 @@ func CloseAllConnections(ctx context.Context) error {
 	return nil
 }
 
+type RuleItem struct {
+	Index     int    `json:"index"`
+	Raw       string `json:"raw"`
+	Type      string `json:"type"`
+	Payload   string `json:"payload"`
+	Proxy     string `json:"proxy"`
+	Options   string `json:"options"`
+	Size      int    `json:"size"`
+	Disabled  bool   `json:"disabled"`
+	HitCount  int64  `json:"hit_count"`
+	HitAt     string `json:"hit_at"`
+	MissCount int64  `json:"miss_count"`
+}
+
 type RulesResponse struct {
-	Rules []MihomoRule `json:"rules"`
+	Editable   bool       `json:"editable"`
+	ConfigPath string     `json:"config_path"`
+	Rules      []RuleItem `json:"rules"`
+	Targets    []string   `json:"targets"`
+	RuleSets   []string   `json:"rule_sets"`
+}
+
+func buildRulesTargets(cfg GatewayConfig, rawProxies map[string]MihomoProxy) []string {
+	targets := []string{"DIRECT", "REJECT"}
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || name == "GLOBAL" || name == "COMPATIBLE" {
+			return
+		}
+		if cfg.ClaudeGuardEnabled && isResidentialProxy(cfg, name) {
+			return
+		}
+		if !slices.Contains(targets, name) {
+			targets = append(targets, name)
+		}
+	}
+	if cfg.ClaudeGroupName != "" {
+		add(cfg.ClaudeGroupName)
+	}
+	groups := make([]string, 0, len(rawProxies))
+	for name, p := range rawProxies {
+		if len(p.All) > 0 {
+			groups = append(groups, name)
+		}
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		pi, pj := groupPriority(groups[i], cfg), groupPriority(groups[j], cfg)
+		if pi != pj {
+			return pi < pj
+		}
+		return groups[i] < groups[j]
+	})
+	for _, g := range groups {
+		add(g)
+	}
+	return targets
+}
+
+func toRuleItemFromLive(live MihomoRule, fallbackIdx int) RuleItem {
+	idx := live.Index
+	if idx == 0 && fallbackIdx > 0 {
+		idx = fallbackIdx
+	}
+	ruleType := normalizeRuleTypeName(live.Type)
+	if ruleType == "" {
+		ruleType = live.Type
+	}
+	item := RuleItem{
+		Index:   idx,
+		Type:    ruleType,
+		Payload: live.Payload,
+		Proxy:   live.Proxy,
+		Size:    live.Size,
+	}
+	if ruleType == "MATCH" {
+		item.Raw = "MATCH," + live.Proxy
+	} else if live.Payload != "" {
+		item.Raw = ruleType + "," + live.Payload + "," + live.Proxy
+	} else {
+		item.Raw = ruleType + "," + live.Proxy
+	}
+	if live.Extra != nil {
+		item.Disabled = live.Extra.Disabled
+		item.HitCount = live.Extra.HitCount
+		item.HitAt = live.Extra.HitAt
+		item.MissCount = live.Extra.MissCount
+	}
+	return item
+}
+
+func buildRulesResponse(ctx context.Context, cfg GatewayConfig, client *mihomoClient) (*RulesResponse, error) {
+	liveRules, err := client.GetRules(ctx)
+	if err != nil {
+		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
+	}
+
+	rawProxies, _ := client.GetProxies(ctx)
+	targets := buildRulesTargets(cfg, rawProxies)
+
+	rpMap, _ := client.GetRuleProviders(ctx)
+	ruleSets := make([]string, 0, len(rpMap))
+	for name := range rpMap {
+		ruleSets = append(ruleSets, name)
+	}
+	sort.Strings(ruleSets)
+
+	cfgPath := mihomoConfigPath()
+	editable := isConfigEditable()
+	var items []RuleItem
+
+	if cfgPath != "" {
+		if yamlRules, yerr := ReadConfigRules(cfgPath); yerr == nil && len(yamlRules) > 0 {
+			items = make([]RuleItem, 0, len(yamlRules))
+			if len(yamlRules) == len(liveRules) {
+				for i, yr := range yamlRules {
+					live := liveRules[i]
+					it := RuleItem{
+						Index:   live.Index,
+						Raw:     yr.Raw,
+						Type:    yr.Type,
+						Payload: yr.Payload,
+						Proxy:   yr.Proxy,
+						Options: yr.Options,
+						Size:    live.Size,
+					}
+					if live.Extra != nil {
+						it.Disabled = live.Extra.Disabled
+						it.HitCount = live.Extra.HitCount
+						it.HitAt = live.Extra.HitAt
+						it.MissCount = live.Extra.MissCount
+					}
+					items = append(items, it)
+				}
+			} else {
+				type liveBucket struct {
+					rules []MihomoRule
+				}
+				bySig := make(map[string]*liveBucket, len(liveRules))
+				for _, lr := range liveRules {
+					sig := strings.ToUpper(normalizeRuleTypeName(lr.Type)) + "|" + strings.ToLower(strings.TrimSpace(lr.Payload)) + "|" + strings.TrimSpace(lr.Proxy)
+					b := bySig[sig]
+					if b == nil {
+						b = &liveBucket{}
+						bySig[sig] = b
+					}
+					b.rules = append(b.rules, lr)
+				}
+				for _, yr := range yamlRules {
+					sig := strings.ToUpper(normalizeRuleTypeName(yr.Type)) + "|" + strings.ToLower(strings.TrimSpace(yr.Payload)) + "|" + strings.TrimSpace(yr.Proxy)
+					it := RuleItem{
+						Index:   -1,
+						Raw:     yr.Raw,
+						Type:    yr.Type,
+						Payload: yr.Payload,
+						Proxy:   yr.Proxy,
+						Options: yr.Options,
+					}
+					if b := bySig[sig]; b != nil && len(b.rules) > 0 {
+						lr := b.rules[0]
+						b.rules = b.rules[1:]
+						it.Index = lr.Index
+						it.Size = lr.Size
+						if lr.Extra != nil {
+							it.Disabled = lr.Extra.Disabled
+							it.HitCount = lr.Extra.HitCount
+							it.HitAt = lr.Extra.HitAt
+							it.MissCount = lr.Extra.MissCount
+						}
+					}
+					items = append(items, it)
+				}
+			}
+		}
+	}
+
+	if items == nil {
+		items = make([]RuleItem, 0, len(liveRules))
+		for i, lr := range liveRules {
+			items = append(items, toRuleItemFromLive(lr, i))
+		}
+	}
+
+	return &RulesResponse{
+		Editable:   editable,
+		ConfigPath: cfgPath,
+		Rules:      items,
+		Targets:    targets,
+		RuleSets:   ruleSets,
+	}, nil
+}
+
+func closeMatchingConnections(ctx context.Context, client *mihomoClient, rule EditableRule) int {
+	conns, err := client.GetConnections(ctx)
+	if err != nil || conns == nil {
+		return 0
+	}
+	closed := 0
+	for _, c := range conns.Connections {
+		if MatchConnectionForRule(c, rule) {
+			if client.CloseConnection(ctx, c.ID) == nil {
+				closed++
+			}
+		}
+	}
+	return closed
+}
+
+func validateRuleTargetExists(cfg GatewayConfig, target string, rawProxies map[string]MihomoProxy) error {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return errs.B().Code(errs.InvalidArgument).Msg("目标策略组不能为空").Err()
+	}
+	if strings.EqualFold(target, "DIRECT") || strings.EqualFold(target, "REJECT") || strings.EqualFold(target, "COMPATIBLE") {
+		return nil
+	}
+	if strings.EqualFold(target, "GLOBAL") {
+		return errs.B().Code(errs.InvalidArgument).Msg("分流规则不能指向 GLOBAL").Err()
+	}
+	if cfg.ClaudeGuardEnabled && isResidentialProxy(cfg, target) {
+		return errs.B().Code(errs.InvalidArgument).Msg(
+			fmt.Sprintf("禁止在分流规则中直接指向住宅节点/组 %q（住宅出口仅限 %s 策略组使用）", target, cfg.ClaudeGroupName),
+		).Err()
+	}
+	if len(rawProxies) > 0 {
+		if _, ok := rawProxies[target]; !ok {
+			return errs.B().Code(errs.InvalidArgument).Msg(fmt.Sprintf("Mihomo 中不存在策略组或出站 %q", target)).Err()
+		}
+	}
+	return nil
 }
 
 //encore:api auth method=GET path=/gateway/rules
@@ -706,12 +935,336 @@ func ListRules(ctx context.Context) (*RulesResponse, error) {
 		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
 	}
 	client := newMihomoClient(cfg.MihomoAPIURL, secret)
-	rules, err := client.GetRules(ctx)
+	return buildRulesResponse(ctx, cfg, client)
+}
+
+type SetRuleDisabledParams struct {
+	Index                    int  `json:"index"`
+	Disabled                 bool `json:"disabled"`
+	CloseMatchingConnections bool `json:"close_matching_connections"`
+}
+
+type SetRuleDisabledResponse struct {
+	Index             int  `json:"index"`
+	Disabled          bool `json:"disabled"`
+	ClosedConnections int  `json:"closed_connections"`
+}
+
+//encore:api auth method=PATCH path=/gateway/rules/disable
+func SetRuleDisabled(ctx context.Context, p *SetRuleDisabledParams) (*SetRuleDisabledResponse, error) {
+	claims, err := requireAuthUser()
+	if err != nil {
+		return nil, err
+	}
+	if p == nil || p.Index < 0 {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("无效的规则索引").Err()
+	}
+	cfg, secret, err := loadUserGatewayConfig(ctx, claims.UserID)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
+	}
+	client := newMihomoClient(cfg.MihomoAPIURL, secret)
+	liveRules, err := client.GetRules(ctx)
 	if err != nil {
 		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
 	}
-	if rules == nil {
-		rules = []MihomoRule{}
+
+	var matchedRule *MihomoRule
+	for i := range liveRules {
+		if liveRules[i].Index == p.Index {
+			matchedRule = &liveRules[i]
+			break
+		}
 	}
-	return &RulesResponse{Rules: rules}, nil
+	if matchedRule == nil {
+		return nil, errs.B().Code(errs.NotFound).Msg("未找到指定索引的 Mihomo 规则").Err()
+	}
+	if err := ValidateRuleDisableForClaudeGuard(cfg, *matchedRule, p.Disabled); err != nil {
+		return nil, err
+	}
+
+	if err := client.SetRulesDisabled(ctx, map[string]bool{
+		strconv.Itoa(p.Index): p.Disabled,
+	}); err != nil {
+		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
+	}
+
+	closed := 0
+	if p.CloseMatchingConnections {
+		er := EditableRule{
+			Type:    normalizeRuleTypeName(matchedRule.Type),
+			Payload: matchedRule.Payload,
+			Proxy:   matchedRule.Proxy,
+		}
+		closed = closeMatchingConnections(ctx, client, er)
+	}
+
+	return &SetRuleDisabledResponse{
+		Index:             p.Index,
+		Disabled:          p.Disabled,
+		ClosedConnections: closed,
+	}, nil
+}
+
+type SaveRulesParams struct {
+	Rules                    []EditableRule `json:"rules"`
+	CloseMatchingConnections bool           `json:"close_matching_connections"`
+	MatchRule                *EditableRule  `json:"match_rule,omitempty"`
+}
+
+type RulesMutationResponse struct {
+	Rules             *RulesResponse `json:"rules"`
+	ClosedConnections int            `json:"closed_connections"`
+}
+
+//encore:api auth method=PUT path=/gateway/rules
+func SaveRules(ctx context.Context, p *SaveRulesParams) (*RulesMutationResponse, error) {
+	claims, err := requireAuthUser()
+	if err != nil {
+		return nil, err
+	}
+	if p == nil || len(p.Rules) == 0 {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("规则列表不能为空").Err()
+	}
+	cfgPath := mihomoConfigPath()
+	if !isConfigEditable() {
+		return nil, errs.B().Code(errs.FailedPrecondition).Msg("服务端未启用 MIHOMO_CONFIG_PATH 可写挂载，当前仅支持只读与启停开关").Err()
+	}
+	cfg, secret, err := loadUserGatewayConfig(ctx, claims.UserID)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
+	}
+	client := newMihomoClient(cfg.MihomoAPIURL, secret)
+	rawProxies, err := client.GetProxies(ctx)
+	if err != nil {
+		return nil, errs.B().Code(errs.Unavailable).Msg("无法连接 Mihomo 校验策略组: " + err.Error()).Err()
+	}
+
+	for i, r := range p.Rules {
+		line, ferr := FormatRuleLine(r)
+		if ferr != nil {
+			return nil, errs.B().Code(errs.InvalidArgument).Msg(fmt.Sprintf("第 %d 条规则无效: %v", i+1, ferr)).Err()
+		}
+		parsed := ParseRuleLine(line)
+		if verr := ValidateRuleForClaudeGuard(cfg, parsed); verr != nil {
+			return nil, verr
+		}
+		if parsed.Proxy != "" {
+			if terr := validateRuleTargetExists(cfg, parsed.Proxy, rawProxies); terr != nil {
+				return nil, terr
+			}
+		}
+	}
+
+	if err := ApplyConfigRules(ctx, cfgPath, p.Rules, client.ReloadConfig); err != nil {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg(err.Error()).Err()
+	}
+
+	closed := 0
+	if p.CloseMatchingConnections && p.MatchRule != nil {
+		closed = closeMatchingConnections(ctx, client, *p.MatchRule)
+	}
+
+	updated, err := buildRulesResponse(ctx, cfg, client)
+	if err != nil {
+		return nil, err
+	}
+	return &RulesMutationResponse{
+		Rules:             updated,
+		ClosedConnections: closed,
+	}, nil
+}
+
+type AddRuleParams struct {
+	Rule                     EditableRule `json:"rule"`
+	Position                 string       `json:"position"` // "top" | "before_match" | "index"
+	Index                    int          `json:"index"`
+	CloseMatchingConnections bool         `json:"close_matching_connections"`
+}
+
+//encore:api auth method=POST path=/gateway/rules/add
+func AddRule(ctx context.Context, p *AddRuleParams) (*RulesMutationResponse, error) {
+	claims, err := requireAuthUser()
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("规则参数不能为空").Err()
+	}
+	cfgPath := mihomoConfigPath()
+	if !isConfigEditable() {
+		return nil, errs.B().Code(errs.FailedPrecondition).Msg("服务端未启用 MIHOMO_CONFIG_PATH 可写挂载，当前仅支持只读与启停开关").Err()
+	}
+	cfg, secret, err := loadUserGatewayConfig(ctx, claims.UserID)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
+	}
+
+	line, ferr := FormatRuleLine(p.Rule)
+	if ferr != nil {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg(ferr.Error()).Err()
+	}
+	parsed := ParseRuleLine(line)
+	if verr := ValidateRuleForClaudeGuard(cfg, parsed); verr != nil {
+		return nil, verr
+	}
+
+	client := newMihomoClient(cfg.MihomoAPIURL, secret)
+	rawProxies, err := client.GetProxies(ctx)
+	if err != nil {
+		return nil, errs.B().Code(errs.Unavailable).Msg("无法连接 Mihomo 校验策略组: " + err.Error()).Err()
+	}
+	if parsed.Proxy != "" {
+		if terr := validateRuleTargetExists(cfg, parsed.Proxy, rawProxies); terr != nil {
+			return nil, terr
+		}
+	}
+
+	existing, err := ReadConfigRules(cfgPath)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("读取 Mihomo 配置规则失败: " + err.Error()).Err()
+	}
+
+	insertIdx := 0
+	switch strings.ToLower(strings.TrimSpace(p.Position)) {
+	case "before_match":
+		insertIdx = len(existing)
+		if len(existing) > 0 && existing[len(existing)-1].Type == "MATCH" {
+			insertIdx = len(existing) - 1
+		}
+	case "index":
+		if p.Index < 0 {
+			insertIdx = 0
+		} else if p.Index > len(existing) {
+			insertIdx = len(existing)
+		} else {
+			insertIdx = p.Index
+		}
+	default: // "top"
+		insertIdx = 0
+	}
+
+	updatedList := make([]EditableRule, 0, len(existing)+1)
+	updatedList = append(updatedList, existing[:insertIdx]...)
+	updatedList = append(updatedList, parsed)
+	updatedList = append(updatedList, existing[insertIdx:]...)
+
+	if err := ApplyConfigRules(ctx, cfgPath, updatedList, client.ReloadConfig); err != nil {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg(err.Error()).Err()
+	}
+
+	closed := 0
+	if p.CloseMatchingConnections {
+		closed = closeMatchingConnections(ctx, client, parsed)
+	}
+
+	updated, err := buildRulesResponse(ctx, cfg, client)
+	if err != nil {
+		return nil, err
+	}
+	return &RulesMutationResponse{
+		Rules:             updated,
+		ClosedConnections: closed,
+	}, nil
+}
+
+type RuleProviderSummary struct {
+	Name        string `json:"name"`
+	Behavior    string `json:"behavior"`
+	Format      string `json:"format"`
+	RuleCount   int    `json:"rule_count"`
+	VehicleType string `json:"vehicle_type"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+type RuleProvidersResponse struct {
+	Providers []RuleProviderSummary `json:"providers"`
+}
+
+//encore:api auth method=GET path=/gateway/rule-providers
+func ListRuleProviders(ctx context.Context) (*RuleProvidersResponse, error) {
+	claims, err := requireAuthUser()
+	if err != nil {
+		return nil, err
+	}
+	cfg, secret, err := loadUserGatewayConfig(ctx, claims.UserID)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
+	}
+	client := newMihomoClient(cfg.MihomoAPIURL, secret)
+	raw, err := client.GetRuleProviders(ctx)
+	if err != nil {
+		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
+	}
+	out := make([]RuleProviderSummary, 0, len(raw))
+	for name, rp := range raw {
+		out = append(out, RuleProviderSummary{
+			Name:        name,
+			Behavior:    rp.Behavior,
+			Format:      rp.Format,
+			RuleCount:   rp.RuleCount,
+			VehicleType: rp.VehicleType,
+			UpdatedAt:   rp.UpdatedAt,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return &RuleProvidersResponse{Providers: out}, nil
+}
+
+type RefreshRuleProvidersParams struct {
+	Providers []string `json:"providers"`
+}
+
+type RefreshRuleProvidersResponse struct {
+	Refreshed  []string `json:"refreshed"`
+	Failed     []string `json:"failed"`
+	DurationMs int64    `json:"duration_ms"`
+}
+
+//encore:api auth method=POST path=/gateway/rule-providers/refresh
+func RefreshRuleProviders(ctx context.Context, p *RefreshRuleProvidersParams) (*RefreshRuleProvidersResponse, error) {
+	claims, err := requireAuthUser()
+	if err != nil {
+		return nil, err
+	}
+	cfg, secret, err := loadUserGatewayConfig(ctx, claims.UserID)
+	if err != nil {
+		return nil, errs.B().Code(errs.Internal).Msg("failed to load config").Err()
+	}
+	client := newMihomoClient(cfg.MihomoAPIURL, secret)
+	start := time.Now()
+
+	var targets []string
+	if p != nil && len(p.Providers) > 0 {
+		targets = slices.Clone(p.Providers)
+	} else {
+		raw, err := client.GetRuleProviders(ctx)
+		if err != nil {
+			return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
+		}
+		for name := range raw {
+			targets = append(targets, name)
+		}
+		sort.Strings(targets)
+	}
+
+	refreshed := make([]string, 0, len(targets))
+	failed := make([]string, 0)
+	for _, name := range targets {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if err := client.RefreshRuleProvider(ctx, name); err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", name, err))
+		} else {
+			refreshed = append(refreshed, name)
+		}
+	}
+
+	return &RefreshRuleProvidersResponse{
+		Refreshed:  refreshed,
+		Failed:     failed,
+		DurationMs: time.Since(start).Milliseconds(),
+	}, nil
 }

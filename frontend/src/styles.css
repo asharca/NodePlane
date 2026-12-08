@@ -48,6 +48,8 @@
 	--workspace-shell-background: #f1f4f2;
 	--workspace-surface: var(--background);
 	--workspace-radius: 1rem;
+	--z-drawer: 45;
+	--z-popover: 60;
 }
 .dark {
 	--background: #141918;

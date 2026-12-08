@@ -1,13 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, Filter, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
+import { EmptyState } from "@/components/asharca/empty-state";
 import { Page, PageHeader } from "@/components/asharca/page";
+import { Panel } from "@/components/asharca/panel";
+import { Progress } from "@/components/asharca/progress";
+import { LineChart } from "@/components/charts/line-chart";
+import { Sparkline } from "@/components/charts/sparkline";
+import {
+	Alert,
+	AlertAction,
+	AlertContent,
+	AlertDescription,
+	AlertIcon,
+	AlertTitle,
+} from "@/components/motion/alert";
+import { NumberTicker } from "@/components/motion/number-ticker";
+import { Table, type TableColumn } from "@/components/motion/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
@@ -32,6 +47,25 @@ const DIMENSIONS = [
 ] as const;
 
 type DimensionId = (typeof DIMENSIONS)[number]["id"];
+
+function formatBucketLabel(iso: string, longRange: boolean) {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return iso;
+	if (longRange) {
+		return d.toLocaleString("zh-CN", {
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			hour12: false,
+		});
+	}
+	return d.toLocaleTimeString("zh-CN", {
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false,
+	});
+}
 
 function TrafficPage() {
 	const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
@@ -92,6 +126,115 @@ function TrafficPage() {
 		[keyof typeof filters, string, string]
 	>;
 
+	const chartData = useMemo(() => {
+		const longRange = range === "7d" || range === "14d";
+		const seen = new Map<string, number>();
+		const categories = points.map((p) => {
+			const base = formatBucketLabel(p.timestamp, longRange);
+			const cnt = seen.get(base) ?? 0;
+			seen.set(base, cnt + 1);
+			return cnt === 0 ? base : `${base} (${cnt + 1})`;
+		});
+		const downloadValues = points.map((p) => p.download_bytes);
+		const uploadValues = points.map((p) => p.upload_bytes);
+		return {
+			categories,
+			series: [
+				{
+					id: "download",
+					name: "下载",
+					color: "var(--primary)",
+					values: downloadValues,
+				},
+				{
+					id: "upload",
+					name: "上传",
+					color: "#6366f1",
+					values: uploadValues,
+				},
+			],
+			downloadSpark: downloadValues.slice(-24),
+			uploadSpark: uploadValues.slice(-24),
+		};
+	}, [points, range]);
+
+	const breakdownColumns = useMemo<TableColumn<gateway.TrafficBreakdownRow>[]>(
+		() => [
+			{
+				key: "label",
+				header: "名称",
+				sortable: true,
+				width: "260px",
+				cell: (r) => (
+					<button
+						type="button"
+						className="max-w-full truncate text-left font-medium hover:text-primary"
+						onClick={() => applyDrilldown(r.label)}
+					>
+						{r.label}
+					</button>
+				),
+			},
+			{
+				key: "share",
+				header: "占比",
+				width: "200px",
+				cell: (r) => {
+					const pct = Math.max(
+						2,
+						Math.round((r.total_bytes / maxRowTotal) * 100),
+					);
+					return (
+						<Progress
+							label={`${r.label} 占比`}
+							value={pct}
+							showValue={false}
+						/>
+					);
+				},
+			},
+			{
+				key: "download_bytes",
+				header: "下载",
+				sortable: true,
+				align: "right",
+				width: "120px",
+				cell: (r) => (
+					<span className="tabular-nums">{formatBytes(r.download_bytes)}</span>
+				),
+			},
+			{
+				key: "upload_bytes",
+				header: "上传",
+				sortable: true,
+				align: "right",
+				width: "120px",
+				cell: (r) => (
+					<span className="tabular-nums text-muted-foreground">
+						{formatBytes(r.upload_bytes)}
+					</span>
+				),
+			},
+			{
+				key: "total_bytes",
+				header: "总流量",
+				sortable: true,
+				align: "right",
+				width: "130px",
+				cell: (r) => (
+					<button
+						type="button"
+						className="font-semibold tabular-nums hover:text-primary"
+						onClick={() => applyDrilldown(r.label)}
+					>
+						{formatBytes(r.total_bytes)}
+					</button>
+				),
+			},
+		],
+		[maxRowTotal, groupBy],
+	);
+
 	return (
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-7xl pb-12">
@@ -100,19 +243,19 @@ function TrafficPage() {
 					description="由 NodePlane 内置 Go 采集器按分钟去重聚合写入 PostgreSQL，自动按保留周期清理。"
 					actions={
 						<div className="flex flex-wrap items-center gap-2">
-							<div className="flex rounded-xl border border-border bg-muted/40 p-1">
-								{RANGES.map((r) => (
-									<Button
-										key={r}
-										size="sm"
-										variant={range === r ? "default" : "ghost"}
-										className="h-7 px-2.5 text-xs"
-										onClick={() => setRange(r)}
-									>
-										{r}
-									</Button>
-								))}
-							</div>
+							<Tabs
+								value={range}
+								onValueChange={(v) => setRange(v as (typeof RANGES)[number])}
+								variant="segment"
+							>
+								<TabsList aria-label="时间范围" wrapperClassName="w-auto">
+									{RANGES.map((r) => (
+										<TabsTrigger key={r} value={r} className="px-2.5 py-1 text-xs">
+											{r}
+										</TabsTrigger>
+									))}
+								</TabsList>
+							</Tabs>
 							<Button
 								variant="outline"
 								size="sm"
@@ -127,63 +270,107 @@ function TrafficPage() {
 				/>
 
 				{activeFilterEntries.length > 0 && (
-					<div className="mb-4 flex flex-wrap items-center gap-2">
-						<span className="text-xs text-muted-foreground">当前下钻筛选：</span>
-						{activeFilterEntries.map(([key, label, val]) => (
-							<Badge key={key} tone="info" className="gap-1">
-								{label}: {val}
-								<button
-									type="button"
-									aria-label={`Remove ${label} filter`}
+					<Alert variant="info" className="mb-5">
+						<AlertIcon>
+							<Filter className="size-4" />
+						</AlertIcon>
+						<AlertContent>
+							<AlertTitle>当前下钻筛选</AlertTitle>
+							<AlertDescription className="mt-1.5 flex flex-wrap items-center gap-2">
+								{activeFilterEntries.map(([key, label, val]) => (
+									<Badge key={key} tone="info" className="gap-1">
+										{label}: {val}
+										<button
+											type="button"
+											aria-label={`Remove ${label} filter`}
+											onClick={() =>
+												setFilters((prev) => ({ ...prev, [key]: "" }))
+											}
+											className="ml-1 rounded hover:bg-muted"
+										>
+											<X className="size-3" />
+										</button>
+									</Badge>
+								))}
+							</AlertDescription>
+							<AlertAction>
+								<Button
+									size="sm"
+									variant="outline"
 									onClick={() =>
-										setFilters((prev) => ({ ...prev, [key]: "" }))
+										setFilters({
+											SourceIP: "",
+											Host: "",
+											Outbound: "",
+											RuleGroup: "",
+											Process: "",
+										})
 									}
-									className="ml-1 rounded hover:bg-muted"
 								>
-									<X className="size-3" />
-								</button>
-							</Badge>
-						))}
-						<Button
-							size="sm"
-							variant="ghost"
-							onClick={() =>
-								setFilters({
-									SourceIP: "",
-									Host: "",
-									Outbound: "",
-									RuleGroup: "",
-									Process: "",
-								})
-							}
-						>
-							重置筛选
-						</Button>
-					</div>
+									重置筛选
+								</Button>
+							</AlertAction>
+						</AlertContent>
+					</Alert>
 				)}
 
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<Card className="p-4">
 						<span className="text-xs text-muted-foreground">区间下载总量</span>
-						<p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
-							<ArrowDown className="size-4 text-primary" />
-							{formatBytes(summary?.download_bytes ?? 0)}
-						</p>
+						<div className="mt-2 flex items-center justify-between gap-2">
+							<p className="flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
+								<ArrowDown className="size-4 text-primary" />
+								{formatBytes(summary?.download_bytes ?? 0)}
+							</p>
+							{chartData.downloadSpark.length >= 2 && (
+								<div className="w-16 shrink-0">
+									<Sparkline
+										data={chartData.downloadSpark}
+										label="下载趋势"
+										variant="area"
+										color="var(--primary)"
+										height={28}
+										formatValue={formatBytes}
+									/>
+								</div>
+							)}
+						</div>
 						<p className="mt-1 text-xs text-muted-foreground">
-							采样命中 {summary?.conn_hits ?? 0} 次
+							采样命中{" "}
+							<NumberTicker value={summary?.conn_hits ?? 0} duration={0.5} /> 次
 						</p>
 					</Card>
+
 					<Card className="p-4">
 						<span className="text-xs text-muted-foreground">区间上传总量</span>
-						<p className="mt-2 flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
-							<ArrowUp className="size-4 text-muted-foreground" />
-							{formatBytes(summary?.upload_bytes ?? 0)}
-						</p>
+						<div className="mt-2 flex items-center justify-between gap-2">
+							<p className="flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
+								<ArrowUp className="size-4 text-muted-foreground" />
+								{formatBytes(summary?.upload_bytes ?? 0)}
+							</p>
+							{chartData.uploadSpark.length >= 2 && (
+								<div className="w-16 shrink-0">
+									<Sparkline
+										data={chartData.uploadSpark}
+										label="上传趋势"
+										variant="area"
+										color="#6366f1"
+										height={28}
+										formatValue={formatBytes}
+									/>
+								</div>
+							)}
+						</div>
 						<p className="mt-1 text-xs text-muted-foreground">
-							独立域名 {summary?.distinct_hosts ?? 0} · 出站节点{" "}
-							{summary?.distinct_outbounds ?? 0}
+							独立域名{" "}
+							<NumberTicker
+								value={summary?.distinct_hosts ?? 0}
+								duration={0.5}
+							/>{" "}
+							· 出站节点 {summary?.distinct_outbounds ?? 0}
 						</p>
 					</Card>
+
 					<Card className="p-4">
 						<span className="text-xs text-muted-foreground">Top 业务组 / 出站</span>
 						<p className="mt-2 truncate text-sm font-semibold">
@@ -193,8 +380,9 @@ function TrafficPage() {
 							主出站：{summary?.top_outbound || "—"}
 						</p>
 					</Card>
+
 					<Card className="p-4">
-						<span className="text-xs text-muted-foreground">存储占⽤与保留</span>
+						<span className="text-xs text-muted-foreground">存储占用与保留</span>
 						<p className="mt-2 text-2xl font-semibold tabular-nums">
 							{(summary?.approx_table_mb ?? 0).toFixed(2)} MB
 						</p>
@@ -204,115 +392,69 @@ function TrafficPage() {
 					</Card>
 				</div>
 
-				<Card className="mb-6 p-5">
-					<div className="mb-3 flex items-center justify-between">
-						<div>
-							<h3 className="text-sm font-semibold">流量趋势（下载 / 上传）</h3>
-							<p className="text-xs text-muted-foreground">
-								按 {Math.max(1, Math.round((tsQuery.data?.bucket_seconds ?? 60) / 60))}{" "}
-								分钟桶聚合
-							</p>
-						</div>
-					</div>
-					{tsQuery.isLoading ? (
-						<Skeleton className="h-44 w-full rounded-xl" />
+				<Panel
+					title="流量趋势（下载 / 上传）"
+					description={`按 ${Math.max(1, Math.round((tsQuery.data?.bucket_seconds ?? 60) / 60))} 分钟桶聚合 · 鼠标悬停查看各时段明细`}
+					className="mb-6"
+				>
+					{points.length === 0 && !tsQuery.isLoading ? (
+						<EmptyState title="当前时间窗口内暂无流量采样数据" />
 					) : (
-						<TrafficChart points={points} />
+						<LineChart
+							series={chartData.series}
+							categories={chartData.categories}
+							variant="area"
+							status={tsQuery.isLoading ? "loading" : "ready"}
+							loadingLabel="加载流量时序..."
+							label="流量趋势"
+							formatValue={(v) => formatBytes(v)}
+							formatTick={(v) => formatBytes(v)}
+						/>
 					)}
-				</Card>
+				</Panel>
 
-				<Card className="p-5">
-					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-						<div className="flex flex-wrap gap-1.5">
-							{DIMENSIONS.map((d) => (
-								<Button
-									key={d.id}
-									size="sm"
-									variant={groupBy === d.id ? "default" : "ghost"}
-									onClick={() => setGroupBy(d.id)}
-								>
-									{d.label}
-								</Button>
-							))}
-						</div>
-						<span className="text-xs text-muted-foreground">
-							点击任意行可下钻过滤
-						</span>
-					</div>
+				<Panel
+					title="流量多维排行分析"
+					description="点击任意维度标签切换统计视角，点击行名称或总流量可下钻过滤。"
+				>
+					<div className="space-y-4">
+						<Tabs
+							value={groupBy}
+							onValueChange={(v) => setGroupBy(v as DimensionId)}
+							variant="pill"
+						>
+							<TabsList aria-label="流量统计维度">
+								{DIMENSIONS.map((d) => (
+									<TabsTrigger key={d.id} value={d.id}>
+										{d.label}
+									</TabsTrigger>
+								))}
+							</TabsList>
+						</Tabs>
 
-					<div className="overflow-x-auto">
-						<table className="w-full text-left text-xs">
-							<thead className="border-b border-border text-muted-foreground">
-								<tr>
-									<th className="py-2 pr-3">名称</th>
-									<th className="py-2 pr-3 w-44">占比</th>
-									<th className="py-2 pr-3 text-right">下载</th>
-									<th className="py-2 pr-3 text-right">上传</th>
-									<th className="py-2 text-right">总流量</th>
-								</tr>
-							</thead>
-							<tbody className="divide-y divide-border/60">
-								{rows.length === 0 ? (
-									<tr>
-										<td
-											colSpan={5}
-											className="py-8 text-center text-muted-foreground"
-										>
-											当前时间窗口内暂无采集到的流量数据
-										</td>
-									</tr>
-								) : (
-									rows.map((r) => {
-										const pct = Math.max(
-											2,
-											Math.round((r.total_bytes / maxRowTotal) * 100),
-										);
-										return (
-											<tr
-												key={r.label}
-												className="cursor-pointer hover:bg-muted/40"
-												onClick={() => applyDrilldown(r.label)}
-											>
-												<td className="max-w-[280px] truncate py-2.5 pr-3 font-medium">
-													{r.label}
-												</td>
-												<td className="py-2.5 pr-3">
-													<div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-														<div
-															className="h-full rounded-full bg-primary"
-															style={{ width: `${pct}%` }}
-														/>
-													</div>
-												</td>
-												<td className="py-2.5 pr-3 text-right tabular-nums">
-													{formatBytes(r.download_bytes)}
-												</td>
-												<td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
-													{formatBytes(r.upload_bytes)}
-												</td>
-												<td className="py-2.5 text-right font-semibold tabular-nums">
-													{formatBytes(r.total_bytes)}
-												</td>
-											</tr>
-										);
-									})
-								)}
-							</tbody>
-						</table>
+						<Table
+							data={rows}
+							columns={breakdownColumns}
+							getRowId={(r) => r.label}
+							loading={breakdownQuery.isLoading}
+							height={460}
+							rowHeight={48}
+							emptyState={<EmptyState title="当前时间窗口内暂无采集到的流量数据" />}
+						/>
 					</div>
-				</Card>
+				</Panel>
 
 				<ConfirmDialog
 					open={clearOpen}
 					onOpenChange={setClearOpen}
-					title="清空全部历史流量统计？"
-					description="将删除 PostgreSQL 中已聚合的分钟级流量记录，不影响 Mihomo 运行与实时连接。"
+					title="清空全部历史流量记录？"
+					description="将删除 PostgreSQL 中保存的所有分钟级聚合流量数据（不可恢复）。"
 					confirmLabel="确认清空"
 					pending={clearMut.isPending}
 					onConfirm={() =>
 						clearMut.mutate(undefined, {
 							onSuccess: () => {
-								toast.success("历史流量统计已清空");
+								toast.success("历史流量记录已清空");
 								setClearOpen(false);
 							},
 							onError: (err) =>
@@ -321,71 +463,6 @@ function TrafficPage() {
 					}
 				/>
 			</Page>
-		</div>
-	);
-}
-
-function TrafficChart({ points }: { points: gateway.TrafficSeriesPoint[] }) {
-	if (points.length === 0) {
-		return (
-			<div className="grid h-44 place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
-				暂无时间序列数据，待 Mihomo 产生流量后约 15 秒刷新可见。
-			</div>
-		);
-	}
-	const maxVal = Math.max(
-		1,
-		...points.map((p) => p.download_bytes + p.upload_bytes),
-	);
-	return (
-		<div className="space-y-2">
-			<div className="flex h-44 items-end gap-1 rounded-xl border border-border/60 bg-background/50 p-3">
-				{points.map((p) => {
-					const downH = Math.max(
-						2,
-						Math.round((p.download_bytes / maxVal) * 100),
-					);
-					const upH = Math.round((p.upload_bytes / maxVal) * 100);
-					const label = new Date(p.timestamp).toLocaleTimeString([], {
-						hour: "2-digit",
-						minute: "2-digit",
-					});
-					return (
-						<div
-							key={p.timestamp}
-							title={`${label}\n下载: ${formatBytes(p.download_bytes)}\n上传: ${formatBytes(p.upload_bytes)}`}
-							className="flex h-full min-w-[4px] flex-1 flex-col justify-end gap-0.5"
-						>
-							{upH > 0 && (
-								<div
-									className="w-full rounded-t bg-muted-foreground/45"
-									style={{ height: `${upH}%` }}
-								/>
-							)}
-							<div
-								className="w-full rounded-t bg-primary/85"
-								style={{ height: `${downH}%` }}
-							/>
-						</div>
-					);
-				})}
-			</div>
-			<div className="flex items-center justify-between text-[11px] text-muted-foreground">
-				<span>{new Date(points[0].timestamp).toLocaleString()}</span>
-				<span className="flex items-center gap-3">
-					<span className="inline-flex items-center gap-1">
-						<span className="inline-block size-2 rounded-full bg-primary/85" />
-						下载
-					</span>
-					<span className="inline-flex items-center gap-1">
-						<span className="inline-block size-2 rounded-full bg-muted-foreground/45" />
-						上传
-					</span>
-				</span>
-				<span>
-					{new Date(points[points.length - 1].timestamp).toLocaleString()}
-				</span>
-			</div>
 		</div>
 	);
 }

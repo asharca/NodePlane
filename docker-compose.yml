@@ -48,6 +48,7 @@ services:
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       MIHOMO_API_URL: ${MIHOMO_API_URL:-http://host.docker.internal:9090}
       MIHOMO_SECRET: ${MIHOMO_SECRET:-}
+      MIHOMO_CONFIG_PATH: ${MIHOMO_CONFIG_PATH:-}
     volumes:
       - ./deploy/infra.config.json:/etc/encore/infra-config.json
     extra_hosts:

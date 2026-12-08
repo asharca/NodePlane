@@ -15,6 +15,13 @@ import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
 import { Checkbox } from "@/components/asharca/checkbox";
 import { Input } from "@/components/asharca/input";
+import { StatusBadge } from "@/components/asharca/status-badge";
+import {
+	Alert,
+	AlertContent,
+	AlertDescription,
+	AlertIcon,
+} from "@/components/motion/alert";
 import { NodePlaneBrand } from "@/components/nodeplane-brand";
 import { Button } from "@/components/ui/button";
 import { setToken } from "@/lib/auth";
@@ -201,9 +208,14 @@ function LoginPage() {
 					</div>
 				</section>
 				<Card className="mx-auto w-full max-w-md p-6 shadow-[var(--shadow-popover)] sm:p-8">
-					<h2 className="text-2xl font-semibold tracking-tight">
-						{mode === "login" ? "Welcome back" : "Create your account"}
-					</h2>
+					<div className="flex items-center justify-between gap-2">
+						<h2 className="text-2xl font-semibold tracking-tight">
+							{mode === "login" ? "Welcome back" : "Create your account"}
+						</h2>
+						{oidcEnabled && mode === "login" && (
+							<StatusBadge tone="success" label="SSO 就绪" />
+						)}
+					</div>
 					<p className="mt-2 text-sm leading-6 text-muted-foreground">
 						{mode === "login"
 							? "Sign in with administrator credentials to continue."
@@ -211,12 +223,12 @@ function LoginPage() {
 					</p>
 
 					{error && (
-						<div
-							role="alert"
-							className="mt-5 rounded-xl border border-danger-line bg-danger-muted px-4 py-3 text-sm leading-6 text-danger"
-						>
-							{error}
-						</div>
+						<Alert variant="destructive" className="mt-5">
+							<AlertIcon />
+							<AlertContent>
+								<AlertDescription>{error}</AlertDescription>
+							</AlertContent>
+						</Alert>
 					)}
 
 					{oidcEnabled && mode === "login" && (
