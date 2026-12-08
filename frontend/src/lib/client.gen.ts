@@ -916,6 +916,7 @@ export namespace gateway {
         "claude_group_found": boolean
         "claude_exit": string
         "residential_alive": boolean
+        "fail_closed_blocked": boolean
         "relay_group_now": string
         issues: string[]
     }

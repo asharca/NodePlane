@@ -34,7 +34,7 @@ func initService() (*Service, error) {
 	runtime = rt
 	svcMu.Unlock()
 
-	rt.wg.Add(3)
+	rt.wg.Add(4)
 	go func() {
 		defer rt.wg.Done()
 		rt.runCollector(ctx)
@@ -46,6 +46,10 @@ func initService() (*Service, error) {
 	go func() {
 		defer rt.wg.Done()
 		rt.runHysteriaStatsLoop(ctx)
+	}()
+	go func() {
+		defer rt.wg.Done()
+		rt.runClaudeBreakerLoop(ctx)
 	}()
 	return &Service{}, nil
 }
@@ -89,6 +93,37 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 		case <-cleanupTicker.C:
 			_, _, days := loadActiveCollectorTarget(ctx)
 			_ = purgeExpiredProxyAccounts(ctx, days)
+		}
+	}
+}
+
+func (s *collectorRuntime) runClaudeBreakerLoop(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(5 * time.Second):
+	}
+
+	checkOnce := func() {
+		tickCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		cfg, secret := loadActiveGatewayConfig(tickCtx)
+		if !cfg.ClaudeGuardEnabled {
+			return
+		}
+		client := newMihomoClient(cfg.MihomoAPIURL, secret)
+		_, _ = reconcileClaudeFailClosed(tickCtx, client, cfg)
+	}
+
+	checkOnce()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			checkOnce()
 		}
 	}
 }

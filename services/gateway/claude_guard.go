@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 
 	"encore.dev/beta/errs"
+	"encore.dev/rlog"
 )
 
 // GatewayConfig stores Mihomo integration, Claude isolation guard, and collector settings.
@@ -41,8 +43,18 @@ func isResidentialProxy(cfg GatewayConfig, name string) bool {
 	return false
 }
 
+func isFailClosedReject(name string) bool {
+	switch strings.ToUpper(strings.TrimSpace(name)) {
+	case "REJECT", "REJECT-DROP", "拒绝":
+		return true
+	default:
+		return false
+	}
+}
+
 // ValidateProxySelection enforces bidirectional residential isolation for Claude:
-//   - Claude group may ONLY select configured residential proxies.
+//   - Claude and Residential groups may ONLY select configured residential proxies
+//     or a fail-closed REJECT target.
 //   - All other business groups may NOT select residential proxies.
 func ValidateProxySelection(cfg GatewayConfig, groupName, targetProxy string) error {
 	if !cfg.ClaudeGuardEnabled {
@@ -53,16 +65,16 @@ func ValidateProxySelection(cfg GatewayConfig, groupName, targetProxy string) er
 	claudeGroup := strings.TrimSpace(cfg.ClaudeGroupName)
 	resGroup := strings.TrimSpace(cfg.ResidentialGroupName)
 
-	if group == claudeGroup {
-		if !isResidentialProxy(cfg, target) {
+	if group == claudeGroup || group == resGroup {
+		if !isResidentialProxy(cfg, target) && !isFailClosedReject(target) {
 			return errs.B().Code(errs.InvalidArgument).Msg(
-				fmt.Sprintf("Claude 策略组受住宅隔离保护，禁止切换到非住宅节点 %q", target),
+				fmt.Sprintf("%s 策略组受住宅隔离保护，禁止切换到非住宅节点 %q", group, target),
 			).Err()
 		}
 		return nil
 	}
 
-	if group != resGroup && group != "GLOBAL" && isResidentialProxy(cfg, target) {
+	if group != "GLOBAL" && isResidentialProxy(cfg, target) {
 		return errs.B().Code(errs.InvalidArgument).Msg(
 			fmt.Sprintf("住宅节点 %q 仅限 %s 策略组使用，禁止 %s 选用", target, claudeGroup, group),
 		).Err()
@@ -74,16 +86,17 @@ func ValidateProxySelection(cfg GatewayConfig, groupName, targetProxy string) er
 // ClaudeAuditResult reports live compliance of Mihomo's proxy groups against
 // the bidirectional Claude residential isolation policy.
 type ClaudeAuditResult struct {
-	Compliant        bool     `json:"compliant"`
-	ClaudeGroupFound bool     `json:"claude_group_found"`
-	ClaudeExit       string   `json:"claude_exit"`
-	ResidentialAlive bool     `json:"residential_alive"`
-	RelayGroupNow    string   `json:"relay_group_now"`
-	Issues           []string `json:"issues"`
+	Compliant         bool     `json:"compliant"`
+	ClaudeGroupFound  bool     `json:"claude_group_found"`
+	ClaudeExit        string   `json:"claude_exit"`
+	ResidentialAlive  bool     `json:"residential_alive"`
+	FailClosedBlocked bool     `json:"fail_closed_blocked"`
+	RelayGroupNow     string   `json:"relay_group_now"`
+	Issues            []string `json:"issues"`
 }
 
 // AuditMihomoCompliance inspects live Mihomo /proxies data and flags any
-// violation of Claude-only residential isolation.
+// violation of Claude-only residential isolation or fail-closed REJECT state.
 func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) ClaudeAuditResult {
 	res := ClaudeAuditResult{
 		Issues: []string{},
@@ -102,22 +115,19 @@ func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) Cl
 			res.Issues = append(res.Issues, fmt.Sprintf("%s 策略组没有可用候选节点", claudeGroupName))
 		}
 		for _, candidate := range claudeGroup.All {
-			if !isResidentialProxy(cfg, candidate) {
+			if !isResidentialProxy(cfg, candidate) && !isFailClosedReject(candidate) {
 				res.Issues = append(res.Issues, fmt.Sprintf("%s 策略组包含非住宅候选项: %s", claudeGroupName, candidate))
 			}
 		}
-		if claudeGroup.Now == "" || !isResidentialProxy(cfg, claudeGroup.Now) {
+		if claudeGroup.Now == "" || (!isResidentialProxy(cfg, claudeGroup.Now) && !isFailClosedReject(claudeGroup.Now)) {
 			res.Issues = append(res.Issues, fmt.Sprintf("%s 当前出站不是住宅节点: %q", claudeGroupName, claudeGroup.Now))
 		}
 	}
 
-	if resGroup, ok := proxies[resGroupName]; ok {
-		res.ResidentialAlive = resGroup.Alive
-		if !resGroup.Alive {
-			res.Issues = append(res.Issues, fmt.Sprintf("%s 住宅出口当前不可用", resGroupName))
-		}
+	resGroup, resFound := proxies[resGroupName]
+	if resFound {
 		for _, candidate := range resGroup.All {
-			if !isResidentialProxy(cfg, candidate) {
+			if !isResidentialProxy(cfg, candidate) && !isFailClosedReject(candidate) {
 				res.Issues = append(res.Issues, fmt.Sprintf("%s 包含非住宅候选项: %s", resGroupName, candidate))
 			}
 		}
@@ -125,10 +135,31 @@ func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) Cl
 		res.Issues = append(res.Issues, fmt.Sprintf("未找到住宅出口组 %s", resGroupName))
 	}
 
-	if relayGroup, ok := proxies["住宅前置节点-故转"]; ok {
-		res.RelayGroupNow = relayGroup.Now
-		if !relayGroup.Alive || relayGroup.Now == "" {
-			res.Issues = append(res.Issues, "住宅前置节点-故转 当前无可用前置节点")
+	if (ok && isFailClosedReject(claudeGroup.Now)) || (resFound && isFailClosedReject(resGroup.Now)) {
+		res.FailClosedBlocked = true
+		res.ResidentialAlive = false
+		res.ClaudeExit = "REJECT (住宅异常已熔断)"
+		res.Issues = append(res.Issues, "住宅节点不可用，Claude 已自动切换至 REJECT 禁止访问")
+	} else if resFound {
+		resAlive := resGroup.Alive
+		if resAlive && resGroup.Now != "" {
+			if resNode, exists := proxies[resGroup.Now]; exists && !resNode.Alive {
+				resAlive = false
+			}
+		}
+		res.ResidentialAlive = resAlive
+		if !resAlive {
+			res.Issues = append(res.Issues, fmt.Sprintf("%s 住宅出口当前不可用", resGroupName))
+		}
+	}
+
+	for _, relayName := range []string{"住宅前置", "住宅前置节点-故转"} {
+		if relayGroup, hasRelay := proxies[relayName]; hasRelay {
+			res.RelayGroupNow = relayGroup.Now
+			if !relayGroup.Alive || relayGroup.Now == "" {
+				res.Issues = append(res.Issues, fmt.Sprintf("%s 当前无可用前置节点", relayName))
+			}
+			break
 		}
 	}
 
@@ -160,4 +191,76 @@ func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) Cl
 
 	res.Compliant = len(res.Issues) == 0
 	return res
+}
+
+// reconcileClaudeFailClosed enforces automatic fail-closed circuit-breaking for
+// Claude: when the residential exit is unhealthy, switch Claude selector to 拒绝/REJECT
+// and close existing Claude sessions; once healthy again, restore it to ResidentialGroupName.
+func reconcileClaudeFailClosed(ctx context.Context, client *mihomoClient, cfg GatewayConfig) (string, error) {
+	if !cfg.ClaudeGuardEnabled || client == nil {
+		return "", nil
+	}
+	proxies, err := client.GetProxies(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	claudeName := strings.TrimSpace(cfg.ClaudeGroupName)
+	resName := strings.TrimSpace(cfg.ResidentialGroupName)
+	claudeGroup, ok1 := proxies[claudeName]
+	if !ok1 || !strings.EqualFold(strings.TrimSpace(claudeGroup.Type), "Selector") {
+		return "", nil
+	}
+
+	var rejectTarget string
+	for _, c := range claudeGroup.All {
+		if isFailClosedReject(c) {
+			rejectTarget = c
+			if strings.TrimSpace(c) == "拒绝" || strings.EqualFold(strings.TrimSpace(c), "REJECT") {
+				break
+			}
+		}
+	}
+	if rejectTarget == "" {
+		return "", nil
+	}
+
+	resGroup, ok2 := proxies[resName]
+	resAlive := ok2 && resGroup.Alive && strings.TrimSpace(resGroup.Now) != ""
+	if resAlive {
+		if leaf, exists := proxies[resGroup.Now]; exists && !leaf.Alive {
+			resAlive = false
+		}
+	}
+
+	if !resAlive && !isFailClosedReject(claudeGroup.Now) {
+		if err := client.SelectProxy(ctx, claudeGroup.Name, rejectTarget); err != nil {
+			return "", err
+		}
+		if conns, connErr := client.GetConnections(ctx); connErr == nil && conns != nil {
+			for _, conn := range conns.Connections {
+				if slices.Contains(conn.Chains, claudeGroup.Name) {
+					_ = client.CloseConnection(ctx, conn.ID)
+				}
+			}
+		}
+		rlog.Warn("claude fail-closed tripped: residential proxy unhealthy",
+			"group", claudeGroup.Name,
+			"target", rejectTarget,
+		)
+		return "tripped", nil
+	}
+
+	if resAlive && isFailClosedReject(claudeGroup.Now) && slices.Contains(claudeGroup.All, resName) {
+		if err := client.SelectProxy(ctx, claudeGroup.Name, resName); err != nil {
+			return "", err
+		}
+		rlog.Info("claude fail-closed recovered: residential proxy healthy",
+			"group", claudeGroup.Name,
+			"target", resName,
+		)
+		return "recovered", nil
+	}
+
+	return "", nil
 }

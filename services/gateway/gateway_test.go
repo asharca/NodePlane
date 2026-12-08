@@ -32,8 +32,11 @@ func TestValidateProxySelectionBidirectionalIsolation(t *testing.T) {
 	if err := ValidateProxySelection(cfg, "Claude", "🏠静态住宅ip"); err != nil {
 		t.Fatalf("Claude -> 🏠静态住宅ip should be allowed: %v", err)
 	}
-	if err := ValidateProxySelection(cfg, "Claude", "AI-洁净-智选"); err == nil {
-		t.Fatal("Claude -> AI-洁净-智选 must be rejected")
+	if err := ValidateProxySelection(cfg, "Claude", "REJECT"); err != nil {
+		t.Fatalf("Claude -> REJECT (fail-closed) should be allowed: %v", err)
+	}
+	if err := ValidateProxySelection(cfg, "Claude", "AI-智选"); err == nil {
+		t.Fatal("Claude -> AI-智选 must be rejected")
 	}
 	if err := ValidateProxySelection(cfg, "Claude", "直连"); err == nil {
 		t.Fatal("Claude -> 直连 must be rejected")
@@ -118,6 +121,146 @@ func TestAuditMihomoCompliance(t *testing.T) {
 	resFallback := AuditMihomoCompliance(cfg, claudeFallback)
 	if resFallback.Compliant || len(resFallback.Issues) == 0 {
 		t.Fatal("expected non-residential fallback in Claude group to fail audit")
+	}
+
+	failClosed := map[string]MihomoProxy{
+		"Claude": {
+			Name:  "Claude",
+			Type:  "Fallback",
+			Alive: true,
+			Now:   "住宅IP",
+			All:   []string{"住宅IP", "REJECT"},
+		},
+		"住宅IP": {
+			Name:  "住宅IP",
+			Type:  "Fallback",
+			Alive: true,
+			Now:   "REJECT",
+			All:   []string{"🏠静态住宅ip", "REJECT"},
+		},
+		"🏠静态住宅ip": {
+			Name:  "🏠静态住宅ip",
+			Type:  "Socks5",
+			Alive: false,
+		},
+		"住宅前置": {
+			Name:  "住宅前置",
+			Type:  "Fallback",
+			Alive: true,
+			Now:   "VPS专线",
+			All:   []string{"VPS专线"},
+		},
+	}
+	resFC := AuditMihomoCompliance(cfg, failClosed)
+	if !resFC.FailClosedBlocked || resFC.ResidentialAlive || resFC.Compliant {
+		t.Fatalf("expected fail-closed REJECT state, got %+v", resFC)
+	}
+}
+
+func TestReconcileClaudeFailClosed(t *testing.T) {
+	var (
+		mu             sync.Mutex
+		proxiesState   map[string]MihomoProxy
+		connsState     []MihomoConnection
+		selectedCalls  []map[string]string
+		closedConnIDs  []string
+		requestsTotal  int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		requestsTotal++
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/proxies":
+			_ = json.NewEncoder(w).Encode(map[string]any{"proxies": proxiesState})
+		case r.Method == http.MethodPut && r.URL.Path == "/proxies/Claude":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			selectedCalls = append(selectedCalls, body)
+			p := proxiesState["Claude"]
+			p.Now = body["name"]
+			proxiesState["Claude"] = p
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/connections":
+			_ = json.NewEncoder(w).Encode(MihomoConnectionsResponse{Connections: connsState})
+		case r.Method == http.MethodDelete && r.URL.Path == "/connections/c-claude-1":
+			closedConnIDs = append(closedConnIDs, "c-claude-1")
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	cfg := testCfg()
+	cfg.MihomoAPIURL = srv.URL
+	client := newMihomoClient(srv.URL, "")
+
+	// Case 1: Trip when leaf residential node is dead (even if fallback group still reports Alive=true).
+	mu.Lock()
+	proxiesState = map[string]MihomoProxy{
+		"Claude": {Name: "Claude", Type: "Selector", Alive: true, Now: "住宅IP", All: []string{"住宅IP", "拒绝"}},
+		"住宅IP":   {Name: "住宅IP", Type: "Fallback", Alive: true, Now: "🏠静态住宅ip", All: []string{"🏠静态住宅ip"}},
+		"🏠静态住宅ip": {Name: "🏠静态住宅ip", Type: "Socks5", Alive: false},
+	}
+	connsState = []MihomoConnection{
+		{ID: "c-claude-1", Chains: []string{"🏠静态住宅ip", "住宅IP", "Claude"}},
+		{ID: "c-other-1", Chains: []string{"AI-智选", "Google"}},
+	}
+	mu.Unlock()
+
+	action, err := reconcileClaudeFailClosed(context.Background(), client, cfg)
+	if err != nil {
+		t.Fatalf("trip failed: %v", err)
+	}
+	if action != "tripped" {
+		t.Fatalf("expected action=tripped, got %q", action)
+	}
+	mu.Lock()
+	if len(selectedCalls) != 1 || selectedCalls[0]["name"] != "拒绝" {
+		t.Fatalf("expected SelectProxy -> 拒绝, got %v", selectedCalls)
+	}
+	if len(closedConnIDs) != 1 || closedConnIDs[0] != "c-claude-1" {
+		t.Fatalf("expected only c-claude-1 closed, got %v", closedConnIDs)
+	}
+	mu.Unlock()
+
+	// Case 2: Recover when residential node becomes alive again.
+	mu.Lock()
+	proxiesState["🏠静态住宅ip"] = MihomoProxy{Name: "🏠静态住宅ip", Type: "Socks5", Alive: true}
+	selectedCalls = nil
+	closedConnIDs = nil
+	mu.Unlock()
+
+	action, err = reconcileClaudeFailClosed(context.Background(), client, cfg)
+	if err != nil {
+		t.Fatalf("recover failed: %v", err)
+	}
+	if action != "recovered" {
+		t.Fatalf("expected action=recovered, got %q", action)
+	}
+	mu.Lock()
+	if len(selectedCalls) != 1 || selectedCalls[0]["name"] != "住宅IP" {
+		t.Fatalf("expected SelectProxy -> 住宅IP, got %v", selectedCalls)
+	}
+	mu.Unlock()
+
+	// Case 3: Disabled guard makes no API requests.
+	mu.Lock()
+	before := requestsTotal
+	mu.Unlock()
+	disabledCfg := cfg
+	disabledCfg.ClaudeGuardEnabled = false
+	action, err = reconcileClaudeFailClosed(context.Background(), client, disabledCfg)
+	if err != nil || action != "" {
+		t.Fatalf("expected no-op when disabled, got action=%q err=%v", action, err)
+	}
+	mu.Lock()
+	after := requestsTotal
+	mu.Unlock()
+	if after != before {
+		t.Fatalf("expected 0 requests when disabled, got %d", after-before)
 	}
 }
 

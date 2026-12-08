@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -73,22 +75,99 @@ var (
 	measureSpeedFn  = measureSpeed
 	measureUploadFn = measureUploadSpeed
 	getProxyInfoFn  = getProxyInfo
+
+	// defaultSpeedTestTargets probes three independent global CDNs (Cloudflare,
+	// Google, GitHub/Fastly) so single-CDN throttling does not skew node speed.
+	defaultSpeedTestTargets = []string{
+		"https://speed.cloudflare.com/__down?bytes=2097152",
+		"https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+		"https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
+	}
 )
 
 const speedTestAttempts = 2
 
-// measureSpeedWithRetry retries the download test once when it returns 0 (a
-// transient download failure), bounded by speedTestAttempts. A node that is
-// alive but genuinely slow returns 0 after the retries are exhausted.
-func measureSpeedWithRetry(ctx context.Context, transport http.RoundTripper, speedTestURL string) int {
-	var kbps int
-	for attempt := 1; attempt <= speedTestAttempts; attempt++ {
-		kbps = measureSpeedFn(ctx, transport, speedTestURL)
-		if kbps > 0 || ctx.Err() != nil {
-			break
+func speedTestTargets(configured string) []string {
+	trimmed := strings.TrimSpace(configured)
+	if trimmed == "" || trimmed == defaultSpeedTestURL {
+		out := make([]string, len(defaultSpeedTestTargets))
+		copy(out, defaultSpeedTestTargets)
+		return out
+	}
+	if strings.Contains(trimmed, ",") {
+		var out []string
+		for _, part := range strings.Split(trimmed, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				out = append(out, p)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+		fb := make([]string, len(defaultSpeedTestTargets))
+		copy(fb, defaultSpeedTestTargets)
+		return fb
+	}
+	return []string{trimmed}
+}
+
+func aggregateSpeedSamples(samples []int) int {
+	if len(samples) == 0 {
+		return 0
+	}
+	okCount := 0
+	maxVal := 0
+	for _, s := range samples {
+		if s > 0 {
+			okCount++
+			if s > maxVal {
+				maxVal = s
+			}
 		}
 	}
-	return kbps
+	if okCount == 0 {
+		return 0
+	}
+	if len(samples) == 1 {
+		return samples[0]
+	}
+	if len(samples) == 2 {
+		return (samples[0] + samples[1]) / 2
+	}
+	// Penalize nodes that only reach 1 out of >=3 CDNs so broken/skewed routing
+	// does not rank above balanced multi-CDN nodes.
+	if okCount == 1 {
+		return maxVal / len(samples)
+	}
+	sorted := make([]int, len(samples))
+	copy(sorted, samples)
+	sort.Ints(sorted)
+	return sorted[len(sorted)/2]
+}
+
+// measureSpeedWithRetry measures download throughput across multi-CDN targets
+// (taking the median/penalized aggregate) or retries once when a single custom
+// URL returns 0 due to a transient failure.
+func measureSpeedWithRetry(ctx context.Context, transport http.RoundTripper, speedTestURL string) int {
+	targets := speedTestTargets(speedTestURL)
+	if len(targets) == 1 {
+		var kbps int
+		for attempt := 1; attempt <= speedTestAttempts; attempt++ {
+			kbps = measureSpeedFn(ctx, transport, targets[0])
+			if kbps > 0 || ctx.Err() != nil {
+				break
+			}
+		}
+		return kbps
+	}
+	samples := make([]int, 0, len(targets))
+	for _, target := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		samples = append(samples, measureSpeedFn(ctx, transport, target))
+	}
+	return aggregateSpeedSamples(samples)
 }
 
 // measureUploadWithRetry mirrors measureSpeedWithRetry for the upload test.
@@ -248,23 +327,38 @@ func getProxyInfo(ctx context.Context, client *http.Client) (ip, country string)
 	return result.Query, result.CountryCode
 }
 
-const speedTestTimeout = 30 * time.Second
+const (
+	speedTestTimeout        = 30 * time.Second
+	multiSpeedTargetTimeout = 10 * time.Second
+	speedTestMaxBytes       = 2 << 20 // 2 MB cap per CDN sample
+	speedTestMinBytes       = 256     // reject empty/stub error payloads while preserving partial timeout reads
+)
 
-// measureSpeed downloads a fixed-size file and returns throughput in KB/s.
+// measureSpeed downloads up to 2 MB from speedTestURL and returns throughput in KB/s.
 func measureSpeed(ctx context.Context, transport http.RoundTripper, speedTestURL string) int {
-	return measureSpeedWithTimeout(ctx, transport, speedTestURL, speedTestTimeout)
+	return measureSpeedWithTimeout(ctx, transport, speedTestURL, multiSpeedTargetTimeout)
 }
 
 func measureSpeedWithTimeout(ctx context.Context, transport http.RoundTripper, speedTestURL string, timeout time.Duration) int {
 	client := &http.Client{Timeout: timeout, Transport: transport}
-	resp, err := get(ctx, client, speedTestURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, speedTestURL, nil)
+	if err != nil {
+		return 0
+	}
+	req.Header.Set("Range", "bytes=0-2097151")
+	req.Header.Set("User-Agent", "Mozilla/5.0")
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return 0
+	}
 	startDownload := time.Now()
-	n, _ := io.Copy(io.Discard, resp.Body)
-	if n == 0 {
+	n, _ := io.Copy(io.Discard, io.LimitReader(resp.Body, speedTestMaxBytes))
+	if n < speedTestMinBytes {
 		return 0
 	}
 	elapsed := time.Since(startDownload).Seconds()

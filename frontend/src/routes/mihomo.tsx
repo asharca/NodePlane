@@ -92,24 +92,24 @@ type TabId = "proxies" | "providers" | "connections" | "rules";
 
 const EXPORT_PRESETS = [
 	{
-		name: "Pool-Relay（住宅前置 / 高稳中转 Top 8）",
+		name: "Pool-Relay（住宅前置 / 高稳中转 Top 6）",
 		params:
-			"target=clash&sort=score&max_latency=800&min_speed=2048&exclude_subs=CF&top=8&fallback_top=6",
+			"target=clash&sort=score&max_latency=800&min_speed=1024&exclude_subs=CF&top=6&fallback_top=4",
 	},
 	{
-		name: "Pool-AI（GPT / Gemini 洁净节点 Top 8）",
+		name: "Pool-AI（OpenAI / Gemini 洁净节点 Top 8）",
 		params:
-			"target=clash&sort=score&platforms=openai,gemini&max_latency=1500&min_speed=1024&exclude_subs=CF&top=8&fallback_top=5",
+			"target=clash&sort=score&platforms=openai,gemini&max_latency=1500&min_speed=512&exclude_subs=CF&top=8&fallback_top=5",
 	},
 	{
 		name: "Pool-Fast（高速流媒体 / 下载 Top 8）",
 		params:
-			"target=clash&sort=speed_desc&min_speed=3072&exclude_subs=CF&top=8&fallback_top=5",
+			"target=clash&sort=speed_desc&min_speed=1536&exclude_subs=CF&top=8&fallback_top=5",
 	},
 	{
-		name: "Pool-General（日常通用 Top 10）",
+		name: "Pool-General（日常通用 Top 10，排除高倍率）",
 		params:
-			"target=clash&sort=score&max_latency=1200&exclude_subs=CF&top=10&fallback_top=8",
+			"target=clash&sort=score&max_latency=1000&exclude_subs=CF&exclude_name=(?i)x[2-9][.]0|x1[.]5&top=10&fallback_top=8",
 	},
 ];
 
@@ -556,7 +556,13 @@ function MihomoPage() {
 							</span>
 							<AnimatedBadge
 								size="sm"
-								status={audit?.compliant ? "success" : "danger"}
+								status={
+									audit?.fail_closed_blocked
+										? "warning"
+										: audit?.compliant
+											? "success"
+											: "danger"
+								}
 								icon={
 									audit?.compliant ? (
 										<ShieldCheck className="size-3" />
@@ -565,7 +571,11 @@ function MihomoPage() {
 									)
 								}
 							>
-								{audit?.compliant ? "合规锁定" : "存在越界"}
+								{audit?.fail_closed_blocked
+									? "已熔断禁访"
+									: audit?.compliant
+										? "合规锁定"
+										: "存在越界"}
 							</AnimatedBadge>
 						</div>
 						<p className="mt-2 truncate text-sm font-semibold">

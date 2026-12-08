@@ -129,3 +129,19 @@ func loadActiveCollectorTarget(ctx context.Context) (apiURL, secret string, rete
 	}
 	return apiURL, secret, retentionDays
 }
+
+func loadActiveGatewayConfig(ctx context.Context) (GatewayConfig, string) {
+	var userID string
+	err := db.QueryRow(ctx, `
+		SELECT user_id
+		FROM gateway_config
+		ORDER BY updated_at DESC
+		LIMIT 1
+	`).Scan(&userID)
+	if err == nil && strings.TrimSpace(userID) != "" {
+		if cfg, sec, loadErr := loadUserGatewayConfig(ctx, userID); loadErr == nil {
+			return cfg, sec
+		}
+	}
+	return defaultGatewayConfig()
+}

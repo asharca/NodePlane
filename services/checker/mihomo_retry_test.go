@@ -3,6 +3,7 @@ package checker
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
@@ -108,7 +109,7 @@ func TestMeasureSpeedWithRetry_RetriesOnZero(t *testing.T) {
 		calls++
 		return vals[i]
 	}
-	got := measureSpeedWithRetry(context.Background(), nil, "")
+	got := measureSpeedWithRetry(context.Background(), nil, "https://custom.example/speed.bin")
 	if got != 1500 || calls != 2 {
 		t.Errorf("want 1500 in 2 calls, got %d in %d", got, calls)
 	}
@@ -122,7 +123,7 @@ func TestMeasureSpeedWithRetry_NonZeroFirstNoRetry(t *testing.T) {
 		calls++
 		return 900
 	}
-	got := measureSpeedWithRetry(context.Background(), nil, "")
+	got := measureSpeedWithRetry(context.Background(), nil, "https://custom.example/speed.bin")
 	if got != 900 || calls != 1 {
 		t.Errorf("want 900 in 1 call, got %d in %d", got, calls)
 	}
@@ -136,9 +137,85 @@ func TestMeasureSpeedWithRetry_AllZeroCapped(t *testing.T) {
 		calls++
 		return 0
 	}
-	got := measureSpeedWithRetry(context.Background(), nil, "")
+	got := measureSpeedWithRetry(context.Background(), nil, "https://custom.example/speed.bin")
 	if got != 0 || calls != speedTestAttempts {
 		t.Errorf("want 0 in %d calls, got %d in %d", speedTestAttempts, got, calls)
+	}
+}
+
+func TestMeasureSpeedWithRetry_DefaultUsesMultiCDNMedian(t *testing.T) {
+	rs := measureSpeedFn
+	defer func() { measureSpeedFn = rs }()
+
+	cases := []struct {
+		name    string
+		url     string
+		samples []int
+		want    int
+	}{
+		{name: "empty uses median", url: "", samples: []int{600, 800, 15000}, want: 800},
+		{name: "legacy default uses multi-CDN tolerating 1 zero", url: defaultSpeedTestURL, samples: []int{0, 6000, 15000}, want: 6000},
+		{name: "only one CDN reachable penalized", url: "", samples: []int{0, 0, 15000}, want: 5000},
+		{name: "all failed", url: "", samples: []int{0, 0, 0}, want: 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotURLs []string
+			idx := 0
+			measureSpeedFn = func(_ context.Context, _ http.RoundTripper, target string) int {
+				gotURLs = append(gotURLs, target)
+				v := tc.samples[idx]
+				idx++
+				return v
+			}
+			got := measureSpeedWithRetry(context.Background(), nil, tc.url)
+			if got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+			if !reflect.DeepEqual(gotURLs, defaultSpeedTestTargets) {
+				t.Fatalf("targets = %v, want %v", gotURLs, defaultSpeedTestTargets)
+			}
+		})
+	}
+}
+
+func TestMeasureSpeedWithRetry_CommaSeparatedTargets(t *testing.T) {
+	rs := measureSpeedFn
+	defer func() { measureSpeedFn = rs }()
+	var gotURLs []string
+	vals := []int{1200, 1800}
+	measureSpeedFn = func(_ context.Context, _ http.RoundTripper, target string) int {
+		v := vals[len(gotURLs)]
+		gotURLs = append(gotURLs, target)
+		return v
+	}
+	got := measureSpeedWithRetry(context.Background(), nil, " https://a.example/1 , https://b.example/2 ")
+	if got != 1500 {
+		t.Fatalf("want 1500, got %d", got)
+	}
+	wantURLs := []string{"https://a.example/1", "https://b.example/2"}
+	if !reflect.DeepEqual(gotURLs, wantURLs) {
+		t.Fatalf("targets = %v, want %v", gotURLs, wantURLs)
+	}
+}
+
+func TestMeasureSpeedWithTimeout_RejectsErrorStatusAndTinyBody(t *testing.T) {
+	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write(make([]byte, 4096))
+	}))
+	defer errSrv.Close()
+	if got := measureSpeedWithTimeout(context.Background(), http.DefaultTransport, errSrv.URL, time.Second); got != 0 {
+		t.Fatalf("expected 0 for HTTP 403, got %d", got)
+	}
+
+	tinySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer tinySrv.Close()
+	if got := measureSpeedWithTimeout(context.Background(), http.DefaultTransport, tinySrv.URL, time.Second); got != 0 {
+		t.Fatalf("expected 0 for tiny body, got %d", got)
 	}
 }
 

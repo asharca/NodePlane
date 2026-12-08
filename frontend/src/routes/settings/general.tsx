@@ -21,9 +21,29 @@ const httpUrl = z
 	.url("Must be a valid URL")
 	.refine((u) => u.startsWith("http"), "Must be http(s)");
 
+const speedTestUrls = z.string().refine(
+	(val) => {
+		const trimmed = val.trim();
+		if (!trimmed) return true;
+		return trimmed
+			.split(",")
+			.map((s) => s.trim())
+			.filter(Boolean)
+			.every((part) => {
+				try {
+					const u = new URL(part);
+					return u.protocol === "http:" || u.protocol === "https:";
+				} catch {
+					return false;
+				}
+			});
+	},
+	"Must be empty (default multi-CDN) or comma-separated http(s) URLs",
+);
+
 const formSchema = z.object({
 	latency_test_url: httpUrl,
-	speed_test_url: httpUrl,
+	speed_test_url: speedTestUrls,
 	upload_test_url: z.union([httpUrl, z.literal("")]),
 	smtp_host: z.string(),
 	smtp_port: z.number().int().min(0).max(65535),
@@ -138,12 +158,21 @@ function GeneralSettingsPage() {
 					/>
 				</Field>
 				<div className="grid gap-3 sm:grid-cols-2">
-					<Field
-						label="Download test URL"
-						error={errors.speed_test_url?.message}
-					>
-						<Input {...form.register("speed_test_url")} className="font-mono" />
-					</Field>
+					<div className="space-y-1">
+						<Field
+							label="Download test URL(s)"
+							error={errors.speed_test_url?.message}
+						>
+							<Input
+								{...form.register("speed_test_url")}
+								className="font-mono"
+								placeholder="留空即启用内置 3 CDN 测速（Cloudflare / Google / GitHub）"
+							/>
+						</Field>
+						<p className="text-muted-foreground text-xs">
+							留空使用内置 3 CDN 并发基准测速（Cloudflare + Google + GitHub/Fastly），也支持逗号分隔自定义多个测速 URL。
+						</p>
+					</div>
 					<Field
 						label="Upload test URL (optional)"
 						error={errors.upload_test_url?.message}
