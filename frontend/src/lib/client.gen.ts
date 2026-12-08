@@ -893,6 +893,20 @@ export namespace gateway {
         "close_matching_connections": boolean
     }
 
+    export interface AvailableNodeItem {
+        name: string
+        "raw_name": string
+        "sub_name": string
+        country: string
+        "speed_kbps": number
+        "latency_ms": number
+        "unlocked_platforms": string[]
+    }
+
+    export interface AvailableNodesResponse {
+        nodes: AvailableNodeItem[]
+    }
+
     /**
      * ClaudeAuditResult reports live compliance of Mihomo's proxy groups against
      * the bidirectional Claude residential isolation policy.
@@ -972,6 +986,7 @@ export namespace gateway {
         "exclude_subs": string[]
         countries: string[]
         platforms: string[]
+        "selected_nodes": string[]
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number
@@ -1253,6 +1268,14 @@ export namespace gateway {
         "last_sync": SyncLogEntry
     }
 
+    export interface SyncCelerityResponse {
+        "relay_synced": number
+        "users_created": number
+        "users_updated": number
+        "total_users": number
+        "sub_base_url": string
+    }
+
     export interface SyncDHCPResponse {
         "total_synced": number
         results: SyncDHCPResult[]
@@ -1405,6 +1428,7 @@ export namespace gateway {
         "exclude_subs": string[]
         countries: string[]
         platforms: string[]
+        "selected_nodes": string[]
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number
@@ -1436,12 +1460,15 @@ export namespace gateway {
         "exclude_subs": string[]
         countries: string[]
         platforms: string[]
+        "selected_nodes": string[]
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number
         "exclude_name": string
         "route_lan_via_relay": boolean
         remark: string
+        "external_source": string
+        "external_id": string
         "pull_count": number
         "last_pulled_at": string
         "last_client_ip": string
@@ -1451,6 +1478,8 @@ export namespace gateway {
     }
 
     export interface UserSharesResponse {
+        "celerity_configured": boolean
+        "celerity_sub_base_url": string
         shares: UserShareItem[]
     }
 
@@ -1472,6 +1501,7 @@ export namespace gateway {
             this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
             this.GetTrafficSummary = this.GetTrafficSummary.bind(this)
             this.GetTrafficTimeseries = this.GetTrafficTimeseries.bind(this)
+            this.ListAvailableNodes = this.ListAvailableNodes.bind(this)
             this.ListConnections = this.ListConnections.bind(this)
             this.ListDevices = this.ListDevices.bind(this)
             this.ListProviders = this.ListProviders.bind(this)
@@ -1490,6 +1520,7 @@ export namespace gateway {
             this.SelectProxy = this.SelectProxy.bind(this)
             this.ServeUserShare = this.ServeUserShare.bind(this)
             this.SetRuleDisabled = this.SetRuleDisabled.bind(this)
+            this.SyncCelerityUsers = this.SyncCelerityUsers.bind(this)
             this.SyncDHCPDevices = this.SyncDHCPDevices.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
@@ -1596,6 +1627,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/timeseries`, undefined, {query})
             return await resp.json() as TrafficTimeseriesResponse
+        }
+
+        public async ListAvailableNodes(): Promise<AvailableNodesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/available-nodes`)
+            return await resp.json() as AvailableNodesResponse
         }
 
         public async ListConnections(): Promise<ConnectionsResponse> {
@@ -1716,6 +1753,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PATCH", `/gateway/rules/disable`, JSON.stringify(params))
             return await resp.json() as SetRuleDisabledResponse
+        }
+
+        public async SyncCelerityUsers(): Promise<SyncCelerityResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/celerity/sync`)
+            return await resp.json() as SyncCelerityResponse
         }
 
         public async SyncDHCPDevices(): Promise<SyncDHCPResponse> {

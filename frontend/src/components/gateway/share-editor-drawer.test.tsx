@@ -7,6 +7,27 @@ import type { gateway, subscription } from "@/lib/client.gen";
 const createSpy = vi.fn();
 const updateSpy = vi.fn();
 
+const sampleAvailableNodes: gateway.AvailableNodeItem[] = [
+	{
+		name: "youyun | 🇭🇰 香港-01",
+		raw_name: "香港-01",
+		sub_name: "youyun",
+		country: "HK",
+		speed_kbps: 5120,
+		latency_ms: 42,
+		unlocked_platforms: ["netflix"],
+	},
+	{
+		name: "CF | 🇺🇸 美国-Claude",
+		raw_name: "美国-Claude",
+		sub_name: "CF",
+		country: "US",
+		speed_kbps: 2048,
+		latency_ms: 145,
+		unlocked_platforms: ["claude", "openai"],
+	},
+];
+
 vi.mock("@/queries", () => ({
 	useCreateUserShare: () => ({
 		mutate: createSpy,
@@ -15,6 +36,10 @@ vi.mock("@/queries", () => ({
 	useUpdateUserShare: () => ({
 		mutate: updateSpy,
 		isPending: false,
+	}),
+	useGatewayAvailableNodes: () => ({
+		data: { nodes: sampleAvailableNodes },
+		isLoading: false,
 	}),
 }));
 
@@ -32,11 +57,11 @@ const sampleRelays: gateway.RelayEntryItem[] = [
 		protocol: "hysteria2",
 		server: "218.201.210.211",
 		port: 11443,
-		sni: "hy2.rhzy.ai",
+		sni: "oversea.rhdata.cn",
 		skip_cert_verify: false,
-		has_default_auth: true,
-		up_mbps: 100,
-		down_mbps: 500,
+		has_default_auth: false,
+		up_mbps: 0,
+		down_mbps: 0,
 		extra_json: "{}",
 		enabled: true,
 		sort_order: 0,
@@ -46,24 +71,6 @@ const sampleRelays: gateway.RelayEntryItem[] = [
 ];
 
 const sampleSubs: subscription.Subscription[] = [];
-const sampleAccounts: gateway.ProxyAccountItem[] = [
-	{
-		source: "s-ui",
-		instance: "s-ui",
-		account: "common",
-		remark: "",
-		enabled: true,
-		online: true,
-		online_count: 1,
-		range_upload_bytes: 100,
-		range_download_bytes: 200,
-		range_total_bytes: 300,
-		cumulative_upload_bytes: 1000,
-		cumulative_download_bytes: 2000,
-		cumulative_total_bytes: 3000,
-		last_active_at: "2026-12-08T00:00:00Z",
-	},
-];
 
 function renderDrawer(
 	open: boolean,
@@ -80,7 +87,6 @@ function renderDrawer(
 				share={share}
 				relays={sampleRelays}
 				subscriptions={sampleSubs}
-				proxyAccounts={sampleAccounts}
 			/>
 		</QueryClientProvider>,
 	);
@@ -108,29 +114,44 @@ describe("ShareEditorDrawer", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
-	it("defaults to relay mode and submits trimmed payload with bound account", () => {
+	it("supports rule-based region selection while keeping advanced options collapsed", () => {
 		renderDrawer(true, null);
 
-		expect(screen.getByText("遵义移动-Hy2")).toBeTruthy();
+		// Advanced settings collapsed by default
+		expect(screen.queryByLabelText("关联统计账号")).toBeNull();
 
-		const nameInput = screen.getByPlaceholderText(/张三手机/);
+		const nameInput = screen.getByPlaceholderText(/张三/);
 		fireEvent.change(nameInput, { target: { value: "  测试用户A  " } });
-
-		const accountInput = screen.getByPlaceholderText(/common \/ dusong/);
-		fireEvent.change(accountInput, { target: { value: "  common  " } });
-
-		const countriesInput = screen.getByPlaceholderText(/HK, JP, US, SG/);
-		fireEvent.change(countriesInput, { target: { value: "hk, jp" } });
-
-		fireEvent.click(screen.getByRole("button", { name: "创建订阅" }));
+		fireEvent.click(screen.getByRole("button", { name: "香港 (HK)" }));
+		fireEvent.click(screen.getByRole("button", { name: "创建用户" }));
 
 		expect(createSpy).toHaveBeenCalledTimes(1);
 		expect(createSpy.mock.calls[0][0]).toMatchObject({
 			name: "测试用户A",
 			relay_mode: "relay",
-			bound_proxy_account: "common",
-			countries: ["HK", "JP"],
+			countries: ["HK"],
+			selected_nodes: [],
 			enabled: true,
+		});
+	});
+
+	it("allows picking specific nodes directly in manual mode", () => {
+		renderDrawer(true, null);
+
+		const nameInput = screen.getByPlaceholderText(/张三/);
+		fireEvent.change(nameInput, { target: { value: "指定节点用户" } });
+		fireEvent.click(screen.getByRole("button", { name: /勾选具体节点/ }));
+
+		expect(screen.getByText("youyun | 🇭🇰 香港-01")).toBeTruthy();
+		fireEvent.click(screen.getByText("youyun | 🇭🇰 香港-01"));
+		fireEvent.click(screen.getByRole("button", { name: "创建用户" }));
+
+		expect(createSpy).toHaveBeenCalledTimes(1);
+		expect(createSpy.mock.calls[0][0]).toMatchObject({
+			name: "指定节点用户",
+			relay_mode: "relay",
+			selected_nodes: ["youyun | 🇭🇰 香港-01"],
+			countries: [],
 		});
 	});
 });

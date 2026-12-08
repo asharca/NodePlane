@@ -12,7 +12,7 @@ export const WORKSPACE_NAV = [
 	{ id: "groups", to: "/", label: "Node groups", icon: Layers3 },
 	{ id: "mihomo", to: "/mihomo", label: "Mihomo", icon: Route },
 	{ id: "traffic", to: "/traffic", label: "Traffic", icon: Activity },
-	{ id: "shares", to: "/shares", label: "订阅分发", icon: Share2 },
+	{ id: "shares", to: "/shares", label: "用户节点", icon: Share2 },
 	{
 		id: "scheduler",
 		to: "/scheduler",

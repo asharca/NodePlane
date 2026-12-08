@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -109,12 +110,15 @@ type UserShareItem struct {
 	ExcludeSubs          []string `json:"exclude_subs"`
 	Countries            []string `json:"countries"`
 	Platforms            []string `json:"platforms"`
+	SelectedNodes        []string `json:"selected_nodes"`
 	MinSpeedKbps         int      `json:"min_speed_kbps"`
 	MaxLatencyMs         int      `json:"max_latency_ms"`
 	TopN                 int      `json:"top_n"`
 	ExcludeName          string   `json:"exclude_name"`
 	RouteLANViaRelay     bool     `json:"route_lan_via_relay"`
 	Remark               string   `json:"remark"`
+	ExternalSource       string   `json:"external_source"`
+	ExternalID           string   `json:"external_id"`
 	PullCount            int64    `json:"pull_count"`
 	LastPulledAt         string   `json:"last_pulled_at"`
 	LastClientIP         string   `json:"last_client_ip"`
@@ -124,7 +128,9 @@ type UserShareItem struct {
 }
 
 type UserSharesResponse struct {
-	Shares []UserShareItem `json:"shares"`
+	CelerityConfigured bool            `json:"celerity_configured"`
+	CeleritySubBaseURL string          `json:"celerity_sub_base_url"`
+	Shares             []UserShareItem `json:"shares"`
 }
 
 type CreateUserShareParams struct {
@@ -140,6 +146,7 @@ type CreateUserShareParams struct {
 	ExcludeSubs       []string `json:"exclude_subs"`
 	Countries         []string `json:"countries"`
 	Platforms         []string `json:"platforms"`
+	SelectedNodes     []string `json:"selected_nodes"`
 	MinSpeedKbps      int      `json:"min_speed_kbps"`
 	MaxLatencyMs      int      `json:"max_latency_ms"`
 	TopN              int      `json:"top_n"`
@@ -162,6 +169,7 @@ type UpdateUserShareParams struct {
 	ExcludeSubs            []string `json:"exclude_subs"`
 	Countries              []string `json:"countries"`
 	Platforms              []string `json:"platforms"`
+	SelectedNodes          []string `json:"selected_nodes"`
 	MinSpeedKbps           int      `json:"min_speed_kbps"`
 	MaxLatencyMs           int      `json:"max_latency_ms"`
 	TopN                   int      `json:"top_n"`
@@ -224,12 +232,15 @@ type userShareRecord struct {
 	ExcludeSubs       []string
 	Countries         []string
 	Platforms         []string
+	SelectedNodes     []string
 	MinSpeedKbps      int
 	MaxLatencyMs      int
 	TopN              int
 	ExcludeName       string
 	RouteLANViaRelay  bool
 	Remark            string
+	ExternalSource    string
+	ExternalID        string
 	PullCount         int64
 	LastPulledAt      *time.Time
 	LastClientIP      string
@@ -540,6 +551,7 @@ type normalizedShareInput struct {
 	ExcludeSubs       []string
 	Countries         []string
 	Platforms         []string
+	SelectedNodes     []string
 	MinSpeedKbps      int
 	MaxLatencyMs      int
 	TopN              int
@@ -557,7 +569,7 @@ func normalizeShareInputData(
 	relayAuthOverride string,
 	boundSource string,
 	boundAccount string,
-	includeSubs, excludeSubs, countries, platforms []string,
+	includeSubs, excludeSubs, countries, platforms, selectedNodes []string,
 	minSpeed, maxLat, topN int,
 	excludeName string,
 	routeLAN bool,
@@ -575,6 +587,7 @@ func normalizeShareInputData(
 		ExcludeSubs:       cleanStringSlice(excludeSubs),
 		Countries:         cleanStringSlice(countries),
 		Platforms:         cleanStringSlice(platforms),
+		SelectedNodes:     cleanStringSlice(selectedNodes),
 		MinSpeedKbps:      max(0, minSpeed),
 		MaxLatencyMs:      max(0, maxLat),
 		TopN:              max(0, topN),
@@ -622,6 +635,7 @@ func scanUserShareRow(scanner interface{ Scan(dest ...any) error }) (userShareRe
 		excJSON         string
 		countriesJSON   string
 		platformsJSON   string
+		selectedJSON    string
 		expiresNull     sql.NullTime
 		lastPulledNull  sql.NullTime
 	)
@@ -629,9 +643,10 @@ func scanUserShareRow(scanner interface{ Scan(dest ...any) error }) (userShareRe
 		&rec.ID, &rec.UserID, &rec.Name, &rec.Token, &rec.Enabled, &expiresNull,
 		&rec.RelayMode, &relayIDsJSON, &rec.RelayAuthOverride,
 		&rec.BoundProxySource, &rec.BoundProxyAccount,
-		&incJSON, &excJSON, &countriesJSON, &platformsJSON,
+		&incJSON, &excJSON, &countriesJSON, &platformsJSON, &selectedJSON,
 		&rec.MinSpeedKbps, &rec.MaxLatencyMs, &rec.TopN, &rec.ExcludeName,
-		&rec.RouteLANViaRelay, &rec.Remark, &rec.PullCount,
+		&rec.RouteLANViaRelay, &rec.Remark, &rec.ExternalSource, &rec.ExternalID,
+		&rec.PullCount,
 		&lastPulledNull, &rec.LastClientIP, &rec.LastUserAgent,
 		&rec.CreatedAt, &rec.UpdatedAt,
 	)
@@ -651,6 +666,7 @@ func scanUserShareRow(scanner interface{ Scan(dest ...any) error }) (userShareRe
 	rec.ExcludeSubs = unmarshalStringSlice(excJSON)
 	rec.Countries = unmarshalStringSlice(countriesJSON)
 	rec.Platforms = unmarshalStringSlice(platformsJSON)
+	rec.SelectedNodes = unmarshalStringSlice(selectedJSON)
 	return rec, nil
 }
 
@@ -658,9 +674,10 @@ const userShareSelectCols = `
 	id, user_id, name, token, enabled, expires_at,
 	relay_mode, relay_entry_ids::text, relay_auth_override,
 	bound_proxy_source, bound_proxy_account,
-	include_subs::text, exclude_subs::text, countries::text, platforms::text,
+	include_subs::text, exclude_subs::text, countries::text, platforms::text, selected_nodes::text,
 	min_speed_kbps, max_latency_ms, top_n, exclude_name,
-	route_lan_via_relay, remark, pull_count,
+	route_lan_via_relay, remark, external_source, external_id,
+	pull_count,
 	last_pulled_at, last_client_ip, last_user_agent,
 	created_at, updated_at
 `
@@ -750,12 +767,15 @@ func toUserShareItem(rec userShareRecord, stats map[string]boundAccountSnapshot)
 		ExcludeSubs:          rec.ExcludeSubs,
 		Countries:            rec.Countries,
 		Platforms:            rec.Platforms,
+		SelectedNodes:        rec.SelectedNodes,
 		MinSpeedKbps:         rec.MinSpeedKbps,
 		MaxLatencyMs:         rec.MaxLatencyMs,
 		TopN:                 rec.TopN,
 		ExcludeName:          rec.ExcludeName,
 		RouteLANViaRelay:     rec.RouteLANViaRelay,
 		Remark:               rec.Remark,
+		ExternalSource:       rec.ExternalSource,
+		ExternalID:           rec.ExternalID,
 		PullCount:            rec.PullCount,
 		LastClientIP:         rec.LastClientIP,
 		LastUserAgent:        rec.LastUserAgent,
@@ -806,7 +826,12 @@ func ListUserShares(ctx context.Context) (*UserSharesResponse, error) {
 	for _, r := range recs {
 		out = append(out, toUserShareItem(r, stats))
 	}
-	return &UserSharesResponse{Shares: out}, nil
+	celCfg := loadCelerityConfig()
+	return &UserSharesResponse{
+		CelerityConfigured: celCfg.APIURL != "" && celCfg.APIKey != "",
+		CeleritySubBaseURL: celCfg.SubBaseURL,
+		Shares:             out,
+	}, nil
 }
 
 //encore:api auth method=POST path=/gateway/shares
@@ -821,7 +846,7 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 	in, err := normalizeShareInputData(
 		p.Name, p.Enabled, p.ExpiresAt, p.RelayMode, p.RelayEntryIDs,
 		p.RelayAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
-		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms,
+		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
 		p.RouteLANViaRelay, p.Remark,
 	)
@@ -844,22 +869,23 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 			id, user_id, name, token, enabled, expires_at,
 			relay_mode, relay_entry_ids, relay_auth_override,
 			bound_proxy_source, bound_proxy_account,
-			include_subs, exclude_subs, countries, platforms,
+			include_subs, exclude_subs, countries, platforms, selected_nodes,
 			min_speed_kbps, max_latency_ms, top_n, exclude_name,
 			route_lan_via_relay, remark, created_at, updated_at
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,
 			$7,$8::jsonb,$9,
 			$10,$11,
-			$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,
-			$16,$17,$18,$19,
-			$20,$21,$22,$22
+			$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,
+			$17,$18,$19,$20,
+			$21,$22,$23,$23
 		)
 	`, id, claims.UserID, in.Name, token, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
+		marshalStringSlice(in.SelectedNodes),
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
 		in.RouteLANViaRelay, in.Remark, now,
 	); err != nil {
@@ -872,7 +898,8 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 		RelayMode: in.RelayMode, RelayEntryIDs: in.RelayEntryIDs, RelayAuthOverride: in.RelayAuthOverride,
 		BoundProxySource: in.BoundProxySource, BoundProxyAccount: in.BoundProxyAccount,
 		IncludeSubs: in.IncludeSubs, ExcludeSubs: in.ExcludeSubs, Countries: in.Countries, Platforms: in.Platforms,
-		MinSpeedKbps: in.MinSpeedKbps, MaxLatencyMs: in.MaxLatencyMs, TopN: in.TopN, ExcludeName: in.ExcludeName,
+		SelectedNodes: in.SelectedNodes,
+		MinSpeedKbps:  in.MinSpeedKbps, MaxLatencyMs: in.MaxLatencyMs, TopN: in.TopN, ExcludeName: in.ExcludeName,
 		RouteLANViaRelay: in.RouteLANViaRelay, Remark: in.Remark,
 		CreatedAt: now, UpdatedAt: now,
 	}
@@ -908,7 +935,7 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	in, err := normalizeShareInputData(
 		p.Name, p.Enabled, p.ExpiresAt, p.RelayMode, p.RelayEntryIDs,
 		nextAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
-		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms,
+		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
 		p.RouteLANViaRelay, p.Remark,
 	)
@@ -927,14 +954,16 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 		    relay_mode=$6, relay_entry_ids=$7::jsonb, relay_auth_override=$8,
 		    bound_proxy_source=$9, bound_proxy_account=$10,
 		    include_subs=$11::jsonb, exclude_subs=$12::jsonb, countries=$13::jsonb, platforms=$14::jsonb,
-		    min_speed_kbps=$15, max_latency_ms=$16, top_n=$17, exclude_name=$18,
-		    route_lan_via_relay=$19, remark=$20, updated_at=$21
+		    selected_nodes=$15::jsonb,
+		    min_speed_kbps=$16, max_latency_ms=$17, top_n=$18, exclude_name=$19,
+		    route_lan_via_relay=$20, remark=$21, updated_at=$22
 		WHERE id=$1 AND user_id=$2
 	`, existing.ID, claims.UserID, in.Name, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
+		marshalStringSlice(in.SelectedNodes),
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
 		in.RouteLANViaRelay, in.Remark, now,
 	); err != nil {
@@ -953,6 +982,7 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	existing.ExcludeSubs = in.ExcludeSubs
 	existing.Countries = in.Countries
 	existing.Platforms = in.Platforms
+	existing.SelectedNodes = in.SelectedNodes
 	existing.MinSpeedKbps = in.MinSpeedKbps
 	existing.MaxLatencyMs = in.MaxLatencyMs
 	existing.TopN = in.TopN
@@ -1197,6 +1227,55 @@ func selectActiveRelays(share userShareRecord, allRelays []relayEntryRecord) []r
 	return selected
 }
 
+func filterSelectedExportedNodes(nodes []checkersvc.ExportedNodeItem, selected []string) []checkersvc.ExportedNodeItem {
+	if len(selected) == 0 {
+		return nodes
+	}
+	want := make(map[string]struct{}, len(selected))
+	for _, s := range selected {
+		if t := strings.TrimSpace(s); t != "" {
+			want[t] = struct{}{}
+		}
+	}
+	if len(want) == 0 {
+		return nodes
+	}
+	out := make([]checkersvc.ExportedNodeItem, 0, len(selected))
+	for _, n := range nodes {
+		if _, ok := want[n.Name]; ok {
+			out = append(out, n)
+			continue
+		}
+		if _, ok := want[n.RawName]; ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func detectShareTarget(rawTarget, userAgent string) string {
+	t := strings.ToLower(strings.TrimSpace(rawTarget))
+	if t != "" {
+		return t
+	}
+	ua := strings.ToLower(userAgent)
+	if strings.Contains(ua, "clash") ||
+		strings.Contains(ua, "mihomo") ||
+		strings.Contains(ua, "stash") ||
+		strings.Contains(ua, "flclash") ||
+		strings.Contains(ua, "surge") {
+		return "mihomo"
+	}
+	if strings.Contains(ua, "shadowrocket") ||
+		strings.Contains(ua, "v2ray") ||
+		strings.Contains(ua, "streisand") ||
+		strings.Contains(ua, "happ") ||
+		strings.Contains(ua, "quantumult") {
+		return "base64"
+	}
+	return "mihomo"
+}
+
 func buildHostedMihomoProfile(
 	share userShareRecord,
 	allRelays []relayEntryRecord,
@@ -1212,13 +1291,18 @@ func buildHostedMihomoProfile(
 		}
 	}
 
+	nodes = filterSelectedExportedNodes(nodes, share.SelectedNodes)
+
 	usedNames := make(map[string]int)
 	allProxies := make([]map[string]any, 0, len(relays)+len(nodes))
+	relayProxies := make([]map[string]any, 0, len(relays))
 	relayNames := make([]string, 0, len(relays))
 	for _, r := range relays {
 		rName := dedupProxyName(usedNames, r.Name)
 		relayNames = append(relayNames, rName)
-		allProxies = append(allProxies, relayEntryToMihomoProxy(r, rName, share.RelayAuthOverride))
+		p := relayEntryToMihomoProxy(r, rName, share.RelayAuthOverride)
+		relayProxies = append(relayProxies, p)
+		allProxies = append(allProxies, p)
 	}
 
 	var dialerTarget string
@@ -1288,9 +1372,14 @@ func buildHostedMihomoProfile(
 
 	switch target {
 	case "base64":
-		lines := make([]string, 0, len(overseasProxies))
+		lines := make([]string, 0, len(relayProxies)+len(overseasProxies))
+		for _, p := range relayProxies {
+			if uri := shareProxyToURI(p, "[中转] "); uri != "" {
+				lines = append(lines, uri)
+			}
+		}
 		for _, p := range overseasProxies {
-			if uri := shareProxyToURI(p); uri != "" {
+			if uri := shareProxyToURI(p, ""); uri != "" {
 				lines = append(lines, uri)
 			}
 		}
@@ -1339,6 +1428,9 @@ func buildHostedMihomoProfile(
 	nodeSelectProxies := []string{"⚡ 自动智选"}
 	nodeSelectProxies = append(nodeSelectProxies, activeCountryGroupNames...)
 	nodeSelectProxies = append(nodeSelectProxies, overseasNames...)
+	if isRelay && dialerTarget != "" {
+		nodeSelectProxies = append(nodeSelectProxies, dialerTarget)
+	}
 	nodeSelectProxies = append(nodeSelectProxies, "DIRECT")
 
 	if len(aiNames) == 0 {
@@ -1403,6 +1495,12 @@ func buildHostedMihomoProfile(
 	rules := make([]string, 0, 64)
 	if isRelay && share.RouteLANViaRelay && dialerTarget != "" {
 		rules = append(rules,
+			"DOMAIN,oversea.rhzy.ai,DIRECT",
+			"DOMAIN,oversea.rhdata.cn,DIRECT",
+			"DOMAIN,np.rhzy.ai,DIRECT",
+			"DOMAIN,np.rhdata.cn,DIRECT",
+			fmt.Sprintf("DOMAIN-SUFFIX,rhdata.cn,%s", dialerTarget),
+			fmt.Sprintf("DOMAIN-SUFFIX,rhzy.ai,%s", dialerTarget),
 			fmt.Sprintf("IP-CIDR,10.0.0.0/8,%s,no-resolve", dialerTarget),
 			fmt.Sprintf("IP-CIDR,192.168.10.0/23,%s,no-resolve", dialerTarget),
 			fmt.Sprintf("IP-CIDR,192.168.20.0/23,%s,no-resolve", dialerTarget),
@@ -1479,40 +1577,122 @@ func buildHostedMihomoProfile(
 	return rawYAML, len(overseasProxies), err
 }
 
-func shareProxyToURI(p map[string]any) string {
+func shareProxyToURI(p map[string]any, namePrefix string) string {
 	ptype, _ := p["type"].(string)
 	name, _ := p["name"].(string)
+	displayName := namePrefix + name
 	server, _ := p["server"].(string)
 	port := fmt.Sprint(p["port"])
-	esc := strings.NewReplacer(" ", "%20", "#", "%23", "&", "%26")
 
 	switch ptype {
+	case "hysteria2":
+		password, _ := p["password"].(string)
+		q := url.Values{}
+		if sni, _ := p["sni"].(string); sni != "" {
+			q.Set("sni", sni)
+		}
+		if skip, _ := p["skip-cert-verify"].(bool); skip {
+			q.Set("insecure", "1")
+		}
+		if obfs, _ := p["obfs"].(string); obfs != "" {
+			q.Set("obfs", obfs)
+			if op, _ := p["obfs-password"].(string); op != "" {
+				q.Set("obfs-password", op)
+			}
+		}
+		q.Set("alpn", "h3")
+		userInfo := url.User(password)
+		if uName, uPass, hasColon := strings.Cut(password, ":"); hasColon {
+			userInfo = url.UserPassword(uName, uPass)
+		}
+		u := &url.URL{
+			Scheme:   "hysteria2",
+			User:     userInfo,
+			Host:     net.JoinHostPort(server, port),
+			RawQuery: q.Encode(),
+			Fragment: displayName,
+		}
+		return u.String()
 	case "ss":
 		cipher, _ := p["cipher"].(string)
 		password, _ := p["password"].(string)
 		userinfo := base64.StdEncoding.EncodeToString([]byte(cipher + ":" + password))
-		return fmt.Sprintf("ss://%s@%s:%s#%s", userinfo, server, port, esc.Replace(name))
+		return fmt.Sprintf("ss://%s@%s#%s", userinfo, net.JoinHostPort(server, port), url.PathEscape(displayName))
 	case "trojan":
 		password, _ := p["password"].(string)
-		return fmt.Sprintf("trojan://%s@%s:%s#%s", password, server, port, esc.Replace(name))
+		q := url.Values{}
+		if sni, _ := p["sni"].(string); sni != "" {
+			q.Set("sni", sni)
+		}
+		if skip, _ := p["skip-cert-verify"].(bool); skip {
+			q.Set("allowInsecure", "1")
+		}
+		u := &url.URL{
+			Scheme:   "trojan",
+			User:     url.User(password),
+			Host:     net.JoinHostPort(server, port),
+			RawQuery: q.Encode(),
+			Fragment: displayName,
+		}
+		return u.String()
 	case "vless":
 		uuidVal, _ := p["uuid"].(string)
-		network, _ := p["network"].(string)
-		tlsVal, _ := p["tls"].(bool)
-		params := ""
-		if network != "" {
-			params += "type=" + network
+		q := url.Values{}
+		if network, _ := p["network"].(string); network != "" {
+			q.Set("type", network)
 		}
-		if tlsVal {
-			if params != "" {
-				params += "&"
+		if tlsVal, _ := p["tls"].(bool); tlsVal {
+			q.Set("security", "tls")
+		}
+		if ro, ok := p["reality-opts"].(map[string]any); ok && len(ro) > 0 {
+			q.Set("security", "reality")
+			if pbk, _ := ro["public-key"].(string); pbk != "" {
+				q.Set("pbk", pbk)
 			}
-			params += "security=tls"
+			if sid, _ := ro["short-id"].(string); sid != "" {
+				q.Set("sid", sid)
+			}
 		}
-		if params != "" {
-			params = "?" + params
+		if sni, _ := p["servername"].(string); sni != "" {
+			q.Set("sni", sni)
+		} else if sni, _ := p["sni"].(string); sni != "" {
+			q.Set("sni", sni)
 		}
-		return fmt.Sprintf("vless://%s@%s:%s%s#%s", uuidVal, server, port, params, esc.Replace(name))
+		if flow, _ := p["flow"].(string); flow != "" {
+			q.Set("flow", flow)
+		}
+		if ws, ok := p["ws-opts"].(map[string]any); ok {
+			if path, _ := ws["path"].(string); path != "" {
+				q.Set("path", path)
+			}
+			if hdrs, ok := ws["headers"].(map[string]any); ok {
+				if host, _ := hdrs["Host"].(string); host != "" {
+					q.Set("host", host)
+				}
+			}
+		}
+		u := &url.URL{
+			Scheme:   "vless",
+			User:     url.User(uuidVal),
+			Host:     net.JoinHostPort(server, port),
+			RawQuery: q.Encode(),
+			Fragment: displayName,
+		}
+		return u.String()
+	case "anytls":
+		password, _ := p["password"].(string)
+		q := url.Values{}
+		if sni, _ := p["sni"].(string); sni != "" {
+			q.Set("sni", sni)
+		}
+		u := &url.URL{
+			Scheme:   "anytls",
+			User:     url.User(password),
+			Host:     net.JoinHostPort(server, port),
+			RawQuery: q.Encode(),
+			Fragment: displayName,
+		}
+		return u.String()
 	case "vmess":
 		uuidVal, _ := p["uuid"].(string)
 		network, _ := p["network"].(string)
@@ -1521,7 +1701,7 @@ func shareProxyToURI(p map[string]any) string {
 			aid = v
 		}
 		obj := map[string]any{
-			"v": "2", "ps": name, "add": server, "port": port,
+			"v": "2", "ps": displayName, "add": server, "port": port,
 			"id": uuidVal, "aid": aid, "net": network, "type": "none",
 			"host": "", "path": "", "tls": "",
 		}
@@ -1607,10 +1787,7 @@ func ServeUserShare(w http.ResponseWriter, req *http.Request) {
 	}
 
 	q := req.URL.Query()
-	target := strings.ToLower(strings.TrimSpace(q.Get("target")))
-	if target == "" {
-		target = "mihomo"
-	}
+	target := detectShareTarget(q.Get("target"), req.UserAgent())
 	relayParam := strings.TrimSpace(q.Get("relay"))
 
 	payload, nodeCount, err := buildHostedMihomoProfile(share, relays, exportedResp.Nodes, hostedBuildOpts{
@@ -1651,6 +1828,7 @@ func ServeUserShare(w http.ResponseWriter, req *http.Request) {
 		}
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.yaml"`, safeFile))
 	}
+	w.Header().Set("Profile-Title", "base64:"+base64.StdEncoding.EncodeToString([]byte(share.Name)))
 	w.Header().Set("Profile-Update-Interval", "6")
 	w.Header().Set("Subscription-Userinfo", userInfo)
 	w.Header().Set("Cache-Control", "no-store")

@@ -392,3 +392,23 @@ export function useUserShareLogs(shareId: string | null, enabled = true) {
 		enabled: Boolean(shareId) && enabled,
 	});
 }
+
+export function useSyncCelerityUsers() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: () => client.gateway.SyncCelerityUsers(),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRelayEntries() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useGatewayAvailableNodes(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayAvailableNodes(),
+		queryFn: () => client.gateway.ListAvailableNodes(),
+		enabled,
+		staleTime: 60_000,
+	});
+}
