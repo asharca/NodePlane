@@ -115,6 +115,10 @@ function delayTone(delay: number, alive: boolean) {
 	return "danger" as const;
 }
 
+const EMPTY_SPARK: number[] = [0, 0];
+const EMPTY_PROVIDERS: gateway.ProviderSummary[] = [];
+const EMPTY_SYNC_LOGS: gateway.SyncLogEntry[] = [];
+
 function MihomoPage() {
 	const navigate = useNavigate();
 	const [tab, setTab] = useState<TabId>("proxies");
@@ -123,6 +127,7 @@ function MihomoPage() {
 	const [connSearch, setConnSearch] = useState("");
 	const [closeAllOpen, setCloseAllOpen] = useState(false);
 	const [speedHistory, setSpeedHistory] = useState<number[]>([]);
+	const [origin, setOrigin] = useState("");
 
 	const statusQuery = useGatewayStatus(4000);
 	const configQuery = useGatewayConfig();
@@ -145,6 +150,10 @@ function MihomoPage() {
 	const audit = proxiesQuery.data?.claude_audit ?? status?.claude_audit;
 	const claudeGuardEnabled =
 		configQuery.data?.config.claude_guard_enabled ?? true;
+
+	useEffect(() => {
+		setOrigin(window.location.origin);
+	}, []);
 
 	useEffect(() => {
 		const bps = status?.collector.down_speed_bps;
@@ -401,7 +410,6 @@ function MihomoPage() {
 	);
 
 	const apiKey = apiKeyQuery.data?.api_key ?? "";
-	const origin = typeof window !== "undefined" ? window.location.origin : "";
 
 	return (
 		<div className="h-full overflow-y-auto">
@@ -474,7 +482,7 @@ function MihomoPage() {
 							</div>
 							<div className="w-24 shrink-0">
 								<Sparkline
-									data={speedHistory.length >= 2 ? speedHistory : [0, 0]}
+									data={speedHistory.length >= 2 ? speedHistory : EMPTY_SPARK}
 									label="实时下行速率"
 									variant="area"
 									color="var(--primary)"
@@ -591,246 +599,258 @@ function MihomoPage() {
 					</TabsList>
 
 					<TabsContent value="proxies" className="space-y-4">
-						<Toolbar
-							actions={
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => void proxiesQuery.refetch()}
-									loading={proxiesQuery.isFetching}
+						{tab === "proxies" && (
+							<>
+								<Toolbar
+									actions={
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={() => void proxiesQuery.refetch()}
+											loading={proxiesQuery.isFetching}
+										>
+											<RefreshCw className="size-3.5" />
+											刷新状态
+										</Button>
+									}
 								>
-									<RefreshCw className="size-3.5" />
-									刷新状态
-								</Button>
-							}
-						>
-							<SearchInput
-								label="搜索策略组"
-								value={proxySearch}
-								onClear={() => setProxySearch("")}
-								onChange={(e) => setProxySearch(e.target.value)}
-								placeholder="搜索策略组或节点名称..."
-								className="w-full min-w-[220px] max-w-sm"
-							/>
-						</Toolbar>
-
-						{proxiesQuery.isLoading ? (
-							<div className="grid gap-4 md:grid-cols-2">
-								{[0, 1, 2, 3].map((k) => (
-									<Skeleton key={k} className="h-48 rounded-2xl" />
-								))}
-							</div>
-						) : filteredGroups.length === 0 ? (
-							<EmptyState
-								title="没有匹配的策略组"
-								description="调整搜索关键字后再试。"
-							/>
-						) : (
-							<div className="grid gap-4 lg:grid-cols-2">
-								{filteredGroups.map((group) => (
-									<ProxyGroupCard
-										key={group.name}
-										group={group}
-										switching={selectMut.isPending}
-										testingDelay={delayMut.isPending}
-										onSelect={(target) => handleSelect(group.name, target)}
-										onTestDelay={(name) => handleDelay(name)}
+									<SearchInput
+										label="搜索策略组"
+										value={proxySearch}
+										onClear={() => setProxySearch("")}
+										onChange={(e) => setProxySearch(e.target.value)}
+										placeholder="搜索策略组或节点名称..."
+										className="w-full min-w-[220px] max-w-sm"
 									/>
-								))}
-							</div>
+								</Toolbar>
+
+								{proxiesQuery.isLoading ? (
+									<div className="grid gap-4 md:grid-cols-2">
+										{[0, 1, 2, 3].map((k) => (
+											<Skeleton key={k} className="h-48 rounded-2xl" />
+										))}
+									</div>
+								) : filteredGroups.length === 0 ? (
+									<EmptyState
+										title="没有匹配的策略组"
+										description="调整搜索关键字后再试。"
+									/>
+								) : (
+									<div className="grid gap-4 lg:grid-cols-2">
+										{filteredGroups.map((group) => (
+											<ProxyGroupCard
+												key={group.name}
+												group={group}
+												switching={selectMut.isPending}
+												testingDelay={delayMut.isPending}
+												onSelect={(target) => handleSelect(group.name, target)}
+												onTestDelay={(name) => handleDelay(name)}
+											/>
+										))}
+									</div>
+								)}
+							</>
 						)}
 					</TabsContent>
 
 					<TabsContent value="rules">
-						<RulesWorkbench
-							data={rulesQuery.data}
-							loading={rulesQuery.isLoading}
-							fetching={rulesQuery.isFetching}
-							claudeGuardEnabled={claudeGuardEnabled}
-							onRefresh={() => void rulesQuery.refetch()}
-						/>
+						{tab === "rules" && (
+							<RulesWorkbench
+								data={rulesQuery.data}
+								loading={rulesQuery.isLoading}
+								fetching={rulesQuery.isFetching}
+								claudeGuardEnabled={claudeGuardEnabled}
+								onRefresh={() => void rulesQuery.refetch()}
+							/>
+						)}
 					</TabsContent>
 
 					<TabsContent value="providers" className="space-y-6">
-						<Panel
-							title="Mihomo Proxy Providers（节点池）"
-							description="每次 NodePlane 巡检完成后自动同步，也可单独点击刷新。"
-							actions={
-								<Button
-									size="sm"
-									loading={refreshMut.isPending}
-									onClick={() => handleRefreshAll([])}
-								>
-									<RefreshCw className="size-3.5" />
-									刷新全部节点池
-								</Button>
-							}
-						>
-							<div className="grid gap-3 md:grid-cols-2">
-								{(providersQuery.data?.providers ?? []).map((p) => (
-									<div
-										key={p.name}
-										className="flex items-center justify-between rounded-xl border border-border bg-card/40 p-3.5"
-									>
-										<div className="min-w-0">
-											<div className="flex items-center gap-2">
-												<span className="text-sm font-medium">{p.name}</span>
-												<StatusBadge
-													tone="neutral"
-													label={p.vehicle_type}
-													dot={false}
-												/>
-											</div>
-											<p className="mt-1 text-xs text-muted-foreground">
-												存活 {p.alive_count} / {p.proxy_count} · 更新于{" "}
-												{p.updated_at
-													? new Date(p.updated_at).toLocaleString()
-													: "—"}
-											</p>
-										</div>
+						{tab === "providers" && (
+							<>
+								<Panel
+									title="Mihomo Proxy Providers（节点池）"
+									description="每次 NodePlane 巡检完成后自动同步，也可单独点击刷新。"
+									actions={
 										<Button
 											size="sm"
-											variant="outline"
 											loading={refreshMut.isPending}
-											onClick={() => handleRefreshAll([p.name])}
+											onClick={() => handleRefreshAll([])}
 										>
 											<RefreshCw className="size-3.5" />
-											刷新
+											刷新全部节点池
 										</Button>
-									</div>
-								))}
-							</div>
-						</Panel>
-
-						<Panel
-							title="Mihomo Rule Providers（远程规则集）"
-							description={`共 ${ruleProvidersQuery.data?.providers.length ?? 0} 个规则集，可零断流单独刷新或全量拉取。`}
-							actions={
-								<Button
-									size="sm"
-									variant="outline"
-									loading={refreshRuleProvidersMut.isPending}
-									onClick={() => handleRefreshRuleProviders([])}
+									}
 								>
-									<RefreshCw className="size-3.5" />
-									刷新全部规则集
-								</Button>
-							}
-						>
-							<div className="space-y-3">
-								<SearchInput
-									label="搜索规则集"
-									value={ruleProviderSearch}
-									onClear={() => setRuleProviderSearch("")}
-									onChange={(e) => setRuleProviderSearch(e.target.value)}
-									placeholder="筛选规则集名称或 behavior..."
-									className="max-w-sm"
-								/>
-								{ruleProvidersQuery.isLoading ? (
-									<Skeleton className="h-32 w-full rounded-xl" />
-								) : filteredRuleProviders.length === 0 ? (
-									<EmptyState title="没有匹配的规则集" />
-								) : (
-									<div className="grid max-h-80 gap-2.5 overflow-y-auto pr-1 md:grid-cols-2 lg:grid-cols-3">
-										{filteredRuleProviders.map((rp) => (
+									<div className="grid gap-3 md:grid-cols-2">
+										{(providersQuery.data?.providers ?? EMPTY_PROVIDERS).map((p) => (
 											<div
-												key={rp.name}
-												className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card/40 p-3 text-xs"
+												key={p.name}
+												className="flex items-center justify-between rounded-xl border border-border bg-card/40 p-3.5"
 											>
 												<div className="min-w-0">
-													<p className="truncate font-medium">{rp.name}</p>
-													<p className="mt-1 truncate text-[11px] text-muted-foreground">
-														{rp.behavior} · {rp.rule_count} 条
+													<div className="flex items-center gap-2">
+														<span className="text-sm font-medium">{p.name}</span>
+														<StatusBadge
+															tone="neutral"
+															label={p.vehicle_type}
+															dot={false}
+														/>
+													</div>
+													<p className="mt-1 text-xs text-muted-foreground">
+														存活 {p.alive_count} / {p.proxy_count} · 更新于{" "}
+														{p.updated_at
+															? new Date(p.updated_at).toLocaleString()
+															: "—"}
 													</p>
 												</div>
 												<Button
 													size="sm"
-													variant="ghost"
-													loading={refreshRuleProvidersMut.isPending}
-													onClick={() => handleRefreshRuleProviders([rp.name])}
+													variant="outline"
+													loading={refreshMut.isPending}
+													onClick={() => handleRefreshAll([p.name])}
 												>
-													<RefreshCw className="size-3" />
+													<RefreshCw className="size-3.5" />
+													刷新
 												</Button>
 											</div>
 										))}
 									</div>
-								)}
-							</div>
-						</Panel>
+								</Panel>
 
-						<Panel
-							title="分场景质量门禁导出 URL"
-							description="基于 NodePlane 综合评分与平台解锁精筛 Top-N 节点，供 Mihomo proxy-providers 直接拉取。"
-						>
-							<div className="space-y-2.5">
-								{EXPORT_PRESETS.map((preset) => {
-									const fullUrl = `${origin}/api/export/all?token=${apiKey}&${preset.params}`;
-									return (
-										<div
-											key={preset.name}
-											className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/40 p-3"
+								<Panel
+									title="Mihomo Rule Providers（远程规则集）"
+									description={`共 ${ruleProvidersQuery.data?.providers.length ?? 0} 个规则集，可零断流单独刷新或全量拉取。`}
+									actions={
+										<Button
+											size="sm"
+											variant="outline"
+											loading={refreshRuleProvidersMut.isPending}
+											onClick={() => handleRefreshRuleProviders([])}
 										>
-											<div className="min-w-0 flex-1">
-												<p className="text-xs font-medium">{preset.name}</p>
-												<code className="mt-1 block truncate font-mono text-[11px] text-muted-foreground">
-													{fullUrl}
-												</code>
+											<RefreshCw className="size-3.5" />
+											刷新全部规则集
+										</Button>
+									}
+								>
+									<div className="space-y-3">
+										<SearchInput
+											label="搜索规则集"
+											value={ruleProviderSearch}
+											onClear={() => setRuleProviderSearch("")}
+											onChange={(e) => setRuleProviderSearch(e.target.value)}
+											placeholder="筛选规则集名称或 behavior..."
+											className="max-w-sm"
+										/>
+										{ruleProvidersQuery.isLoading ? (
+											<Skeleton className="h-32 w-full rounded-xl" />
+										) : filteredRuleProviders.length === 0 ? (
+											<EmptyState title="没有匹配的规则集" />
+										) : (
+											<div className="grid max-h-80 gap-2.5 overflow-y-auto pr-1 md:grid-cols-2 lg:grid-cols-3">
+												{filteredRuleProviders.map((rp) => (
+													<div
+														key={rp.name}
+														className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card/40 p-3 text-xs"
+													>
+														<div className="min-w-0">
+															<p className="truncate font-medium">{rp.name}</p>
+															<p className="mt-1 truncate text-[11px] text-muted-foreground">
+																{rp.behavior} · {rp.rule_count} 条
+															</p>
+														</div>
+														<Button
+															size="sm"
+															variant="ghost"
+															loading={refreshRuleProvidersMut.isPending}
+															onClick={() => handleRefreshRuleProviders([rp.name])}
+														>
+															<RefreshCw className="size-3" />
+														</Button>
+													</div>
+												))}
 											</div>
-											<CopyButton text={fullUrl} label={`复制 ${preset.name}`} />
-										</div>
-									);
-								})}
-							</div>
-						</Panel>
+										)}
+									</div>
+								</Panel>
 
-						<Panel title="同步下发历史">
-							<Table
-								data={syncLogsQuery.data?.logs ?? []}
-								columns={syncLogColumns}
-								getRowId={(r) => String(r.id)}
-								height={320}
-								rowHeight={46}
-								emptyState={<EmptyState title="暂无同步下发记录" />}
-							/>
-						</Panel>
+								<Panel
+									title="分场景质量门禁导出 URL"
+									description="基于 NodePlane 综合评分与平台解锁精筛 Top-N 节点，供 Mihomo proxy-providers 直接拉取。"
+								>
+									<div className="space-y-2.5">
+										{EXPORT_PRESETS.map((preset) => {
+											const fullUrl = `${origin}/api/export/all?token=${apiKey}&${preset.params}`;
+											return (
+												<div
+													key={preset.name}
+													className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/40 p-3"
+												>
+													<div className="min-w-0 flex-1">
+														<p className="text-xs font-medium">{preset.name}</p>
+														<code className="mt-1 block truncate font-mono text-[11px] text-muted-foreground">
+															{fullUrl}
+														</code>
+													</div>
+													<CopyButton text={fullUrl} label={`复制 ${preset.name}`} />
+												</div>
+											);
+										})}
+									</div>
+								</Panel>
+
+								<Panel title="同步下发历史">
+									<Table
+										data={syncLogsQuery.data?.logs ?? EMPTY_SYNC_LOGS}
+										columns={syncLogColumns}
+										getRowId={(r) => String(r.id)}
+										height={320}
+										rowHeight={46}
+										emptyState={<EmptyState title="暂无同步下发记录" />}
+									/>
+								</Panel>
+							</>
+						)}
 					</TabsContent>
 
 					<TabsContent value="connections">
-						<Panel
-							title="实时活跃连接"
-							description={`当前 ${filteredConnections.length} 条连接（每 3 秒自动刷新）`}
-							actions={
-								<Button
-									variant="outline"
-									size="sm"
-									className="text-danger"
-									onClick={() => setCloseAllOpen(true)}
-								>
-									<Trash2 className="size-3.5" />
-									断开全部连接
-								</Button>
-							}
-						>
-							<div className="space-y-4">
-								<SearchInput
-									label="搜索实时连接"
-									value={connSearch}
-									onClear={() => setConnSearch("")}
-									onChange={(e) => setConnSearch(e.target.value)}
-									placeholder="过滤域名、源 IP、出站节点、规则组..."
-									className="max-w-sm"
-								/>
-								<Table
-									data={filteredConnections}
-									columns={connectionColumns}
-									getRowId={(c) => c.id}
-									loading={connectionsQuery.isLoading}
-									height={480}
-									rowHeight={56}
-									emptyState={<EmptyState title="当前没有匹配的活跃连接" />}
-								/>
-							</div>
-						</Panel>
+						{tab === "connections" && (
+							<Panel
+								title="实时活跃连接"
+								description={`当前 ${filteredConnections.length} 条连接（每 3 秒自动刷新）`}
+								actions={
+									<Button
+										variant="outline"
+										size="sm"
+										className="text-danger"
+										onClick={() => setCloseAllOpen(true)}
+									>
+										<Trash2 className="size-3.5" />
+										断开全部连接
+									</Button>
+								}
+							>
+								<div className="space-y-4">
+									<SearchInput
+										label="搜索实时连接"
+										value={connSearch}
+										onClear={() => setConnSearch("")}
+										onChange={(e) => setConnSearch(e.target.value)}
+										placeholder="过滤域名、源 IP、出站节点、规则组..."
+										className="max-w-sm"
+									/>
+									<Table
+										data={filteredConnections}
+										columns={connectionColumns}
+										getRowId={(c) => c.id}
+										loading={connectionsQuery.isLoading}
+										height={480}
+										rowHeight={56}
+										emptyState={<EmptyState title="当前没有匹配的活跃连接" />}
+									/>
+								</div>
+							</Panel>
+						)}
 					</TabsContent>
 				</Tabs>
 
@@ -910,7 +930,6 @@ function ProxyGroupCard({
 					const blocked = Boolean(item.blocked_reason);
 					const rowContent = (
 						<div
-							key={item.name}
 							className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
 								active
 									? "border-primary/50 bg-primary/8"
@@ -976,7 +995,7 @@ function ProxyGroupCard({
 							{rowContent}
 						</Tooltip>
 					) : (
-						rowContent
+						<div key={item.name}>{rowContent}</div>
 					);
 				})}
 			</CardContent>

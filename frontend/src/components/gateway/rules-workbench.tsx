@@ -119,6 +119,10 @@ function isProtectedClaudeRule(rule: gateway.RuleItem) {
 	);
 }
 
+const EMPTY_RULES: gateway.RuleItem[] = [];
+const DEFAULT_TARGETS = ["DIRECT", "REJECT", "Claude", "国外", "国内"];
+const EMPTY_RULE_SETS: string[] = [];
+
 const EMPTY_EDITABLE_RULE: gateway.EditableRule = {
 	raw: "",
 	type: "",
@@ -189,9 +193,9 @@ export function RulesWorkbench({
 	const saveMut = useSaveGatewayRules();
 
 	const editable = Boolean(data?.editable);
-	const rules = data?.rules ?? [];
-	const targets = data?.targets ?? ["DIRECT", "REJECT", "Claude", "国外", "国内"];
-	const ruleSets = data?.rule_sets ?? [];
+	const rules = data?.rules ?? EMPTY_RULES;
+	const targets = data?.targets ?? DEFAULT_TARGETS;
+	const ruleSets = data?.rule_sets ?? EMPTY_RULE_SETS;
 	const mutating = addMut.isPending || saveMut.isPending;
 
 	const indexedRules = useMemo(
@@ -199,14 +203,21 @@ export function RulesWorkbench({
 		[rules],
 	);
 
-	// Sync sortable list items whenever server rules refresh.
+	// Sync sortable list items idempotently whenever server rules refresh.
 	useEffect(() => {
-		setReorderItems(
-			rules.map((r, i) => ({
-				...r,
-				id: `${i}:${r.raw || formatRuleSummary(r)}`,
-			})),
-		);
+		const next = rules.map((r, i) => ({
+			...r,
+			id: `${i}:${r.raw || formatRuleSummary(r)}`,
+		}));
+		setReorderItems((prev) => {
+			if (
+				prev.length === next.length &&
+				prev.every((item, idx) => item.id === next[idx].id)
+			) {
+				return prev;
+			}
+			return next;
+		});
 	}, [rules]);
 
 	const reorderDirty = useMemo(() => {

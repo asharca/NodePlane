@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
@@ -47,6 +48,9 @@ const DIMENSIONS = [
 ] as const;
 
 type DimensionId = (typeof DIMENSIONS)[number]["id"];
+
+const EMPTY_POINTS: gateway.TrafficSeriesPoint[] = [];
+const EMPTY_ROWS: gateway.TrafficBreakdownRow[] = [];
 
 function formatBucketLabel(iso: string, longRange: boolean) {
 	const d = new Date(iso);
@@ -94,8 +98,8 @@ function TrafficPage() {
 	const clearMut = useClearTraffic();
 
 	const summary = summaryQuery.data;
-	const points = tsQuery.data?.points ?? [];
-	const rows = breakdownQuery.data?.rows ?? [];
+	const points = tsQuery.data?.points ?? EMPTY_POINTS;
+	const rows = breakdownQuery.data?.rows ?? EMPTY_ROWS;
 	const maxRowTotal = Math.max(1, ...rows.map((r) => r.total_bytes));
 
 	const applyDrilldown = (label: string) => {
@@ -397,14 +401,16 @@ function TrafficPage() {
 					description={`按 ${Math.max(1, Math.round((tsQuery.data?.bucket_seconds ?? 60) / 60))} 分钟桶聚合 · 鼠标悬停查看各时段明细`}
 					className="mb-6"
 				>
-					{points.length === 0 && !tsQuery.isLoading ? (
+					{tsQuery.isLoading && points.length === 0 ? (
+						<Skeleton className="h-64 w-full rounded-xl" />
+					) : points.length === 0 ? (
 						<EmptyState title="当前时间窗口内暂无流量采样数据" />
 					) : (
 						<LineChart
 							series={chartData.series}
 							categories={chartData.categories}
 							variant="area"
-							status={tsQuery.isLoading ? "loading" : "ready"}
+							status="ready"
 							loadingLabel="加载流量时序..."
 							label="流量趋势"
 							formatValue={(v) => formatBytes(v)}
