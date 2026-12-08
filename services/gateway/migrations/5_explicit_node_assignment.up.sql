@@ -1,0 +1,2 @@
+ALTER TABLE gateway_user_shares
+    ADD COLUMN IF NOT EXISTS allow_all_nodes BOOLEAN NOT NULL DEFAULT FALSE;

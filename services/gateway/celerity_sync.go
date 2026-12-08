@@ -296,7 +296,7 @@ func SyncCelerityUsers(ctx context.Context) (*SyncCelerityResponse, error) {
 				id, user_id, name, token, enabled, expires_at,
 				relay_mode, relay_entry_ids, relay_auth_override,
 				bound_proxy_source, bound_proxy_account,
-				include_subs, exclude_subs, countries, platforms, selected_nodes,
+				include_subs, exclude_subs, countries, platforms, selected_nodes, allow_all_nodes,
 				min_speed_kbps, max_latency_ms, top_n, exclude_name,
 				route_lan_via_relay, remark, external_source, external_id,
 				created_at, updated_at
@@ -304,7 +304,7 @@ func SyncCelerityUsers(ctx context.Context) (*SyncCelerityResponse, error) {
 				$1,$2,$3,$4,$5,$6,
 				'relay',$7::jsonb,$8,
 				'hysteria2',$9,
-				'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,
+				'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,false,
 				0,0,0,'',
 				$10,'从 Celerity 自动同步',$11,$12,
 				$13,$13

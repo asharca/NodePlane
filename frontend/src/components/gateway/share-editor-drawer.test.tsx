@@ -114,14 +114,34 @@ describe("ShareEditorDrawer", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
-	it("supports rule-based region selection while keeping advanced options collapsed", () => {
+	it("defaults to unassigned none mode with allow_all_nodes=false", () => {
 		renderDrawer(true, null);
 
 		// Advanced settings collapsed by default
 		expect(screen.queryByLabelText("关联统计账号")).toBeNull();
+		expect(screen.getByText(/仅保留该用户原有的 Celerity/)).toBeTruthy();
+
+		const nameInput = screen.getByPlaceholderText(/张三/);
+		fireEvent.change(nameInput, { target: { value: "  未分配用户  " } });
+		fireEvent.click(screen.getByRole("button", { name: "创建用户" }));
+
+		expect(createSpy).toHaveBeenCalledTimes(1);
+		expect(createSpy.mock.calls[0][0]).toMatchObject({
+			name: "未分配用户",
+			relay_mode: "relay",
+			allow_all_nodes: false,
+			countries: [],
+			selected_nodes: [],
+			enabled: true,
+		});
+	});
+
+	it("supports rule-based region selection while keeping advanced options collapsed", () => {
+		renderDrawer(true, null);
 
 		const nameInput = screen.getByPlaceholderText(/张三/);
 		fireEvent.change(nameInput, { target: { value: "  测试用户A  " } });
+		fireEvent.click(screen.getByRole("button", { name: "按订阅/地区" }));
 		fireEvent.click(screen.getByRole("button", { name: "香港 (HK)" }));
 		fireEvent.click(screen.getByRole("button", { name: "创建用户" }));
 
@@ -129,6 +149,7 @@ describe("ShareEditorDrawer", () => {
 		expect(createSpy.mock.calls[0][0]).toMatchObject({
 			name: "测试用户A",
 			relay_mode: "relay",
+			allow_all_nodes: false,
 			countries: ["HK"],
 			selected_nodes: [],
 			enabled: true,

@@ -48,7 +48,21 @@ const QUICK_PLATFORMS = [
 
 const EMPTY_AVAILABLE_NODES: gateway.AvailableNodeItem[] = [];
 
-type AssignMode = "rules" | "manual";
+type AssignMode = "none" | "manual" | "rules";
+
+function detectAssignMode(share: gateway.UserShareItem | null): AssignMode {
+	if (!share) return "none";
+	if ((share.selected_nodes?.length ?? 0) > 0) return "manual";
+	if (
+		share.allow_all_nodes ||
+		(share.include_subs?.length ?? 0) > 0 ||
+		(share.countries?.length ?? 0) > 0 ||
+		(share.platforms?.length ?? 0) > 0
+	) {
+		return "rules";
+	}
+	return "none";
+}
 
 function toggleItem(list: string[], value: string, checked: boolean): string[] {
 	if (checked) {
@@ -77,12 +91,11 @@ export function ShareEditorDrawer({
 	subscriptions: subscription.Subscription[];
 }) {
 	const isEdit = Boolean(share);
-	const initialManual = (share?.selected_nodes?.length ?? 0) > 0;
 
 	const [name, setName] = useState(share?.name ?? "");
 	const [enabled, setEnabled] = useState(share?.enabled ?? true);
-	const [assignMode, setAssignMode] = useState<AssignMode>(
-		initialManual ? "manual" : "rules",
+	const [assignMode, setAssignMode] = useState<AssignMode>(() =>
+		detectAssignMode(share),
 	);
 	const [selectedNodes, setSelectedNodes] = useState<string[]>(
 		share?.selected_nodes ?? [],
@@ -93,6 +106,9 @@ export function ShareEditorDrawer({
 	);
 	const [countries, setCountries] = useState<string[]>(share?.countries ?? []);
 	const [platforms, setPlatforms] = useState<string[]>(share?.platforms ?? []);
+	const [allowAllNodes, setAllowAllNodes] = useState(
+		share?.allow_all_nodes ?? false,
+	);
 
 	const [useRelay, setUseRelay] = useState(
 		(share?.relay_mode || "relay") === "relay",
@@ -132,15 +148,15 @@ export function ShareEditorDrawer({
 
 	useEffect(() => {
 		if (!open) return;
-		const isManual = (share?.selected_nodes?.length ?? 0) > 0;
 		setName(share?.name ?? "");
 		setEnabled(share?.enabled ?? true);
-		setAssignMode(isManual ? "manual" : "rules");
+		setAssignMode(detectAssignMode(share));
 		setSelectedNodes(share?.selected_nodes ?? []);
 		setNodeSearch("");
 		setIncludeSubs(share?.include_subs ?? []);
 		setCountries(share?.countries ?? []);
 		setPlatforms(share?.platforms ?? []);
+		setAllowAllNodes(share?.allow_all_nodes ?? false);
 		setUseRelay((share?.relay_mode || "relay") === "relay");
 		setRouteLANViaRelay(share?.route_lan_via_relay ?? false);
 		setAdvancedOpen(false);
@@ -181,6 +197,18 @@ export function ShareEditorDrawer({
 
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
+		if (
+			assignMode === "rules" &&
+			!allowAllNodes &&
+			includeSubs.length === 0 &&
+			countries.length === 0 &&
+			platforms.length === 0
+		) {
+			toast.error(
+				"请至少选择一个订阅 / 地区 / 解锁条件，或勾选「允许下发全部可用海外节点」",
+			);
+			return;
+		}
 		const finalSelectedNodes = assignMode === "manual" ? selectedNodes : [];
 		const basePayload = {
 			name: name.trim(),
@@ -201,6 +229,7 @@ export function ShareEditorDrawer({
 					? platforms.map((p) => p.toLowerCase())
 					: [],
 			selected_nodes: finalSelectedNodes,
+			allow_all_nodes: assignMode === "rules" ? allowAllNodes : false,
 			min_speed_kbps: Math.max(0, Number.parseInt(minSpeed || "0", 10) || 0),
 			max_latency_ms: Math.max(0, Number.parseInt(maxLatency || "0", 10) || 0),
 			top_n: Math.max(0, Number.parseInt(topN || "0", 10) || 0),
@@ -299,19 +328,19 @@ export function ShareEditorDrawer({
 				</div>
 
 				<div className="space-y-3 rounded-xl border border-border/70 p-3.5">
-					<div className="flex items-center justify-between gap-2">
-						<span className="text-xs font-medium">节点分配方式</span>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<span className="text-xs font-medium">海外节点分配</span>
 						<div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
 							<button
 								type="button"
 								className={`rounded-md px-2.5 py-1 transition-colors ${
-									assignMode === "rules"
+									assignMode === "none"
 										? "bg-background font-medium text-foreground shadow-xs"
 										: "text-muted-foreground hover:text-foreground"
 								}`}
-								onClick={() => setAssignMode("rules")}
+								onClick={() => setAssignMode("none")}
 							>
-								按订阅/地区分配
+								不分配海外节点
 							</button>
 							<button
 								type="button"
@@ -325,11 +354,41 @@ export function ShareEditorDrawer({
 								勾选具体节点
 								{selectedNodes.length > 0 ? ` (${selectedNodes.length})` : ""}
 							</button>
+							<button
+								type="button"
+								className={`rounded-md px-2.5 py-1 transition-colors ${
+									assignMode === "rules"
+										? "bg-background font-medium text-foreground shadow-xs"
+										: "text-muted-foreground hover:text-foreground"
+								}`}
+								onClick={() => setAssignMode("rules")}
+							>
+								按订阅/地区
+							</button>
 						</div>
 					</div>
 
-					{assignMode === "rules" ? (
+					{assignMode === "none" ? (
+						<div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+							当前仅保留该用户原有的 Celerity 遵义 Hysteria2 入口，不会下发任何
+							NodePlane 海外节点。如需分配节点，请切换到「勾选具体节点」或「按订阅/地区」。
+						</div>
+					) : assignMode === "rules" ? (
 						<div className="space-y-3 pt-1">
+							<label className="flex cursor-pointer items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+								<div>
+									<p className="font-medium text-foreground">
+										允许下发全部可用海外节点
+									</p>
+									<p className="text-[11px] text-muted-foreground">
+										勾选后不再限制订阅与地区，同步后所有测活节点均下发给该用户
+									</p>
+								</div>
+								<Checkbox
+									checked={allowAllNodes}
+									onCheckedChange={(v) => setAllowAllNodes(Boolean(v))}
+								/>
+							</label>
 							{subscriptions.length > 0 && (
 								<div className="space-y-1.5">
 									<p className="text-[11px] text-muted-foreground">

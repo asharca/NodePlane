@@ -77,9 +77,15 @@ function formatTime(iso: string) {
 	});
 }
 
-function summarizeAssignment(s: gateway.UserShareItem): string {
+function summarizeAssignment(s: gateway.UserShareItem): {
+	text: string;
+	unassigned: boolean;
+} {
 	if (s.selected_nodes.length > 0) {
-		return `已指定 ${s.selected_nodes.length} 个具体节点`;
+		return {
+			text: `已指定 ${s.selected_nodes.length} 个具体节点`,
+			unassigned: false,
+		};
 	}
 	const parts: string[] = [];
 	if (s.include_subs.length > 0) {
@@ -91,7 +97,13 @@ function summarizeAssignment(s: gateway.UserShareItem): string {
 	if (s.platforms.length > 0) {
 		parts.push(`解锁: ${s.platforms.join(", ")}`);
 	}
-	return parts.length > 0 ? parts.join(" · ") : "全部可用节点 (智能优选)";
+	if (parts.length > 0) {
+		return { text: parts.join(" · "), unassigned: false };
+	}
+	if (s.allow_all_nodes) {
+		return { text: "全部可用海外节点", unassigned: false };
+	}
+	return { text: "未分配海外节点（仅保留原入口）", unassigned: true };
 }
 
 function SharesPage() {
@@ -216,19 +228,30 @@ function SharesPage() {
 			key: "assignment",
 			header: "已分配海外节点",
 			width: "280px",
-			cell: (s) => (
-				<div className="min-w-0 space-y-1">
-					<p className="truncate text-sm">{summarizeAssignment(s)}</p>
-					<div className="flex flex-wrap items-center gap-1.5">
-						<Badge tone={s.relay_mode === "relay" ? "info" : "neutral"}>
-							{s.relay_mode === "relay" ? "遵义中转" : "直连出海"}
-						</Badge>
-						{s.route_lan_via_relay && (
-							<Badge tone="neutral">公司内网</Badge>
-						)}
+			cell: (s) => {
+				const summary = summarizeAssignment(s);
+				return (
+					<div className="min-w-0 space-y-1">
+						<p
+							className={`truncate text-sm ${
+								summary.unassigned
+									? "text-muted-foreground"
+									: "font-medium text-foreground"
+							}`}
+						>
+							{summary.text}
+						</p>
+						<div className="flex flex-wrap items-center gap-1.5">
+							<Badge tone={s.relay_mode === "relay" ? "info" : "neutral"}>
+								{s.relay_mode === "relay" ? "遵义中转" : "直连出海"}
+							</Badge>
+							{s.route_lan_via_relay && (
+								<Badge tone="neutral">公司内网</Badge>
+							)}
+						</div>
 					</div>
-				</div>
-			),
+				);
+			},
 		},
 		{
 			key: "link",

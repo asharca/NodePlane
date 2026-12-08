@@ -35,6 +35,7 @@ func TestBuildHostedMihomoProfile_SingleRelay(t *testing.T) {
 		Name:              "Alice",
 		RelayMode:         "relay",
 		RelayAuthOverride: "alice-secret",
+		AllowAllNodes:     true,
 		RouteLANViaRelay:  true,
 	}
 	relays := []relayEntryRecord{
@@ -93,8 +94,9 @@ func TestBuildHostedMihomoProfile_SingleRelay(t *testing.T) {
 
 func TestBuildHostedMihomoProfile_MultiRelayAndFailClosed(t *testing.T) {
 	share := userShareRecord{
-		Name:      "Bob",
-		RelayMode: "relay",
+		Name:          "Bob",
+		RelayMode:     "relay",
+		AllowAllNodes: true,
 	}
 	// Fail-closed when 0 enabled relays.
 	if _, _, err := buildHostedMihomoProfile(share, []relayEntryRecord{{ID: "r1", Enabled: false}}, sampleExportedNodes(), hostedBuildOpts{}); !errors.Is(err, errNoEnabledRelay) {
@@ -136,8 +138,9 @@ func TestBuildHostedMihomoProfile_MultiRelayAndFailClosed(t *testing.T) {
 
 func TestBuildHostedMihomoProfile_DirectModeAndDedup(t *testing.T) {
 	share := userShareRecord{
-		Name:      "DirectUser",
-		RelayMode: "direct",
+		Name:          "DirectUser",
+		RelayMode:     "direct",
+		AllowAllNodes: true,
 	}
 	dupNodes := []checkersvc.ExportedNodeItem{
 		{Name: "SameNode", Country: "JP", ConfigJSON: `{"name":"SameNode","type":"trojan","server":"3.3.3.3","port":443,"password":"p"}`},
@@ -251,7 +254,7 @@ func TestShareProxyToURI_Hysteria2AndVLESSAndBase64Relay(t *testing.T) {
 		t.Fatalf("unexpected vless URI: %s", vlessURI)
 	}
 
-	share := userShareRecord{Name: "Mobile", RelayMode: "relay"}
+	share := userShareRecord{Name: "Mobile", RelayMode: "relay", AllowAllNodes: true}
 	relays := []relayEntryRecord{{ID: "r1", Name: "遵义移动", Protocol: "hysteria2", Server: "218.201.210.211", Port: 11443, DefaultAuth: "u:p", Enabled: true}}
 	raw, cnt, err := buildHostedMihomoProfile(share, relays, sampleExportedNodes(), hostedBuildOpts{Target: "base64"})
 	if err != nil || cnt != 2 {
@@ -286,5 +289,59 @@ func TestCelerityMappingHelpers(t *testing.T) {
 	}, map[string][]string{"g1": {"r1", "r2"}, "g2": {"r2"}}, map[string]string{"n3": "r3"})
 	if !slices.Equal(relays, []string{"r1", "r2", "r3"}) {
 		t.Fatalf("mapCelerityUserRelays = %v", relays)
+	}
+}
+
+func TestShareUnassignedExportsZeroOverseasNodes(t *testing.T) {
+	// Newly synced Celerity user with no assigned nodes / filters / allow_all_nodes=false
+	share := userShareRecord{
+		Name:      "Unassigned",
+		RelayMode: "relay",
+	}
+	if shareHasOverseasAssignment(share) {
+		t.Fatalf("expected unassigned share to have no overseas assignment")
+	}
+
+	relays := []relayEntryRecord{
+		{ID: "r1", Name: "遵义移动", Protocol: "hysteria2", Server: "218.201.210.211", Port: 11443, DefaultAuth: "u:p", Enabled: true},
+	}
+
+	// Mihomo YAML should contain ONLY the user's Zunyi relay and route via it (not DIRECT)
+	raw, cnt, err := buildHostedMihomoProfile(share, relays, sampleExportedNodes(), hostedBuildOpts{Target: "mihomo"})
+	if err != nil {
+		t.Fatalf("buildHostedMihomoProfile: %v", err)
+	}
+	if cnt != 0 {
+		t.Fatalf("expected 0 overseas nodes, got %d", cnt)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("unmarshal YAML: %v", err)
+	}
+	proxies := parsed["proxies"].([]any)
+	if len(proxies) != 1 || proxies[0].(map[string]any)["name"] != "遵义移动" {
+		t.Fatalf("expected only [遵义移动], got %+v", proxies)
+	}
+	groups := parsed["proxy-groups"].([]any)
+	if len(groups) != 1 || groups[0].(map[string]any)["name"] != "🚀 节点选择" {
+		t.Fatalf("expected single 🚀 节点选择 group, got %+v", groups)
+	}
+	gProxies := groups[0].(map[string]any)["proxies"].([]any)
+	if len(gProxies) < 1 || gProxies[0] != "遵义移动" {
+		t.Fatalf("expected 🚀 节点选择 to default to 遵义移动, got %+v", gProxies)
+	}
+
+	// Base64 mode should contain ONLY the user's Zunyi relay URI without "[中转] " prefix
+	rawB64, cntB64, err := buildHostedMihomoProfile(share, relays, sampleExportedNodes(), hostedBuildOpts{Target: "base64"})
+	if err != nil || cntB64 != 0 {
+		t.Fatalf("base64 unassigned failed: cnt=%d err=%v", cntB64, err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(string(rawB64))
+	if err != nil {
+		t.Fatalf("decode base64: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(decoded)), "\n")
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "hysteria2://") || strings.Contains(lines[0], "%5B%E4%B8%AD%E8%BD%AC%5D") {
+		t.Fatalf("expected single clean relay URI, got %v", lines)
 	}
 }

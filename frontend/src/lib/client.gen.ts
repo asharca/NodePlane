@@ -987,6 +987,7 @@ export namespace gateway {
         countries: string[]
         platforms: string[]
         "selected_nodes": string[]
+        "allow_all_nodes": boolean
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number
@@ -1429,6 +1430,7 @@ export namespace gateway {
         countries: string[]
         platforms: string[]
         "selected_nodes": string[]
+        "allow_all_nodes": boolean
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number
@@ -1461,6 +1463,7 @@ export namespace gateway {
         countries: string[]
         platforms: string[]
         "selected_nodes": string[]
+        "allow_all_nodes": boolean
         "min_speed_kbps": number
         "max_latency_ms": number
         "top_n": number

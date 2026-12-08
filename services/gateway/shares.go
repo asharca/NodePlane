@@ -111,6 +111,7 @@ type UserShareItem struct {
 	Countries            []string `json:"countries"`
 	Platforms            []string `json:"platforms"`
 	SelectedNodes        []string `json:"selected_nodes"`
+	AllowAllNodes        bool     `json:"allow_all_nodes"`
 	MinSpeedKbps         int      `json:"min_speed_kbps"`
 	MaxLatencyMs         int      `json:"max_latency_ms"`
 	TopN                 int      `json:"top_n"`
@@ -147,6 +148,7 @@ type CreateUserShareParams struct {
 	Countries         []string `json:"countries"`
 	Platforms         []string `json:"platforms"`
 	SelectedNodes     []string `json:"selected_nodes"`
+	AllowAllNodes     bool     `json:"allow_all_nodes"`
 	MinSpeedKbps      int      `json:"min_speed_kbps"`
 	MaxLatencyMs      int      `json:"max_latency_ms"`
 	TopN              int      `json:"top_n"`
@@ -170,6 +172,7 @@ type UpdateUserShareParams struct {
 	Countries              []string `json:"countries"`
 	Platforms              []string `json:"platforms"`
 	SelectedNodes          []string `json:"selected_nodes"`
+	AllowAllNodes          bool     `json:"allow_all_nodes"`
 	MinSpeedKbps           int      `json:"min_speed_kbps"`
 	MaxLatencyMs           int      `json:"max_latency_ms"`
 	TopN                   int      `json:"top_n"`
@@ -233,6 +236,7 @@ type userShareRecord struct {
 	Countries         []string
 	Platforms         []string
 	SelectedNodes     []string
+	AllowAllNodes     bool
 	MinSpeedKbps      int
 	MaxLatencyMs      int
 	TopN              int
@@ -552,6 +556,7 @@ type normalizedShareInput struct {
 	Countries         []string
 	Platforms         []string
 	SelectedNodes     []string
+	AllowAllNodes     bool
 	MinSpeedKbps      int
 	MaxLatencyMs      int
 	TopN              int
@@ -570,6 +575,7 @@ func normalizeShareInputData(
 	boundSource string,
 	boundAccount string,
 	includeSubs, excludeSubs, countries, platforms, selectedNodes []string,
+	allowAllNodes bool,
 	minSpeed, maxLat, topN int,
 	excludeName string,
 	routeLAN bool,
@@ -588,6 +594,7 @@ func normalizeShareInputData(
 		Countries:         cleanStringSlice(countries),
 		Platforms:         cleanStringSlice(platforms),
 		SelectedNodes:     cleanStringSlice(selectedNodes),
+		AllowAllNodes:     allowAllNodes,
 		MinSpeedKbps:      max(0, minSpeed),
 		MaxLatencyMs:      max(0, maxLat),
 		TopN:              max(0, topN),
@@ -643,7 +650,7 @@ func scanUserShareRow(scanner interface{ Scan(dest ...any) error }) (userShareRe
 		&rec.ID, &rec.UserID, &rec.Name, &rec.Token, &rec.Enabled, &expiresNull,
 		&rec.RelayMode, &relayIDsJSON, &rec.RelayAuthOverride,
 		&rec.BoundProxySource, &rec.BoundProxyAccount,
-		&incJSON, &excJSON, &countriesJSON, &platformsJSON, &selectedJSON,
+		&incJSON, &excJSON, &countriesJSON, &platformsJSON, &selectedJSON, &rec.AllowAllNodes,
 		&rec.MinSpeedKbps, &rec.MaxLatencyMs, &rec.TopN, &rec.ExcludeName,
 		&rec.RouteLANViaRelay, &rec.Remark, &rec.ExternalSource, &rec.ExternalID,
 		&rec.PullCount,
@@ -674,7 +681,7 @@ const userShareSelectCols = `
 	id, user_id, name, token, enabled, expires_at,
 	relay_mode, relay_entry_ids::text, relay_auth_override,
 	bound_proxy_source, bound_proxy_account,
-	include_subs::text, exclude_subs::text, countries::text, platforms::text, selected_nodes::text,
+	include_subs::text, exclude_subs::text, countries::text, platforms::text, selected_nodes::text, allow_all_nodes,
 	min_speed_kbps, max_latency_ms, top_n, exclude_name,
 	route_lan_via_relay, remark, external_source, external_id,
 	pull_count,
@@ -768,6 +775,7 @@ func toUserShareItem(rec userShareRecord, stats map[string]boundAccountSnapshot)
 		Countries:            rec.Countries,
 		Platforms:            rec.Platforms,
 		SelectedNodes:        rec.SelectedNodes,
+		AllowAllNodes:        rec.AllowAllNodes,
 		MinSpeedKbps:         rec.MinSpeedKbps,
 		MaxLatencyMs:         rec.MaxLatencyMs,
 		TopN:                 rec.TopN,
@@ -846,7 +854,7 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 	in, err := normalizeShareInputData(
 		p.Name, p.Enabled, p.ExpiresAt, p.RelayMode, p.RelayEntryIDs,
 		p.RelayAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
-		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes,
+		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes, p.AllowAllNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
 		p.RouteLANViaRelay, p.Remark,
 	)
@@ -869,23 +877,23 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 			id, user_id, name, token, enabled, expires_at,
 			relay_mode, relay_entry_ids, relay_auth_override,
 			bound_proxy_source, bound_proxy_account,
-			include_subs, exclude_subs, countries, platforms, selected_nodes,
+			include_subs, exclude_subs, countries, platforms, selected_nodes, allow_all_nodes,
 			min_speed_kbps, max_latency_ms, top_n, exclude_name,
 			route_lan_via_relay, remark, created_at, updated_at
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,
 			$7,$8::jsonb,$9,
 			$10,$11,
-			$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,
-			$17,$18,$19,$20,
-			$21,$22,$23,$23
+			$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,$17,
+			$18,$19,$20,$21,
+			$22,$23,$24,$24
 		)
 	`, id, claims.UserID, in.Name, token, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
-		marshalStringSlice(in.SelectedNodes),
+		marshalStringSlice(in.SelectedNodes), in.AllowAllNodes,
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
 		in.RouteLANViaRelay, in.Remark, now,
 	); err != nil {
@@ -898,8 +906,8 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 		RelayMode: in.RelayMode, RelayEntryIDs: in.RelayEntryIDs, RelayAuthOverride: in.RelayAuthOverride,
 		BoundProxySource: in.BoundProxySource, BoundProxyAccount: in.BoundProxyAccount,
 		IncludeSubs: in.IncludeSubs, ExcludeSubs: in.ExcludeSubs, Countries: in.Countries, Platforms: in.Platforms,
-		SelectedNodes: in.SelectedNodes,
-		MinSpeedKbps:  in.MinSpeedKbps, MaxLatencyMs: in.MaxLatencyMs, TopN: in.TopN, ExcludeName: in.ExcludeName,
+		SelectedNodes: in.SelectedNodes, AllowAllNodes: in.AllowAllNodes,
+		MinSpeedKbps: in.MinSpeedKbps, MaxLatencyMs: in.MaxLatencyMs, TopN: in.TopN, ExcludeName: in.ExcludeName,
 		RouteLANViaRelay: in.RouteLANViaRelay, Remark: in.Remark,
 		CreatedAt: now, UpdatedAt: now,
 	}
@@ -935,7 +943,7 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	in, err := normalizeShareInputData(
 		p.Name, p.Enabled, p.ExpiresAt, p.RelayMode, p.RelayEntryIDs,
 		nextAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
-		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes,
+		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes, p.AllowAllNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
 		p.RouteLANViaRelay, p.Remark,
 	)
@@ -954,16 +962,16 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 		    relay_mode=$6, relay_entry_ids=$7::jsonb, relay_auth_override=$8,
 		    bound_proxy_source=$9, bound_proxy_account=$10,
 		    include_subs=$11::jsonb, exclude_subs=$12::jsonb, countries=$13::jsonb, platforms=$14::jsonb,
-		    selected_nodes=$15::jsonb,
-		    min_speed_kbps=$16, max_latency_ms=$17, top_n=$18, exclude_name=$19,
-		    route_lan_via_relay=$20, remark=$21, updated_at=$22
+		    selected_nodes=$15::jsonb, allow_all_nodes=$16,
+		    min_speed_kbps=$17, max_latency_ms=$18, top_n=$19, exclude_name=$20,
+		    route_lan_via_relay=$21, remark=$22, updated_at=$23
 		WHERE id=$1 AND user_id=$2
 	`, existing.ID, claims.UserID, in.Name, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
-		marshalStringSlice(in.SelectedNodes),
+		marshalStringSlice(in.SelectedNodes), in.AllowAllNodes,
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
 		in.RouteLANViaRelay, in.Remark, now,
 	); err != nil {
@@ -983,6 +991,7 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	existing.Countries = in.Countries
 	existing.Platforms = in.Platforms
 	existing.SelectedNodes = in.SelectedNodes
+	existing.AllowAllNodes = in.AllowAllNodes
 	existing.MinSpeedKbps = in.MinSpeedKbps
 	existing.MaxLatencyMs = in.MaxLatencyMs
 	existing.TopN = in.TopN
@@ -1276,6 +1285,14 @@ func detectShareTarget(rawTarget, userAgent string) string {
 	return "mihomo"
 }
 
+func shareHasOverseasAssignment(s userShareRecord) bool {
+	return s.AllowAllNodes ||
+		len(s.SelectedNodes) > 0 ||
+		len(s.IncludeSubs) > 0 ||
+		len(s.Countries) > 0 ||
+		len(s.Platforms) > 0
+}
+
 func buildHostedMihomoProfile(
 	share userShareRecord,
 	allRelays []relayEntryRecord,
@@ -1291,7 +1308,11 @@ func buildHostedMihomoProfile(
 		}
 	}
 
-	nodes = filterSelectedExportedNodes(nodes, share.SelectedNodes)
+	if !shareHasOverseasAssignment(share) {
+		nodes = nil
+	} else {
+		nodes = filterSelectedExportedNodes(nodes, share.SelectedNodes)
+	}
 
 	usedNames := make(map[string]int)
 	allProxies := make([]map[string]any, 0, len(relays)+len(nodes))
@@ -1373,8 +1394,12 @@ func buildHostedMihomoProfile(
 	switch target {
 	case "base64":
 		lines := make([]string, 0, len(relayProxies)+len(overseasProxies))
+		relayPrefix := ""
+		if len(overseasProxies) > 0 {
+			relayPrefix = "[中转] "
+		}
 		for _, p := range relayProxies {
-			if uri := shareProxyToURI(p, "[中转] "); uri != "" {
+			if uri := shareProxyToURI(p, relayPrefix); uri != "" {
 				lines = append(lines, uri)
 			}
 		}
@@ -1420,59 +1445,75 @@ func buildHostedMihomoProfile(
 		})
 	}
 
-	autoProxies := append([]string{}, overseasNames...)
-	if len(autoProxies) == 0 {
-		autoProxies = []string{"DIRECT"}
-	}
+	var proxyGroups []map[string]any
+	if len(overseasNames) == 0 {
+		nodeSelectProxies := make([]string, 0, len(relayNames)+2)
+		if needMultiRelayGroups {
+			nodeSelectProxies = append(nodeSelectProxies, "🔁 遵义中转")
+			nodeSelectProxies = append(nodeSelectProxies, relayNames...)
+		} else if isRelay && dialerTarget != "" {
+			nodeSelectProxies = append(nodeSelectProxies, dialerTarget)
+		}
+		nodeSelectProxies = append(nodeSelectProxies, "DIRECT")
+		proxyGroups = []map[string]any{
+			{
+				"name":    "🚀 节点选择",
+				"type":    "select",
+				"proxies": nodeSelectProxies,
+			},
+		}
+	} else {
+		autoProxies := append([]string{}, overseasNames...)
 
-	nodeSelectProxies := []string{"⚡ 自动智选"}
-	nodeSelectProxies = append(nodeSelectProxies, activeCountryGroupNames...)
-	nodeSelectProxies = append(nodeSelectProxies, overseasNames...)
-	if isRelay && dialerTarget != "" {
-		nodeSelectProxies = append(nodeSelectProxies, dialerTarget)
-	}
-	nodeSelectProxies = append(nodeSelectProxies, "DIRECT")
+		nodeSelectProxies := []string{"⚡ 自动智选"}
+		nodeSelectProxies = append(nodeSelectProxies, activeCountryGroupNames...)
+		nodeSelectProxies = append(nodeSelectProxies, overseasNames...)
+		if isRelay && dialerTarget != "" {
+			nodeSelectProxies = append(nodeSelectProxies, dialerTarget)
+		}
+		nodeSelectProxies = append(nodeSelectProxies, "DIRECT")
 
-	if len(aiNames) == 0 {
-		aiNames = overseasNames
-	}
-	aiGroupProxies := []string{"🚀 节点选择", "⚡ 自动智选"}
-	aiGroupProxies = append(aiGroupProxies, aiNames...)
-	aiGroupProxies = append(aiGroupProxies, "DIRECT")
+		if len(aiNames) == 0 {
+			aiNames = overseasNames
+		}
+		aiGroupProxies := []string{"🚀 节点选择", "⚡ 自动智选"}
+		aiGroupProxies = append(aiGroupProxies, aiNames...)
+		aiGroupProxies = append(aiGroupProxies, "DIRECT")
 
-	if len(streamNames) == 0 {
-		streamNames = overseasNames
-	}
-	streamGroupProxies := []string{"🚀 节点选择", "⚡ 自动智选"}
-	streamGroupProxies = append(streamGroupProxies, streamNames...)
-	streamGroupProxies = append(streamGroupProxies, "DIRECT")
+		if len(streamNames) == 0 {
+			streamNames = overseasNames
+		}
+		streamGroupProxies := []string{"🚀 节点选择", "⚡ 自动智选"}
+		streamGroupProxies = append(streamGroupProxies, streamNames...)
+		streamGroupProxies = append(streamGroupProxies, "DIRECT")
 
-	proxyGroups := []map[string]any{
-		{
-			"name":    "🚀 节点选择",
-			"type":    "select",
-			"proxies": nodeSelectProxies,
-		},
-		{
-			"name":      "⚡ 自动智选",
-			"type":      "url-test",
-			"proxies":   autoProxies,
-			"url":       "https://www.gstatic.com/generate_204",
-			"interval":  300,
-			"tolerance": 50,
-		},
-		{
-			"name":    "🤖 AI 服务",
-			"type":    "select",
-			"proxies": aiGroupProxies,
-		},
-		{
-			"name":    "📺 流媒体",
-			"type":    "select",
-			"proxies": streamGroupProxies,
-		},
+		proxyGroups = []map[string]any{
+			{
+				"name":    "🚀 节点选择",
+				"type":    "select",
+				"proxies": nodeSelectProxies,
+			},
+			{
+				"name":      "⚡ 自动智选",
+				"type":      "url-test",
+				"proxies":   autoProxies,
+				"url":       "https://www.gstatic.com/generate_204",
+				"interval":  300,
+				"tolerance": 50,
+			},
+			{
+				"name":    "🤖 AI 服务",
+				"type":    "select",
+				"proxies": aiGroupProxies,
+			},
+			{
+				"name":    "📺 流媒体",
+				"type":    "select",
+				"proxies": streamGroupProxies,
+			},
+		}
+		proxyGroups = append(proxyGroups, countryGroupDefs...)
 	}
-	proxyGroups = append(proxyGroups, countryGroupDefs...)
 
 	if needMultiRelayGroups {
 		selectRelayList := append([]string{"🔁 中转自动故转"}, relayNames...)
@@ -1514,20 +1555,22 @@ func buildHostedMihomoProfile(
 		"IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
 		"GEOIP,PRIVATE,DIRECT,no-resolve",
 	)
-	for _, dom := range []string{
-		"anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com",
-		"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com",
-		"gemini.google.com", "generativelanguage.googleapis.com", "aistudio.google.com",
-		"x.ai", "grok.com", "perplexity.ai", "cursor.sh", "cursor.com", "copilot.microsoft.com",
-	} {
-		rules = append(rules, "DOMAIN-SUFFIX,"+dom+",🤖 AI 服务")
-	}
-	for _, dom := range []string{
-		"youtube.com", "googlevideo.com", "ytimg.com",
-		"netflix.com", "nflxvideo.net", "disneyplus.com", "dssott.com",
-		"spotify.com", "hbo.com", "twitch.tv", "tiktokv.com", "tiktokcdn.com",
-	} {
-		rules = append(rules, "DOMAIN-SUFFIX,"+dom+",📺 流媒体")
+	if len(overseasNames) > 0 {
+		for _, dom := range []string{
+			"anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com",
+			"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com",
+			"gemini.google.com", "generativelanguage.googleapis.com", "aistudio.google.com",
+			"x.ai", "grok.com", "perplexity.ai", "cursor.sh", "cursor.com", "copilot.microsoft.com",
+		} {
+			rules = append(rules, "DOMAIN-SUFFIX,"+dom+",🤖 AI 服务")
+		}
+		for _, dom := range []string{
+			"youtube.com", "googlevideo.com", "ytimg.com",
+			"netflix.com", "nflxvideo.net", "disneyplus.com", "dssott.com",
+			"spotify.com", "hbo.com", "twitch.tv", "tiktokv.com", "tiktokcdn.com",
+		} {
+			rules = append(rules, "DOMAIN-SUFFIX,"+dom+",📺 流媒体")
+		}
 	}
 	rules = append(rules,
 		"DOMAIN-SUFFIX,cn,DIRECT",
@@ -1769,28 +1812,32 @@ func ServeUserShare(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	exportedResp, err := checkersvc.ExportFilteredNodes(ctx, &checkersvc.ExportNodesParams{
-		UserID:       share.UserID,
-		IncludeSubs:  share.IncludeSubs,
-		ExcludeSubs:  share.ExcludeSubs,
-		Countries:    share.Countries,
-		Platforms:    share.Platforms,
-		MinSpeedKbps: share.MinSpeedKbps,
-		MaxLatencyMs: share.MaxLatencyMs,
-		Top:          share.TopN,
-		ExcludeName:  share.ExcludeName,
-		Sort:         "score",
-	})
-	if err != nil {
-		http.Error(w, "failed to export nodes", http.StatusInternalServerError)
-		return
+	var exportedNodes []checkersvc.ExportedNodeItem
+	if shareHasOverseasAssignment(share) {
+		exportedResp, err := checkersvc.ExportFilteredNodes(ctx, &checkersvc.ExportNodesParams{
+			UserID:       share.UserID,
+			IncludeSubs:  share.IncludeSubs,
+			ExcludeSubs:  share.ExcludeSubs,
+			Countries:    share.Countries,
+			Platforms:    share.Platforms,
+			MinSpeedKbps: share.MinSpeedKbps,
+			MaxLatencyMs: share.MaxLatencyMs,
+			Top:          share.TopN,
+			ExcludeName:  share.ExcludeName,
+			Sort:         "score",
+		})
+		if err != nil {
+			http.Error(w, "failed to export nodes", http.StatusInternalServerError)
+			return
+		}
+		exportedNodes = exportedResp.Nodes
 	}
 
 	q := req.URL.Query()
 	target := detectShareTarget(q.Get("target"), req.UserAgent())
 	relayParam := strings.TrimSpace(q.Get("relay"))
 
-	payload, nodeCount, err := buildHostedMihomoProfile(share, relays, exportedResp.Nodes, hostedBuildOpts{
+	payload, nodeCount, err := buildHostedMihomoProfile(share, relays, exportedNodes, hostedBuildOpts{
 		Target:     target,
 		RelayParam: relayParam,
 	})
