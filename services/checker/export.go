@@ -64,9 +64,10 @@ type ExportOpts struct {
 
 // exporters is the dispatch table. New formats register here.
 var exporters = map[string]Exporter{
-	"clash":    clashExporter{},
-	"base64":   base64Exporter{},
-	"routeros": routerOSExporter{},
+	"clash":         clashExporter{},
+	"base64":        base64Exporter{},
+	"routeros":      routerOSExporter{},
+	"mihomo-direct": mihomoDirectRulesExporter{},
 }
 
 // Export generates a subscription link from the latest completed check results.
@@ -243,6 +244,23 @@ func (routerOSExporter) Export(ctx context.Context, w http.ResponseWriter, subID
 		return nil
 	}
 	return renderRouterOS(w, servers, opts.ListName)
+}
+
+type mihomoDirectRulesExporter struct{}
+
+func (mihomoDirectRulesExporter) ContentType() string          { return "text/plain; charset=utf-8" }
+func (mihomoDirectRulesExporter) Filename(_ ExportOpts) string { return "" }
+func (mihomoDirectRulesExporter) Export(ctx context.Context, w http.ResponseWriter, subID, userID string, _ ExportOpts) error {
+	servers, notFound, err := latestServerAddresses(ctx, subID, userID)
+	if notFound {
+		http.Error(w, "subscription not found", http.StatusNotFound)
+		return nil
+	}
+	if err != nil {
+		http.Error(w, "db error", http.StatusInternalServerError)
+		return nil
+	}
+	return renderMihomoDirectRules(w, servers)
 }
 
 // loadExportProxies fetches the per-user export tag config once, then routes

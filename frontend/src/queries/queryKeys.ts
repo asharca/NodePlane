@@ -30,6 +30,10 @@ export const queryKeys = {
 	gatewayDevices: () => ["gateway", "devices"] as const,
 	gatewayProxyAccounts: (params: Record<string, string>) =>
 		["gateway", "proxy-accounts", params] as const,
+	gatewayRelayEntries: () => ["gateway", "relay-entries"] as const,
+	gatewayShares: () => ["gateway", "shares"] as const,
+	gatewayShareLogs: (shareId: string) =>
+		["gateway", "share-logs", shareId] as const,
 	gatewayRules: () => ["gateway", "rules"] as const,
 	gatewayRuleProviders: () => ["gateway", "rule-providers"] as const,
 	trafficSummary: (params: Record<string, string>) =>

@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TrafficRouteImport } from './routes/traffic'
+import { Route as SharesRouteImport } from './routes/shares'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SchedulerRouteImport } from './routes/scheduler'
 import { Route as RulesRouteImport } from './routes/rules'
@@ -29,6 +30,11 @@ import { Route as SettingsAccountRouteImport } from './routes/settings/account'
 const TrafficRoute = TrafficRouteImport.update({
   id: '/traffic',
   path: '/traffic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharesRoute = SharesRouteImport.update({
+  id: '/shares',
+  path: '/shares',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/mihomo': typeof MihomoRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
+  '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/scheduler'
     | '/settings'
+    | '/shares'
     | '/traffic'
     | '/settings/account'
     | '/settings/export'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/mihomo'
     | '/rules'
     | '/scheduler'
+    | '/shares'
     | '/traffic'
     | '/settings/account'
     | '/settings/export'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/scheduler'
     | '/settings'
+    | '/shares'
     | '/traffic'
     | '/settings/account'
     | '/settings/export'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   RulesRoute: typeof RulesRoute
   SchedulerRoute: typeof SchedulerRoute
   SettingsRoute: typeof SettingsRouteWithChildren
+  SharesRoute: typeof SharesRoute
   TrafficRoute: typeof TrafficRoute
   SubscriptionsIdRoute: typeof SubscriptionsIdRoute
   SubscriptionsIndexRoute: typeof SubscriptionsIndexRoute
@@ -236,6 +249,13 @@ declare module '@tanstack/react-router' {
       path: '/traffic'
       fullPath: '/traffic'
       preLoaderRoute: typeof TrafficRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shares': {
+      id: '/shares'
+      path: '/shares'
+      fullPath: '/shares'
+      preLoaderRoute: typeof SharesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -377,6 +397,7 @@ const rootRouteChildren: RootRouteChildren = {
   RulesRoute: RulesRoute,
   SchedulerRoute: SchedulerRoute,
   SettingsRoute: SettingsRouteWithChildren,
+  SharesRoute: SharesRoute,
   TrafficRoute: TrafficRoute,
   SubscriptionsIdRoute: SubscriptionsIdRoute,
   SubscriptionsIndexRoute: SubscriptionsIndexRoute,

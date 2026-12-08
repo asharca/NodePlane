@@ -355,11 +355,18 @@ func loadJobNodeRows(ctx context.Context, jobID, subscriptionID, subNamePrefix s
 }
 
 func applyExportFilter(nodes []exportedNode, filter ExportFilter) []map[string]any {
+	matched := applyExportFilterNodes(nodes, filter)
+	out := make([]map[string]any, len(matched))
+	for i, n := range matched {
+		out[i] = n.Config
+	}
+	return out
+}
+
+func applyExportFilterNodes(nodes []exportedNode, filter ExportFilter) []exportedNode {
 	if !filter.active() {
-		out := make([]map[string]any, len(nodes))
-		for i, n := range nodes {
-			out[i] = n.Config
-		}
+		out := make([]exportedNode, len(nodes))
+		copy(out, nodes)
 		return out
 	}
 
@@ -433,11 +440,7 @@ func applyExportFilter(nodes []exportedNode, filter ExportFilter) []map[string]a
 		matched = matched[:capN]
 	}
 
-	out := make([]map[string]any, len(matched))
-	for i, n := range matched {
-		out[i] = n.Config
-	}
-	return out
+	return matched
 }
 
 func hasAllPlatforms(platforms map[string]PlatformOutcome, required []string) bool {

@@ -283,3 +283,112 @@ export function useGatewayProxyAccounts(
 		refetchInterval: enabled ? 15_000 : false,
 	});
 }
+
+export function useGatewayRelayEntries(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayRelayEntries(),
+		queryFn: () => client.gateway.ListRelayEntries(),
+		enabled,
+	});
+}
+
+export function useCreateRelayEntry() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.CreateRelayEntryParams) =>
+			client.gateway.CreateRelayEntry(params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRelayEntries() });
+		},
+	});
+}
+
+export function useUpdateRelayEntry() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			params,
+		}: {
+			id: string;
+			params: gateway.UpdateRelayEntryParams;
+		}) => client.gateway.UpdateRelayEntry(id, params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRelayEntries() });
+		},
+	});
+}
+
+export function useDeleteRelayEntry() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.DeleteRelayEntry(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayRelayEntries() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useGatewayShares(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayShares(),
+		queryFn: () => client.gateway.ListUserShares(),
+		enabled,
+	});
+}
+
+export function useCreateUserShare() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.CreateUserShareParams) =>
+			client.gateway.CreateUserShare(params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useUpdateUserShare() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			params,
+		}: {
+			id: string;
+			params: gateway.UpdateUserShareParams;
+		}) => client.gateway.UpdateUserShare(id, params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useRotateUserShareToken() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.RotateUserShareToken(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useDeleteUserShare() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.DeleteUserShare(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useUserShareLogs(shareId: string | null, enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayShareLogs(shareId ?? ""),
+		queryFn: () => client.gateway.ListUserShareLogs(shareId ?? ""),
+		enabled: Boolean(shareId) && enabled,
+	});
+}

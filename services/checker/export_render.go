@@ -50,6 +50,39 @@ func renderRouterOS(w io.Writer, servers []string, listName string) error {
 	return nil
 }
 
+// renderMihomoDirectRules renders a classical Mihomo rule-provider list of node
+// server IPs/domains so gateway Mihomo can force upstream relay connections direct
+// and avoid routing proxy hops back into the proxy chain.
+func renderMihomoDirectRules(w io.Writer, servers []string) error {
+	seen := make(map[string]struct{}, len(servers))
+	for _, raw := range servers {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		if ip := net.ParseIP(s); ip != nil {
+			if ip.To4() != nil {
+				if _, err := fmt.Fprintf(w, "IP-CIDR,%s/32,no-resolve\n", ip.String()); err != nil {
+					return err
+				}
+			} else {
+				if _, err := fmt.Fprintf(w, "IP-CIDR6,%s/128,no-resolve\n", ip.String()); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "DOMAIN,%s\n", s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // proxyToURI converts a mihomo proxy config map to a URI string.
 // Supports ss, trojan, vless, vmess. Returns "" for unknown types.
 func proxyToURI(p map[string]any) string {

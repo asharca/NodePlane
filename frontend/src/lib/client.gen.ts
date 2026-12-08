@@ -944,6 +944,42 @@ export namespace gateway {
         connections: ConnectionItem[]
     }
 
+    export interface CreateRelayEntryParams {
+        name: string
+        protocol: string
+        server: string
+        port: number
+        sni: string
+        "skip_cert_verify": boolean
+        "default_auth": string
+        "up_mbps": number
+        "down_mbps": number
+        "extra_json": string
+        enabled: boolean
+        "sort_order": number
+    }
+
+    export interface CreateUserShareParams {
+        name: string
+        enabled: boolean
+        "expires_at": string
+        "relay_mode": string
+        "relay_entry_ids": string[]
+        "relay_auth_override": string
+        "bound_proxy_source": string
+        "bound_proxy_account": string
+        "include_subs": string[]
+        "exclude_subs": string[]
+        countries: string[]
+        platforms: string[]
+        "min_speed_kbps": number
+        "max_latency_ms": number
+        "top_n": number
+        "exclude_name": string
+        "route_lan_via_relay": boolean
+        remark: string
+    }
+
     export interface DeviceAlias {
         ip: string
         "display_name": string
@@ -1102,6 +1138,32 @@ export namespace gateway {
         "duration_ms": number
     }
 
+    export interface RelayEntriesResponse {
+        entries: RelayEntryItem[]
+    }
+
+    export interface RelayEntryItem {
+        id: string
+        name: string
+        protocol: string
+        server: string
+        port: number
+        sni: string
+        "skip_cert_verify": boolean
+        "has_default_auth": boolean
+        "up_mbps": number
+        "down_mbps": number
+        "extra_json": string
+        enabled: boolean
+        "sort_order": number
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface RotateShareTokenResponse {
+        token: string
+    }
+
     export interface RuleItem {
         index: number
         raw: string
@@ -1167,6 +1229,19 @@ export namespace gateway {
         index: number
         disabled: boolean
         "closed_connections": number
+    }
+
+    export interface SharePullLogItem {
+        id: number
+        "client_ip": string
+        "user_agent": string
+        target: string
+        "node_count": number
+        "pulled_at": string
+    }
+
+    export interface SharePullLogsResponse {
+        logs: SharePullLogItem[]
     }
 
     export interface StatusResponse {
@@ -1300,9 +1375,83 @@ export namespace gateway {
         "traffic_retention_days": number
     }
 
+    export interface UpdateRelayEntryParams {
+        name: string
+        protocol: string
+        server: string
+        port: number
+        sni: string
+        "skip_cert_verify": boolean
+        "default_auth": string
+        "clear_default_auth": boolean
+        "up_mbps": number
+        "down_mbps": number
+        "extra_json": string
+        enabled: boolean
+        "sort_order": number
+    }
+
+    export interface UpdateUserShareParams {
+        name: string
+        enabled: boolean
+        "expires_at": string
+        "relay_mode": string
+        "relay_entry_ids": string[]
+        "relay_auth_override": string
+        "clear_relay_auth_override": boolean
+        "bound_proxy_source": string
+        "bound_proxy_account": string
+        "include_subs": string[]
+        "exclude_subs": string[]
+        countries: string[]
+        platforms: string[]
+        "min_speed_kbps": number
+        "max_latency_ms": number
+        "top_n": number
+        "exclude_name": string
+        "route_lan_via_relay": boolean
+        remark: string
+    }
+
     export interface UpsertDeviceAliasParams {
         "custom_name": string
         site: string
+    }
+
+    export interface UserShareItem {
+        id: string
+        name: string
+        token: string
+        enabled: boolean
+        "expires_at": string
+        "relay_mode": string
+        "relay_entry_ids": string[]
+        "has_relay_auth_override": boolean
+        "bound_proxy_source": string
+        "bound_proxy_account": string
+        "bound_upload_bytes": number
+        "bound_download_bytes": number
+        "bound_online": boolean
+        "include_subs": string[]
+        "exclude_subs": string[]
+        countries: string[]
+        platforms: string[]
+        "min_speed_kbps": number
+        "max_latency_ms": number
+        "top_n": number
+        "exclude_name": string
+        "route_lan_via_relay": boolean
+        remark: string
+        "pull_count": number
+        "last_pulled_at": string
+        "last_client_ip": string
+        "last_user_agent": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface UserSharesResponse {
+        shares: UserShareItem[]
     }
 
     export class ServiceClient {
@@ -1314,6 +1463,10 @@ export namespace gateway {
             this.ClearTraffic = this.ClearTraffic.bind(this)
             this.CloseAllConnections = this.CloseAllConnections.bind(this)
             this.CloseConnection = this.CloseConnection.bind(this)
+            this.CreateRelayEntry = this.CreateRelayEntry.bind(this)
+            this.CreateUserShare = this.CreateUserShare.bind(this)
+            this.DeleteRelayEntry = this.DeleteRelayEntry.bind(this)
+            this.DeleteUserShare = this.DeleteUserShare.bind(this)
             this.GetConfig = this.GetConfig.bind(this)
             this.GetStatus = this.GetStatus.bind(this)
             this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
@@ -1324,17 +1477,24 @@ export namespace gateway {
             this.ListProviders = this.ListProviders.bind(this)
             this.ListProxies = this.ListProxies.bind(this)
             this.ListProxyAccounts = this.ListProxyAccounts.bind(this)
+            this.ListRelayEntries = this.ListRelayEntries.bind(this)
             this.ListRuleProviders = this.ListRuleProviders.bind(this)
             this.ListRules = this.ListRules.bind(this)
             this.ListSyncLogs = this.ListSyncLogs.bind(this)
+            this.ListUserShareLogs = this.ListUserShareLogs.bind(this)
+            this.ListUserShares = this.ListUserShares.bind(this)
             this.RefreshProviders = this.RefreshProviders.bind(this)
             this.RefreshRuleProviders = this.RefreshRuleProviders.bind(this)
+            this.RotateUserShareToken = this.RotateUserShareToken.bind(this)
             this.SaveRules = this.SaveRules.bind(this)
             this.SelectProxy = this.SelectProxy.bind(this)
+            this.ServeUserShare = this.ServeUserShare.bind(this)
             this.SetRuleDisabled = this.SetRuleDisabled.bind(this)
             this.SyncDHCPDevices = this.SyncDHCPDevices.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
+            this.UpdateRelayEntry = this.UpdateRelayEntry.bind(this)
+            this.UpdateUserShare = this.UpdateUserShare.bind(this)
             this.UpsertDeviceAlias = this.UpsertDeviceAlias.bind(this)
         }
 
@@ -1354,6 +1514,26 @@ export namespace gateway {
 
         public async CloseConnection(id: string): Promise<void> {
             await this.baseClient.callTypedAPI("DELETE", `/gateway/connections/${encodeURIComponent(id)}`)
+        }
+
+        public async CreateRelayEntry(params: CreateRelayEntryParams): Promise<RelayEntryItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/relay-entries`, JSON.stringify(params))
+            return await resp.json() as RelayEntryItem
+        }
+
+        public async CreateUserShare(params: CreateUserShareParams): Promise<UserShareItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/shares`, JSON.stringify(params))
+            return await resp.json() as UserShareItem
+        }
+
+        public async DeleteRelayEntry(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/relay-entries/${encodeURIComponent(id)}`)
+        }
+
+        public async DeleteUserShare(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/shares/${encodeURIComponent(id)}`)
         }
 
         public async GetConfig(): Promise<GetConfigResponse> {
@@ -1454,6 +1634,12 @@ export namespace gateway {
             return await resp.json() as ProxyAccountsResponse
         }
 
+        public async ListRelayEntries(): Promise<RelayEntriesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/relay-entries`)
+            return await resp.json() as RelayEntriesResponse
+        }
+
         public async ListRuleProviders(): Promise<RuleProvidersResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/rule-providers`)
@@ -1477,6 +1663,18 @@ export namespace gateway {
             return await resp.json() as SyncLogsResponse
         }
 
+        public async ListUserShareLogs(id: string): Promise<SharePullLogsResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/shares/${encodeURIComponent(id)}/logs`)
+            return await resp.json() as SharePullLogsResponse
+        }
+
+        public async ListUserShares(): Promise<UserSharesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/shares`)
+            return await resp.json() as UserSharesResponse
+        }
+
         public async RefreshProviders(params: RefreshProvidersParams): Promise<RefreshProvidersResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/providers/refresh`, JSON.stringify(params))
@@ -1489,6 +1687,12 @@ export namespace gateway {
             return await resp.json() as RefreshRuleProvidersResponse
         }
 
+        public async RotateUserShareToken(id: string): Promise<RotateShareTokenResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/shares/${encodeURIComponent(id)}/rotate-token`)
+            return await resp.json() as RotateShareTokenResponse
+        }
+
         public async SaveRules(params: SaveRulesParams): Promise<RulesMutationResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/rules`, JSON.stringify(params))
@@ -1499,6 +1703,13 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/proxies/${encodeURIComponent(group)}`, JSON.stringify(params))
             return await resp.json() as SelectProxyResponse
+        }
+
+        /**
+         * ServeUserShare generates and serves the hosted Mihomo/Clash profile for a user share token.
+         */
+        public async ServeUserShare(method: "GET", token: string, body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/gateway/sub/${encodeURIComponent(token)}`, body, options)
         }
 
         public async SetRuleDisabled(params: SetRuleDisabledParams): Promise<SetRuleDisabledResponse> {
@@ -1523,6 +1734,18 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/config`, JSON.stringify(params))
             return await resp.json() as GetConfigResponse
+        }
+
+        public async UpdateRelayEntry(id: string, params: UpdateRelayEntryParams): Promise<RelayEntryItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/relay-entries/${encodeURIComponent(id)}`, JSON.stringify(params))
+            return await resp.json() as RelayEntryItem
+        }
+
+        public async UpdateUserShare(id: string, params: UpdateUserShareParams): Promise<UserShareItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/shares/${encodeURIComponent(id)}`, JSON.stringify(params))
+            return await resp.json() as UserShareItem
         }
 
         public async UpsertDeviceAlias(ip: string, params: UpsertDeviceAliasParams): Promise<DeviceAlias> {

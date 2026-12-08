@@ -2,8 +2,10 @@
 package checker
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -195,5 +197,39 @@ func TestLoadJobProxiesExcludesDisabledNodes(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Fatalf("disabled node must not be exported, got %d nodes", len(got))
+	}
+}
+
+func TestRenderMihomoDirectRules(t *testing.T) {
+	var buf bytes.Buffer
+	servers := []string{"1.2.3.4", "2001:db8::1", "proxy.example.com", " 1.2.3.4 ", "", "sub.example.com"}
+	if err := renderMihomoDirectRules(&buf, servers); err != nil {
+		t.Fatalf("renderMihomoDirectRules: %v", err)
+	}
+	want := strings.Join([]string{
+		"IP-CIDR,1.2.3.4/32,no-resolve",
+		"IP-CIDR6,2001:db8::1/128,no-resolve",
+		"DOMAIN,proxy.example.com",
+		"DOMAIN,sub.example.com",
+		"",
+	}, "\n")
+	if buf.String() != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+func TestApplyExportFilterNodes(t *testing.T) {
+	nodes := []exportedNode{
+		{SubName: "SubA", RawName: "HK-1", TaggedName: "SubA | HK-1", Country: "HK", SpeedKbps: 5000, LatencyMs: 40, HasLatency: true, Alive: true, Score: 90, Config: map[string]any{"name": "SubA | HK-1"}},
+		{SubName: "SubA", RawName: "US-1", TaggedName: "SubA | US-1", Country: "US", SpeedKbps: 3000, LatencyMs: 120, HasLatency: true, Alive: true, Score: 70, Config: map[string]any{"name": "SubA | US-1"}},
+		{SubName: "SubB", RawName: "HK-Dead", TaggedName: "SubB | HK-Dead", Country: "HK", SpeedKbps: 9000, Alive: false, Score: 0, Config: map[string]any{"name": "SubB | HK-Dead"}},
+	}
+	got := applyExportFilterNodes(nodes, ExportFilter{
+		IncludeSubs: []string{"suba"},
+		Countries:   []string{"HK"},
+		Sort:        "score",
+	})
+	if len(got) != 1 || got[0].RawName != "HK-1" {
+		t.Fatalf("unexpected filtered nodes: %+v", got)
 	}
 }
