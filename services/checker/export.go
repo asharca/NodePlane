@@ -260,7 +260,7 @@ func (mihomoDirectRulesExporter) Export(ctx context.Context, w http.ResponseWrit
 		http.Error(w, "db error", http.StatusInternalServerError)
 		return nil
 	}
-	return renderMihomoDirectRules(w, servers)
+	return renderMihomoDirectRulesContext(ctx, w, servers)
 }
 
 // loadExportProxies fetches the per-user export tag config once, then routes

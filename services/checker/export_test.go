@@ -4,7 +4,9 @@ package checker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +213,59 @@ func TestRenderMihomoDirectRules(t *testing.T) {
 		"IP-CIDR6,2001:db8::1/128,no-resolve",
 		"DOMAIN,proxy.example.com",
 		"DOMAIN,sub.example.com",
+		"",
+	}, "\n")
+	if buf.String() != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+func TestRenderMihomoDirectRulesWithResolvedIPs(t *testing.T) {
+	orig := lookupDirectNodeIPsFn
+	defer func() { lookupDirectNodeIPsFn = orig }()
+
+	lookupDirectNodeIPsFn = func(_ context.Context, host string) ([]net.IP, error) {
+		switch host {
+		case "a.example.com":
+			return []net.IP{
+				net.ParseIP("1.2.3.4"),    // already listed directly in servers
+				net.ParseIP("8.8.4.4"),    // public IPv4
+				net.ParseIP("198.18.0.1"), // fake-ip must be filtered
+				net.ParseIP("198.19.1.2"), // fake-ip must be filtered
+				net.ParseIP("127.0.0.1"),  // loopback must be filtered
+				net.ParseIP("10.0.0.1"),   // private must be filtered
+				net.ParseIP("192.168.1.1"),
+				net.ParseIP("169.254.1.1"),
+				net.ParseIP("::1"),
+				net.ParseIP("fe80::1"),
+				net.ParseIP("2606:4700:4700::1111"), // public IPv6
+			}, nil
+		case "b.example.com":
+			return []net.IP{
+				net.ParseIP("8.8.4.4"), // duplicate across domains
+				net.ParseIP("9.9.9.9"), // public IPv4
+			}, nil
+		case "fail.example.com":
+			return nil, errors.New("dns lookup failed")
+		default:
+			return nil, nil
+		}
+	}
+
+	var buf bytes.Buffer
+	servers := []string{"1.2.3.4", "2001:db8::1", "a.example.com", "b.example.com", "fail.example.com"}
+	if err := renderMihomoDirectRulesContext(context.Background(), &buf, servers); err != nil {
+		t.Fatalf("renderMihomoDirectRulesContext: %v", err)
+	}
+	want := strings.Join([]string{
+		"IP-CIDR,1.2.3.4/32,no-resolve",
+		"IP-CIDR6,2001:db8::1/128,no-resolve",
+		"DOMAIN,a.example.com",
+		"DOMAIN,b.example.com",
+		"DOMAIN,fail.example.com",
+		"IP-CIDR6,2606:4700:4700::1111/128,no-resolve",
+		"IP-CIDR,8.8.4.4/32,no-resolve",
+		"IP-CIDR,9.9.9.9/32,no-resolve",
 		"",
 	}, "\n")
 	if buf.String() != want {

@@ -1,13 +1,17 @@
 package checker
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -50,11 +54,82 @@ func renderRouterOS(w io.Writer, servers []string, listName string) error {
 	return nil
 }
 
+const (
+	directNodeLookupPerHostTimeout = 1500 * time.Millisecond
+	directNodeLookupTotalBudget    = 4 * time.Second
+	directNodeLookupConcurrency    = 16
+)
+
+var lookupDirectNodeIPsFn = defaultLookupDirectNodeIPs
+
+func defaultLookupDirectNodeIPs(ctx context.Context, host string) ([]net.IP, error) {
+	lookupCtx, cancel := context.WithTimeout(ctx, directNodeLookupPerHostTimeout)
+	defer cancel()
+
+	addrs, err := net.DefaultResolver.LookupIPAddr(lookupCtx, host)
+	if err != nil {
+		return nil, err
+	}
+	ips := make([]net.IP, 0, len(addrs))
+	for _, addr := range addrs {
+		if addr.IP != nil {
+			ips = append(ips, addr.IP)
+		}
+	}
+	return ips, nil
+}
+
+// isPublicDirectNodeIP reports whether ip is a routable public address suitable
+// for a Mihomo DIRECT rule, excluding private, loopback, link-local, and
+// Mihomo Fake-IP (198.18.0.0/15) ranges.
+func isPublicDirectNodeIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip.IsUnspecified() || ip.IsLoopback() || ip.IsMulticast() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsPrivate() {
+		return false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		// Exclude RFC 2544 / Mihomo fake-ip range 198.18.0.0/15.
+		if ip4[0] == 198 && (ip4[1] == 18 || ip4[1] == 19) {
+			return false
+		}
+	}
+	return true
+}
+
+func formatDirectNodeCIDR(ip net.IP) (rule string, key string, ok bool) {
+	if ip == nil {
+		return "", "", false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		s := ip4.String()
+		return fmt.Sprintf("IP-CIDR,%s/32,no-resolve\n", s), s, true
+	}
+	s := ip.String()
+	return fmt.Sprintf("IP-CIDR6,%s/128,no-resolve\n", s), s, true
+}
+
 // renderMihomoDirectRules renders a classical Mihomo rule-provider list of node
 // server IPs/domains so gateway Mihomo can force upstream relay connections direct
 // and avoid routing proxy hops back into the proxy chain.
 func renderMihomoDirectRules(w io.Writer, servers []string) error {
+	return renderMihomoDirectRulesWithLookup(context.Background(), w, servers, nil)
+}
+
+// renderMihomoDirectRulesContext resolves domain-based node hosts concurrently to
+// public IP-CIDR rules in addition to emitting DOMAIN rules, preventing IP-mode or
+// sniffed proxy traffic from bypassing DOMAIN rules and looping through another node.
+func renderMihomoDirectRulesContext(ctx context.Context, w io.Writer, servers []string) error {
+	return renderMihomoDirectRulesWithLookup(ctx, w, servers, lookupDirectNodeIPsFn)
+}
+
+func renderMihomoDirectRulesWithLookup(ctx context.Context, w io.Writer, servers []string, lookupFn func(context.Context, string) ([]net.IP, error)) error {
 	seen := make(map[string]struct{}, len(servers))
+	seenIPs := make(map[string]struct{}, len(servers))
+	var domains []string
+
 	for _, raw := range servers {
 		s := strings.TrimSpace(raw)
 		if s == "" {
@@ -65,18 +140,86 @@ func renderMihomoDirectRules(w io.Writer, servers []string) error {
 		}
 		seen[s] = struct{}{}
 		if ip := net.ParseIP(s); ip != nil {
-			if ip.To4() != nil {
-				if _, err := fmt.Fprintf(w, "IP-CIDR,%s/32,no-resolve\n", ip.String()); err != nil {
-					return err
-				}
-			} else {
-				if _, err := fmt.Fprintf(w, "IP-CIDR6,%s/128,no-resolve\n", ip.String()); err != nil {
-					return err
-				}
+			rule, key, ok := formatDirectNodeCIDR(ip)
+			if !ok {
+				continue
+			}
+			seenIPs[key] = struct{}{}
+			if _, err := io.WriteString(w, rule); err != nil {
+				return err
 			}
 			continue
 		}
+		domains = append(domains, s)
 		if _, err := fmt.Fprintf(w, "DOMAIN,%s\n", s); err != nil {
+			return err
+		}
+	}
+
+	if lookupFn == nil || len(domains) == 0 {
+		return nil
+	}
+
+	resolveCtx, cancel := context.WithTimeout(ctx, directNodeLookupTotalBudget)
+	defer cancel()
+
+	sem := make(chan struct{}, directNodeLookupConcurrency)
+	var mu sync.Mutex
+	resolvedIPs := make(map[string]net.IP)
+	var wg sync.WaitGroup
+
+	for _, domain := range domains {
+		if resolveCtx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func(host string) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-resolveCtx.Done():
+				return
+			}
+
+			ips, err := lookupFn(resolveCtx, host)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, ip := range ips {
+				if !isPublicDirectNodeIP(ip) {
+					continue
+				}
+				_, key, ok := formatDirectNodeCIDR(ip)
+				if !ok {
+					continue
+				}
+				if _, exists := seenIPs[key]; exists {
+					continue
+				}
+				resolvedIPs[key] = ip
+			}
+		}(domain)
+	}
+	wg.Wait()
+
+	if len(resolvedIPs) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(resolvedIPs))
+	for k := range resolvedIPs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	for _, k := range keys {
+		rule, _, ok := formatDirectNodeCIDR(resolvedIPs[k])
+		if !ok {
+			continue
+		}
+		if _, err := io.WriteString(w, rule); err != nil {
 			return err
 		}
 	}
