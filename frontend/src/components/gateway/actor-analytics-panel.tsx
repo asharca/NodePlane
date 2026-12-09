@@ -100,7 +100,9 @@ export function ActorAnalyticsPanel({
 		Search: listSearch,
 	});
 
-	const actors = actorsQuery.data?.actors ?? EMPTY_ACTORS;
+	const actors = Array.isArray(actorsQuery.data?.actors)
+		? actorsQuery.data.actors
+		: EMPTY_ACTORS;
 
 	// Auto-select first
 	useEffect(() => {
@@ -127,9 +129,13 @@ export function ActorAnalyticsPanel({
 						onClear={() => setListSearch("")}
 						className="w-48"
 					/>
-					<Tabs value={listKind} onValueChange={setListKind} variant="pill">
+					<Tabs
+						value={listKind || "all"}
+						onValueChange={(v) => setListKind(v === "all" ? "" : v)}
+						variant="pill"
+					>
 						<TabsList aria-label="类型筛选">
-							<TabsTrigger value="">全部</TabsTrigger>
+							<TabsTrigger value="all">全部</TabsTrigger>
 							<TabsTrigger value="proxy_account">远程用户</TabsTrigger>
 							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
 						</TabsList>
@@ -147,6 +153,8 @@ export function ActorAnalyticsPanel({
 							Array.from({ length: 5 }).map((_, i) => (
 								<Skeleton key={i} className="h-20 w-full rounded-xl" />
 							))
+						) : actorsQuery.isError ? (
+							<EmptyState title="加载失败，请稍后重试" />
 						) : actors.length === 0 ? (
 							<EmptyState title="当前范围无人员或设备数据" />
 						) : (
@@ -193,7 +201,7 @@ export function ActorAnalyticsPanel({
 													? formatBytes(a.range_bytes)
 													: `${a.range_hits} 次`}
 											</span>
-											{a.top_categories.slice(0, 2).map((c) => (
+											{(a.top_categories ?? []).slice(0, 2).map((c) => (
 												<Badge
 													key={c}
 													tone={catTone(c)}
@@ -245,7 +253,7 @@ function ActorDetail({
 	enabled: boolean;
 	onEditDeviceAlias?: (ip: string, site?: string) => void;
 }) {
-	const { data: detail, isLoading } = useTrafficActorDetail(
+	const { data: detail, isLoading, isError } = useTrafficActorDetail(
 		kind,
 		actorKey,
 		range,
@@ -273,6 +281,10 @@ function ActorDetail({
 				icon={<Search className="size-5" />}
 			/>
 		);
+	}
+
+	if (isError && !detail) {
+		return <EmptyState title="加载失败，请稍后重试" />;
 	}
 
 	if (isLoading || !detail) {
@@ -371,7 +383,7 @@ function ActorDetail({
 									</Badge>
 								)}
 								<span className="shrink-0 text-muted-foreground">
-									{s.outbound || s.instances.join(", ") || ""}
+									{s.outbound || (s.instances ?? []).join(", ") || ""}
 								</span>
 								<span className="shrink-0 tabular-nums text-muted-foreground">
 									{s.download + s.upload > 0
@@ -407,11 +419,11 @@ function ActorDetail({
 									<div className="relative h-4 flex-1 overflow-hidden rounded bg-muted/40">
 										<div
 											className="absolute inset-y-0 left-0 rounded bg-primary/20"
-											style={{ width: `${Math.max(2, c.pct)}%` }}
+											style={{ width: `${Math.max(2, c.pct ?? 0)}%` }}
 										/>
 									</div>
 									<span className="w-12 text-right tabular-nums text-xs text-muted-foreground">
-										{c.pct.toFixed(1)}%
+										{(c.pct ?? 0).toFixed(1)}%
 									</span>
 									<span className="w-16 text-right tabular-nums text-[11px] text-muted-foreground">
 										{c.bytes > 0
@@ -463,13 +475,15 @@ function ActorDetail({
 									tone={t.active ? "success" : "neutral"}
 									label={t.active ? "活跃" : "离线"}
 								/>
-								{t.instances.map((inst) => (
+								{(t.instances ?? []).map((inst) => (
 									<Badge key={inst} tone="neutral">
 										{inst}
 									</Badge>
 								))}
 								<span className="ml-auto tabular-nums text-muted-foreground">
-									{fmtDateTime(t.first_seen)} → {fmtDateTime(t.last_seen)}
+									{t.first_seen
+										? `${fmtDateTime(t.first_seen)} → ${fmtDateTime(t.last_seen)}`
+										: `最后活跃 ${fmtDateTime(t.last_seen)}`}
 								</span>
 							</div>
 						))}

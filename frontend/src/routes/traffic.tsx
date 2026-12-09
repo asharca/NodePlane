@@ -580,8 +580,9 @@ function TrafficPage() {
 				header: "接入入口",
 				width: "200px",
 				cell: (r) => {
-					const shown = r.instances.slice(0, 2);
-					const extra = r.instances.length - 2;
+					const instances = r.instances ?? [];
+					const shown = instances.slice(0, 2);
+					const extra = instances.length - 2;
 					return (
 						<div className="flex flex-wrap items-center gap-1">
 							{shown.map((inst) => (

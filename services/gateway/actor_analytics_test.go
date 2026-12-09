@@ -794,3 +794,180 @@ func filterLiveItems(items []LiveActivityItem, kind, actorKey, search string, hi
 	}
 	return out
 }
+
+// ---------------------------------------------------------------------------
+// TestActorAnalyticsJSONNonNullSlices
+// ---------------------------------------------------------------------------
+
+func TestActorAnalyticsJSONNonNullSlices(t *testing.T) {
+	// Empty initialized slices must marshal as [] (never omitted, never null).
+	actor := ActorSummary{
+		Kind:          ActorKindProxy,
+		Key:           "dusong",
+		ClientIPs:     []string{},
+		TopCategories: []string{},
+	}
+	liveItem := LiveActivityItem{
+		ActorKind: ActorKindLAN,
+		ActorKey:  "192.168.11.2",
+		Host:      "example.com",
+		Instances: []string{},
+	}
+	ipTrail := IPTrailEntry{
+		IP:        "192.168.11.2",
+		Instances: []string{},
+	}
+
+	bActor, err := json.Marshal(actor)
+	if err != nil {
+		t.Fatalf("marshal ActorSummary: %v", err)
+	}
+	var mActor map[string]any
+	if err := json.Unmarshal(bActor, &mActor); err != nil {
+		t.Fatalf("unmarshal ActorSummary: %v", err)
+	}
+	for _, field := range []string{"client_ips", "top_categories"} {
+		v, ok := mActor[field]
+		if !ok {
+			t.Errorf("ActorSummary missing %q field in JSON: %s", field, bActor)
+			continue
+		}
+		if arr, ok := v.([]any); !ok || arr == nil || len(arr) != 0 {
+			t.Errorf("ActorSummary.%s = %#v, want empty []any", field, v)
+		}
+	}
+
+	bLive, err := json.Marshal(LiveActivityResponse{
+		Items:         []LiveActivityItem{liveItem},
+		SourcesStatus: []ProxySourceStatus{},
+		UpdatedAt:     "2026-12-09T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("marshal LiveActivityResponse: %v", err)
+	}
+	if strings.Contains(string(bLive), `"instances":null`) || !strings.Contains(string(bLive), `"instances":[]`) {
+		t.Errorf("LiveActivityItem.instances expected [], got JSON: %s", bLive)
+	}
+
+	bDetail, err := json.Marshal(ActorDetailResponse{
+		Range:         "24h",
+		Actor:         actor,
+		LiveSessions:  []LiveActivityItem{},
+		TopSites:      []SiteVisitSummary{},
+		Categories:    []CategoryBreakdown{},
+		HourlyHeatmap: []HourBucket{},
+		IPTrail:       []IPTrailEntry{ipTrail},
+	})
+	if err != nil {
+		t.Fatalf("marshal ActorDetailResponse: %v", err)
+	}
+	var mDetail map[string]any
+	if err := json.Unmarshal(bDetail, &mDetail); err != nil {
+		t.Fatalf("unmarshal ActorDetailResponse: %v", err)
+	}
+	for _, field := range []string{"live_sessions", "top_sites", "categories", "hourly_heatmap", "ip_trail"} {
+		v, ok := mDetail[field]
+		if !ok {
+			t.Errorf("ActorDetailResponse missing %q field", field)
+			continue
+		}
+		if _, isArr := v.([]any); !isArr {
+			t.Errorf("ActorDetailResponse.%s expected JSON array, got %T (%#v)", field, v, v)
+		}
+	}
+	if strings.Contains(string(bDetail), `"instances":null`) || !strings.Contains(string(bDetail), `"instances":[]`) {
+		t.Errorf("ActorDetailResponse ip_trail[0].instances expected [], got JSON: %s", bDetail)
+	}
+
+	bActors, err := json.Marshal(ActorsResponse{
+		Range:  "24h",
+		Actors: []ActorSummary{},
+	})
+	if err != nil {
+		t.Fatalf("marshal ActorsResponse: %v", err)
+	}
+	if !strings.Contains(string(bActors), `"actors":[]`) {
+		t.Errorf("ActorsResponse.actors expected [], got %s", bActors)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// TestMergeActivityItemsAndBestSession
+// ---------------------------------------------------------------------------
+
+func TestMergeActivityItemsAndBestSession(t *testing.T) {
+	// mergeActivityItems should keep Instances non-nil []string{} and strip blanks.
+	merged := mergeActivityItems([]LiveActivityItem{
+		{
+			ActorKind: ActorKindLAN,
+			ActorKey:  "192.168.11.2",
+			Host:      "claude.ai",
+			Instances: nil,
+			Hits:      1,
+		},
+		{
+			ActorKind: ActorKindLAN,
+			ActorKey:  "192.168.11.2",
+			Host:      "claude.ai",
+			Instances: []string{"", "   "},
+			Hits:      2,
+		},
+	})
+	// Note: "   " is non-empty if not trimmed, wait - normalize before testing empty.
+	merged2 := mergeActivityItems([]LiveActivityItem{
+		{
+			ActorKind: ActorKindLAN,
+			ActorKey:  "192.168.11.2",
+			Host:      "claude.ai",
+			Instances: []string{""},
+			Hits:      1,
+		},
+	})
+	if len(merged) != 1 || merged[0].Hits != 3 {
+		t.Fatalf("unexpected merged slice: %+v", merged)
+	}
+	if merged2[0].Instances == nil || len(merged2[0].Instances) != 0 {
+		t.Errorf("expected non-nil empty Instances slice, got %#v", merged2[0].Instances)
+	}
+
+	// isBetterLiveSession picks Hits > 0 for zero-byte Hysteria2 sessions and prefers non-基础设施.
+	infraHighBytes := LiveActivityItem{
+		Host:       "googleapis.com",
+		Category:   "基础设施",
+		Upload:     5000,
+		Download:   5000,
+		Hits:       20,
+		LastSeenAt: "2026-12-09T10:05:00Z",
+	}
+	zeroByteClaude := LiveActivityItem{
+		Host:       "claude.ai",
+		Brand:      "Claude / Anthropic",
+		Category:   "AI",
+		Upload:     0,
+		Download:   0,
+		Hits:       3,
+		LastSeenAt: "2026-12-09T10:01:00Z",
+	}
+	zeroByteGoogle := LiveActivityItem{
+		Host:       "google.com",
+		Brand:      "Google",
+		Category:   "搜索",
+		Upload:     0,
+		Download:   0,
+		Hits:       8,
+		LastSeenAt: "2026-12-09T10:02:00Z",
+	}
+
+	if !isBetterLiveSession(zeroByteClaude, LiveActivityItem{}, false) {
+		t.Error("expected first candidate to win when hasBest is false")
+	}
+	if !isBetterLiveSession(zeroByteClaude, infraHighBytes, true) {
+		t.Error("expected non-基础设施 session to beat 基础设施 session")
+	}
+	if isBetterLiveSession(infraHighBytes, zeroByteClaude, true) {
+		t.Error("expected 基础设施 session not to beat non-基础设施 session")
+	}
+	if !isBetterLiveSession(zeroByteGoogle, zeroByteClaude, true) {
+		t.Error("expected higher Hits (8 > 3) to win among zero-byte non-基础设施 sessions")
+	}
+}

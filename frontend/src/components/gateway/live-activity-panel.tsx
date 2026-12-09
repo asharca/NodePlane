@@ -2,7 +2,6 @@ import { Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Panel } from "@/components/asharca/panel";
 import { SearchInput } from "@/components/asharca/search-input";
-import { StatusBadge } from "@/components/asharca/status-badge";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -62,8 +61,10 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 
 	const { data, isLoading } = useTrafficLiveActivity(params, !paused);
 
-	const items = data?.items ?? EMPTY_ITEMS;
-	const sources = data?.sources_status ?? [];
+	const items = Array.isArray(data?.items) ? data.items : EMPTY_ITEMS;
+	const sources = Array.isArray(data?.sources_status)
+		? data.sources_status
+		: [];
 
 	const columns = useMemo<TableColumn<gateway.LiveActivityItem>[]>(
 		() => [
@@ -77,7 +78,10 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						className="flex min-w-0 items-start gap-1.5 text-left hover:text-primary"
 						onClick={() => onSelectActor?.(r.actor_kind, r.actor_key)}
 					>
-						<StatusBadge tone="success" label="" className="mt-1 shrink-0 p-0" />
+						<span
+							aria-hidden="true"
+							className="mt-1.5 size-2 shrink-0 rounded-full bg-emerald-500"
+						/>
 						<div className="min-w-0 flex-1">
 							<div className="flex items-center gap-1">
 								<span className="truncate font-bold">
@@ -137,7 +141,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 				width: "160px",
 				cell: (r) => {
 					const primary =
-						r.outbound || r.instances.join(", ") || "—";
+						r.outbound || (r.instances ?? []).join(", ") || "—";
 					const sub =
 						r.rule_group && r.rule_group !== primary
 							? r.rule_group
@@ -159,19 +163,24 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 				header: "实时流量 / 次数",
 				width: "170px",
 				align: "right" as const,
-				cell: (r) =>
-					r.download + r.upload > 0 ? (
-						<span className="tabular-nums text-xs">
-							↓ {formatBytes(r.download)} / ↑ {formatBytes(r.upload)}
-						</span>
-					) : (
+				cell: (r) => {
+					if (r.download + r.upload > 0) {
+						return (
+							<span className="tabular-nums text-xs">
+								↓ {formatBytes(r.download)} / ↑ {formatBytes(r.upload)}
+							</span>
+						);
+					}
+					const proto = [r.network?.toUpperCase(), r.port]
+						.filter(Boolean)
+						.join(":");
+					return (
 						<span className="tabular-nums text-xs text-muted-foreground">
 							{r.hits} 次请求
-							{r.network || r.port
-								? ` · ${r.network.toUpperCase()}:${r.port}`
-								: ""}
+							{proto ? ` · ${proto}` : ""}
 						</span>
-					),
+					);
+				},
 			},
 			{
 				key: "active",
@@ -225,12 +234,12 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						className="w-56"
 					/>
 					<Tabs
-						value={kind}
-						onValueChange={setKind}
+						value={kind || "all"}
+						onValueChange={(v) => setKind(v === "all" ? "" : v)}
 						variant="pill"
 					>
 						<TabsList aria-label="来源类型">
-							<TabsTrigger value="">全部</TabsTrigger>
+							<TabsTrigger value="all">全部</TabsTrigger>
 							<TabsTrigger value="proxy_account">远程用户</TabsTrigger>
 							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
 						</TabsList>

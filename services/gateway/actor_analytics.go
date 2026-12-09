@@ -37,8 +37,8 @@ type ActorSummary struct {
 	RangeBytes    int64     `json:"range_bytes"`
 	RangeHits     int64     `json:"range_hits"`
 	LastActiveAt  string    `json:"last_active_at"`
-	ClientIPs     []string  `json:"client_ips,omitempty"`
-	TopCategories []string  `json:"top_categories,omitempty"`
+	ClientIPs     []string  `json:"client_ips"`
+	TopCategories []string  `json:"top_categories"`
 }
 
 type LiveActivityItem struct {
@@ -59,7 +59,7 @@ type LiveActivityItem struct {
 	StartedAt  string    `json:"started_at"`
 	LastSeenAt string    `json:"last_seen_at"`
 	SourceIP   string    `json:"source_ip"`
-	Instances  []string  `json:"instances,omitempty"`
+	Instances  []string  `json:"instances"`
 }
 
 type LiveActivityResponse struct {
@@ -99,7 +99,7 @@ type IPTrailEntry struct {
 	Active    bool     `json:"active"`
 	FirstSeen string   `json:"first_seen"`
 	LastSeen  string   `json:"last_seen"`
-	Instances []string `json:"instances,omitempty"`
+	Instances []string `json:"instances"`
 }
 
 type ActorsResponse struct {
@@ -316,8 +316,8 @@ func fetchLiveActivity(ctx context.Context, userID string) *LiveActivityResponse
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var allItems []LiveActivityItem
-	var statuses []ProxySourceStatus
+	allItems := make([]LiveActivityItem, 0)
+	statuses := make([]ProxySourceStatus, 0, 2)
 
 	// 1. Mihomo /connections
 	wg.Add(1)
@@ -341,8 +341,8 @@ func fetchLiveActivity(ctx context.Context, userID string) *LiveActivityResponse
 
 		var items []LiveActivityItem
 		for _, c := range resp.Connections {
-			srcIP := c.Metadata.SourceIP
-			if infraIPs[srcIP] {
+			srcIP := strings.TrimSpace(c.Metadata.SourceIP)
+			if srcIP == "" || infraIPs[srcIP] {
 				continue
 			}
 			host := normalizeTrafficHost(c.Metadata.Host)
@@ -417,6 +417,10 @@ func fetchLiveActivity(ctx context.Context, userID string) *LiveActivityResponse
 				}
 				fetched++
 				for _, it := range resp.Items {
+					acc := strings.TrimSpace(it.Account)
+					if acc == "" {
+						continue
+					}
 					host := normalizeTrafficHost(it.Host)
 					if isNoiseTrafficHost(host) {
 						continue
@@ -424,29 +428,34 @@ func fetchLiveActivity(ctx context.Context, userID string) *LiveActivityResponse
 					brand, category := classifySite(host, it.Outbound, it.RuleGroup)
 
 					name := ""
-					if info, ok := userMap[it.Account]; ok {
+					if info, ok := userMap[acc]; ok {
 						name = info.DisplayName
 					}
 
+					insts := []string{}
+					if ins := strings.TrimSpace(it.Instance); ins != "" {
+						insts = []string{ins}
+					}
+
 					items = append(items, LiveActivityItem{
-						ActorKind: ActorKindProxy,
-						ActorKey:  it.Account,
-						ActorName: name,
-						ActorSite: "",
-						Host:      host,
-						Brand:     brand,
-						Category:  category,
-						Outbound:  it.Outbound,
-						RuleGroup: it.RuleGroup,
-						Network:   it.Network,
-						Port:      it.Port,
-						Upload:    it.Upload,
-						Download:  it.Download,
-						Hits:      it.Hits,
-						StartedAt: it.StartedAt,
+						ActorKind:  ActorKindProxy,
+						ActorKey:   acc,
+						ActorName:  name,
+						ActorSite:  "",
+						Host:       host,
+						Brand:      brand,
+						Category:   category,
+						Outbound:   it.Outbound,
+						RuleGroup:  it.RuleGroup,
+						Network:    it.Network,
+						Port:       it.Port,
+						Upload:     it.Upload,
+						Download:   it.Download,
+						Hits:       it.Hits,
+						StartedAt:  it.StartedAt,
 						LastSeenAt: it.LastSeen,
-						SourceIP:  it.ClientIP,
-						Instances: []string{it.Instance},
+						SourceIP:   it.ClientIP,
+						Instances:  insts,
 					})
 				}
 			}
@@ -486,7 +495,9 @@ func mergeActivityItems(items []LiveActivityItem) []LiveActivityItem {
 		if !ok {
 			instSet := make(map[string]bool)
 			for _, ins := range it.Instances {
-				instSet[ins] = true
+				if trimmed := strings.TrimSpace(ins); trimmed != "" {
+					instSet[trimmed] = true
+				}
 			}
 			m[k] = &mergeVal{item: it, inst: instSet}
 			keys = append(keys, k)
@@ -496,7 +507,9 @@ func mergeActivityItems(items []LiveActivityItem) []LiveActivityItem {
 		v.item.Download += it.Download
 		v.item.Hits += it.Hits
 		for _, ins := range it.Instances {
-			v.inst[ins] = true
+			if trimmed := strings.TrimSpace(ins); trimmed != "" {
+				v.inst[trimmed] = true
+			}
 		}
 		if it.StartedAt != "" && (v.item.StartedAt == "" || it.StartedAt < v.item.StartedAt) {
 			v.item.StartedAt = it.StartedAt
@@ -510,17 +523,39 @@ func mergeActivityItems(items []LiveActivityItem) []LiveActivityItem {
 	out := make([]LiveActivityItem, 0, len(keys))
 	for _, k := range keys {
 		v := m[k]
-		if len(v.inst) > 0 {
-			sorted := make([]string, 0, len(v.inst))
-			for ins := range v.inst {
-				sorted = append(sorted, ins)
-			}
-			sort.Strings(sorted)
-			v.item.Instances = sorted
+		sorted := make([]string, 0, len(v.inst))
+		for ins := range v.inst {
+			sorted = append(sorted, ins)
 		}
+		sort.Strings(sorted)
+		v.item.Instances = sorted
 		out = append(out, v.item)
 	}
 	return out
+}
+
+// isBetterLiveSession picks the primary "currently visiting" site for an actor.
+// Non-infrastructure sites outrank background infrastructure traffic, then bytes,
+// then hits (needed when byte counters are 0, e.g. journal-derived Hysteria2 sessions),
+// and finally recency.
+func isBetterLiveSession(cand, best LiveActivityItem, hasBest bool) bool {
+	if !hasBest {
+		return true
+	}
+	candInfra := cand.Category == "基础设施"
+	bestInfra := best.Category == "基础设施"
+	if candInfra != bestInfra {
+		return !candInfra
+	}
+	cb := cand.Upload + cand.Download
+	bb := best.Upload + best.Download
+	if cb != bb {
+		return cb > bb
+	}
+	if cand.Hits != best.Hits {
+		return cand.Hits > best.Hits
+	}
+	return cand.LastSeenAt > best.LastSeenAt
 }
 
 // ---------------------------------------------------------------------------
@@ -543,7 +578,7 @@ func GetLiveActivity(ctx context.Context, p *LiveActivityParams) (*LiveActivityR
 
 	live := fetchLiveActivity(ctx, claims.UserID)
 
-	var filtered []LiveActivityItem
+	filtered := make([]LiveActivityItem, 0, len(live.Items))
 	search := strings.ToLower(strings.TrimSpace(p.Search))
 
 	for _, it := range live.Items {
@@ -606,13 +641,15 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 
 	// Build online map from live data.
 	type actorOnline struct {
-		count      int
-		host       string
-		brand      string
-		totalBytes int64
+		count   int
+		hasBest bool
+		best    LiveActivityItem
 	}
 	actorOnlines := make(map[string]*actorOnline) // "kind:key"
 	for _, it := range live.Items {
+		if strings.TrimSpace(it.ActorKey) == "" {
+			continue
+		}
 		ak := fmt.Sprintf("%s:%s", it.ActorKind, it.ActorKey)
 		ao := actorOnlines[ak]
 		if ao == nil {
@@ -620,11 +657,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 			actorOnlines[ak] = ao
 		}
 		ao.count++
-		bytes := it.Upload + it.Download
-		if bytes > ao.totalBytes {
-			ao.totalBytes = bytes
-			ao.host = it.Host
-			ao.brand = it.Brand
+		if isBetterLiveSession(it, ao.best, ao.hasBest) {
+			ao.best = it
+			ao.hasBest = true
 		}
 	}
 
@@ -638,7 +673,12 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 		if a, ok := actors[ak]; ok {
 			return a
 		}
-		a := &ActorSummary{Kind: kind, Key: key}
+		a := &ActorSummary{
+			Kind:          kind,
+			Key:           key,
+			ClientIPs:     []string{},
+			TopCategories: []string{},
+		}
 		actors[ak] = a
 		return a
 	}
@@ -663,7 +703,8 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					if err := rows.Scan(&ip, &bytes, &hits, &lastTS); err != nil {
 						continue
 					}
-					if infraIPs[ip] {
+					ip = strings.TrimSpace(ip)
+					if ip == "" || infraIPs[ip] {
 						continue
 					}
 					a := addActor(ActorKindLAN, ip)
@@ -677,7 +718,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 
 		// Ensure online LAN devices appear even with 0 range bytes.
 		for _, it := range live.Items {
-			if it.ActorKind != ActorKindLAN {
+			if it.ActorKind != ActorKindLAN || strings.TrimSpace(it.ActorKey) == "" {
 				continue
 			}
 			addActor(ActorKindLAN, it.ActorKey)
@@ -698,8 +739,10 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 			if ao, ok := actorOnlines[ak]; ok {
 				a.Online = true
 				a.OnlineCount = ao.count
-				a.CurrentHost = ao.host
-				a.CurrentBrand = ao.brand
+				if ao.hasBest {
+					a.CurrentHost = ao.best.Host
+					a.CurrentBrand = ao.best.Brand
+				}
 			}
 		}
 
@@ -735,6 +778,10 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					if err := rows.Scan(&acc, &bytes, &lastTS); err != nil {
 						continue
 					}
+					acc = strings.TrimSpace(acc)
+					if acc == "" {
+						continue
+					}
 					a := addActor(ActorKindProxy, acc)
 					a.RangeBytes += bytes
 					if lt := lastTS.UTC().Format(time.RFC3339); lt > a.LastActiveAt {
@@ -761,6 +808,10 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					if err := rows.Scan(&acc, &hits, &lastTS); err != nil {
 						continue
 					}
+					acc = strings.TrimSpace(acc)
+					if acc == "" {
+						continue
+					}
 					a := addActor(ActorKindProxy, acc)
 					a.RangeHits += hits
 					if lt := lastTS.UTC().Format(time.RFC3339); lt > a.LastActiveAt {
@@ -782,6 +833,10 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 				for rows.Next() {
 					var acc, ip string
 					if rows.Scan(&acc, &ip) == nil && isPublicClientIP(ip) {
+						acc = strings.TrimSpace(acc)
+						if acc == "" {
+							continue
+						}
 						ips := ipsByAccount[acc]
 						if len(ips) < 3 {
 							ipsByAccount[acc] = append(ips, ip)
@@ -800,7 +855,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 
 		// Ensure online proxy accounts appear.
 		for _, it := range live.Items {
-			if it.ActorKind != ActorKindProxy {
+			if it.ActorKind != ActorKindProxy || strings.TrimSpace(it.ActorKey) == "" {
 				continue
 			}
 			addActor(ActorKindProxy, it.ActorKey)
@@ -817,8 +872,10 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 			if ao, ok := actorOnlines[ak]; ok {
 				a.Online = true
 				a.OnlineCount = ao.count
-				a.CurrentHost = ao.host
-				a.CurrentBrand = ao.brand
+				if ao.hasBest {
+					a.CurrentHost = ao.best.Host
+					a.CurrentBrand = ao.best.Brand
+				}
 			}
 
 			// TopCategories from proxy_account_host_minute_stats.
@@ -873,7 +930,7 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 		LIMIT 50
 	`, ip, since)
 	if err != nil {
-		return nil
+		return []string{}
 	}
 	defer rows.Close()
 	catBytes := make(map[string]int64)
@@ -898,7 +955,7 @@ func queryProxyTopCategories(ctx context.Context, account string, since time.Tim
 		LIMIT 50
 	`, account, since)
 	if err != nil {
-		return nil
+		return []string{}
 	}
 	defer rows.Close()
 	catBytes := make(map[string]int64)
@@ -959,7 +1016,17 @@ func GetTrafficActorDetail(ctx context.Context, kind string, key string, p *Acto
 
 	resp := &ActorDetailResponse{
 		Range: p.Range,
-		Actor: ActorSummary{Kind: ak, Key: key},
+		Actor: ActorSummary{
+			Kind:          ak,
+			Key:           key,
+			ClientIPs:     []string{},
+			TopCategories: []string{},
+		},
+		LiveSessions:  []LiveActivityItem{},
+		TopSites:      []SiteVisitSummary{},
+		Categories:    []CategoryBreakdown{},
+		HourlyHeatmap: make([]HourBucket, 0, 24),
+		IPTrail:       []IPTrailEntry{},
 	}
 
 	if ak == ActorKindLAN {
@@ -973,21 +1040,34 @@ func GetTrafficActorDetail(ctx context.Context, kind string, key string, p *Acto
 	for _, it := range live.Items {
 		if it.ActorKind == ak && it.ActorKey == key {
 			resp.LiveSessions = append(resp.LiveSessions, it)
+			if it.LastSeenAt != "" && it.LastSeenAt > resp.Actor.LastActiveAt {
+				resp.Actor.LastActiveAt = it.LastSeenAt
+			}
 		}
 	}
 
-	// Set online from live sessions count.
+	// Set online from live sessions count and pick primary active site.
 	if len(resp.LiveSessions) > 0 {
 		resp.Actor.Online = true
 		resp.Actor.OnlineCount = len(resp.LiveSessions)
-		// Pick current host from largest live session.
-		var maxBytes int64
+		var best LiveActivityItem
+		hasBest := false
 		for _, s := range resp.LiveSessions {
-			if b := s.Upload + s.Download; b > maxBytes {
-				maxBytes = b
-				resp.Actor.CurrentHost = s.Host
-				resp.Actor.CurrentBrand = s.Brand
+			if isBetterLiveSession(s, best, hasBest) {
+				best = s
+				hasBest = true
 			}
+		}
+		if hasBest {
+			resp.Actor.CurrentHost = best.Host
+			resp.Actor.CurrentBrand = best.Brand
+		}
+	}
+
+	if ak == ActorKindLAN && len(resp.IPTrail) > 0 {
+		resp.IPTrail[0].Active = len(resp.LiveSessions) > 0
+		if resp.Actor.LastActiveAt != "" {
+			resp.IPTrail[0].LastSeen = resp.Actor.LastActiveAt
 		}
 	}
 
@@ -1009,10 +1089,14 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 	}
 
 	// Total bytes and hits.
+	var lastTS *time.Time
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), COALESCE(SUM(conn_hits), 0), MAX(bucket_ts)
 		FROM traffic_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2
-	`, ip, since).Scan(&resp.Actor.RangeBytes, &resp.Actor.RangeHits, new(*time.Time))
+	`, ip, since).Scan(&resp.Actor.RangeBytes, &resp.Actor.RangeHits, &lastTS)
+	if lastTS != nil && !lastTS.IsZero() {
+		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
+	}
 
 	// Top sites with dominant outbound/rule_group per host.
 	rows, err := db.Query(ctx, `
@@ -1102,10 +1186,11 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 
 	// IP trail: just the device itself.
 	resp.IPTrail = []IPTrailEntry{{
-		IP:       ip,
-		IsPublic: isPublicClientIP(ip),
-		Active:   true,
-		LastSeen: time.Now().UTC().Format(time.RFC3339),
+		IP:        ip,
+		IsPublic:  isPublicClientIP(ip),
+		Active:    false,
+		LastSeen:  resp.Actor.LastActiveAt,
+		Instances: []string{},
 	}}
 	if dev, ok := deviceMap[ip]; ok && dev.Site != "" {
 		resp.IPTrail[0].Region = dev.Site
@@ -1113,6 +1198,9 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 
 	// Categories from top sites.
 	resp.Categories = computeCategories(resp.TopSites)
+	for i := 0; i < len(resp.Categories) && i < 3; i++ {
+		resp.Actor.TopCategories = append(resp.Actor.TopCategories, resp.Categories[i].Category)
+	}
 }
 
 func buildProxyActorDetail(ctx context.Context, account string, since time.Time, resp *ActorDetailResponse) {
@@ -1126,11 +1214,15 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 	}
 
 	// Total bytes from proxy_account_minute_stats.
+	var lastTS *time.Time
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), MAX(bucket_ts)
 		FROM proxy_account_minute_stats
 		WHERE source = 'hysteria2' AND account = $1 AND bucket_ts >= $2
-	`, account, since).Scan(&resp.Actor.RangeBytes, new(*time.Time))
+	`, account, since).Scan(&resp.Actor.RangeBytes, &lastTS)
+	if lastTS != nil && !lastTS.IsZero() {
+		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
+	}
 
 	// Top sites from proxy_account_host_minute_stats.
 	rows, err := db.Query(ctx, `
@@ -1150,6 +1242,10 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 			if rows.Scan(&host, &hits, &up, &down, &lastTS) != nil {
 				continue
 			}
+			lastSeenStr := lastTS.UTC().Format(time.RFC3339)
+			if lastSeenStr > resp.Actor.LastActiveAt {
+				resp.Actor.LastActiveAt = lastSeenStr
+			}
 			brand, cat := classifySite(host, "", "")
 			resp.TopSites = append(resp.TopSites, SiteVisitSummary{
 				Host:          host,
@@ -1159,7 +1255,7 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 				UploadBytes:   up,
 				DownloadBytes: down,
 				TotalBytes:    up + down,
-				LastSeenAt:    lastTS.UTC().Format(time.RFC3339),
+				LastSeenAt:    lastSeenStr,
 			})
 			resp.Actor.RangeHits += hits
 		}
@@ -1219,15 +1315,22 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 
 		for _, ip := range ipOrder {
 			ia := ipMap[ip]
-			var instList []string
+			instList := make([]string, 0, len(ia.instances))
 			for ins := range ia.instances {
 				instList = append(instList, ins)
 			}
 			sort.Strings(instList)
+			isPub := isPublicClientIP(ip)
+			if isPub && len(resp.Actor.ClientIPs) < 3 {
+				resp.Actor.ClientIPs = append(resp.Actor.ClientIPs, ip)
+			}
+			if ia.lastSeen > resp.Actor.LastActiveAt {
+				resp.Actor.LastActiveAt = ia.lastSeen
+			}
 			resp.IPTrail = append(resp.IPTrail, IPTrailEntry{
 				IP:        ip,
 				Region:    ia.region,
-				IsPublic:  isPublicClientIP(ip),
+				IsPublic:  isPub,
 				Active:    ia.active,
 				FirstSeen: ia.firstSeen,
 				LastSeen:  ia.lastSeen,
@@ -1238,6 +1341,9 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 
 	// Categories from top sites.
 	resp.Categories = computeCategories(resp.TopSites)
+	for i := 0; i < len(resp.Categories) && i < 3; i++ {
+		resp.Actor.TopCategories = append(resp.Actor.TopCategories, resp.Categories[i].Category)
+	}
 }
 
 func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []HourBucket {
