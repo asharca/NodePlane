@@ -74,22 +74,22 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 	// Stub ROS sync/remove calls cleanly.
 	var syncCalls []string
 	var removeCalls []string
-	origSync := syncOverseaIPToROSFn
-	origRemove := removeOverseaIPFromROSFn
-	syncOverseaIPToROSFn = func(_ context.Context, routerDevice, ip, _ string, _ *time.Time) error {
-		syncCalls = append(syncCalls, routerDevice+":"+ip)
+	origSync := syncIPToROSListFn
+	origRemove := removeIPFromROSListFn
+	syncIPToROSListFn = func(_ context.Context, routerDevice, listName, ip, _ string, _ *time.Time) error {
+		syncCalls = append(syncCalls, routerDevice+":"+listName+":"+ip)
 		return nil
 	}
-	removeOverseaIPFromROSFn = func(_ context.Context, routerDevice, ip string) error {
-		removeCalls = append(removeCalls, routerDevice+":"+ip)
+	removeIPFromROSListFn = func(_ context.Context, routerDevice, listName, ip string) error {
+		removeCalls = append(removeCalls, routerDevice+":"+listName+":"+ip)
 		return nil
 	}
 	defer func() {
-		syncOverseaIPToROSFn = origSync
-		removeOverseaIPFromROSFn = origRemove
+		syncIPToROSListFn = origSync
+		removeIPFromROSListFn = origRemove
 	}()
 
-	// 1. Employee applies for overseas access.
+	// 1. Employee applies for overseas access (no scope must fail).
 	empUID := "emp-portal-test"
 	et.OverrideAuthInfo(auth.UID(empUID), &authsvc.UserClaims{
 		UserID:      empUID,
@@ -98,21 +98,28 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		Email:       "lisi@rhzy.ai",
 		Role:        "user",
 	})
+	if _, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
+		DeviceIP: testIP, Duration: "today", Reason: "未勾选范围",
+	}); err == nil {
+		t.Fatal("expected empty scope apply to fail")
+	}
+
 	reqResp, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
-		DeviceIP: testIP,
-		Duration: "today",
-		Reason:   "查看海外文档",
+		DeviceIP:       testIP,
+		Duration:       "today",
+		Reason:         "查看海外文档",
+		RequestOversea: true,
 	})
 	if err != nil {
 		t.Fatalf("ApplyOverseasAccess failed: %v", err)
 	}
-	if reqResp.Status != "pending" || reqResp.Site != "贵阳" || reqResp.RouterDevice != "guiyang" {
+	if reqResp.Status != "pending" || reqResp.Site != "贵阳" || reqResp.RouterDevice != "guiyang" || !reqResp.RequestOversea || reqResp.RequestZunyiServer {
 		t.Fatalf("unexpected request: %+v", reqResp)
 	}
 
 	// Duplicate pending request must fail.
 	if _, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
-		DeviceIP: testIP, Duration: "2h", Reason: "重复",
+		DeviceIP: testIP, Duration: "2h", Reason: "重复", RequestOversea: true,
 	}); err == nil {
 		t.Fatal("expected duplicate pending request to fail")
 	}
@@ -122,7 +129,7 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		t.Fatal("expected employee call to AdminReviewOverseasRequest to fail")
 	}
 
-	// 3. Admin approves request -> syncs to guiyang and binds device owner.
+	// 3. Admin approves request -> syncs to guiyang OVERSEA-PORTAL-USERS and binds device owner.
 	adminUID := "admin-portal-test"
 	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
 		UserID:      adminUID,
@@ -138,7 +145,7 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AdminReviewOverseasRequest failed: %v", err)
 	}
-	if revResp.Status != "approved" || len(syncCalls) != 1 || syncCalls[0] != "guiyang:"+testIP {
+	if revResp.Status != "approved" || len(syncCalls) != 1 || syncCalls[0] != "guiyang:"+overseaPortalROSList+":"+testIP {
 		t.Fatalf("unexpected approval result: %+v syncCalls=%v", revResp, syncCalls)
 	}
 
@@ -148,7 +155,7 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		t.Fatalf("expected owner_display_name='李四', got %q err=%v", ownerName, err)
 	}
 
-	// 4. Employee toggles OFF then ON with 2h duration.
+	// 4. Employee toggles OFF then ON with 2h duration; unapproved zunyi_server toggle must fail.
 	et.OverrideAuthInfo(auth.UID(empUID), &authsvc.UserClaims{
 		UserID:      empUID,
 		Username:    "lisi",
@@ -156,12 +163,15 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		Email:       "lisi@rhzy.ai",
 		Role:        "user",
 	})
-	offGrant, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Enabled: false})
-	if err != nil || offGrant.Enabled || len(removeCalls) != 1 {
+	if _, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Scope: "zunyi_server", Enabled: true}); err == nil {
+		t.Fatal("expected toggle for unapproved zunyi_server scope to fail")
+	}
+	offGrant, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Scope: "oversea", Enabled: false})
+	if err != nil || offGrant.Enabled || len(removeCalls) != 1 || removeCalls[0] != "guiyang:"+overseaPortalROSList+":"+testIP {
 		t.Fatalf("toggle OFF failed: grant=%+v err=%v removeCalls=%v", offGrant, err, removeCalls)
 	}
 
-	onGrant, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Enabled: true, Duration: "2h"})
+	onGrant, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Scope: "oversea", Enabled: true, Duration: "2h"})
 	if err != nil || !onGrant.Enabled || onGrant.SessionExpiresAt == "" || len(syncCalls) != 2 {
 		t.Fatalf("toggle ON failed: grant=%+v err=%v syncCalls=%v", onGrant, err, syncCalls)
 	}
@@ -172,17 +182,154 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		t.Fatal("expected other user toggle to fail")
 	}
 
-	// 5. Simulate expired session_expires_at and verify reconciler expires and removes from ROS.
-	_, err = db.Exec(ctx, `UPDATE oversea_access_grants SET session_expires_at = NOW() - interval '1 minute' WHERE device_ip = $1`, testIP)
+	// 5. Supplementary apply for zunyi_server preserves active oversea grant and adds ZUNYI-SERVER-USERS.
+	et.OverrideAuthInfo(auth.UID(empUID), &authsvc.UserClaims{
+		UserID:      empUID,
+		Username:    "lisi",
+		DisplayName: "李四",
+		Email:       "lisi@rhzy.ai",
+		Role:        "user",
+	})
+	suppReq, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
+		DeviceIP:           testIP,
+		Duration:           "today",
+		Reason:             "需要连接遵义 MySQL",
+		RequestZunyiServer: true,
+	})
+	if err != nil || suppReq.RequestOversea || !suppReq.RequestZunyiServer {
+		t.Fatalf("supplementary apply failed: req=%+v err=%v", suppReq, err)
+	}
+	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
+		UserID:      adminUID,
+		Username:    "admin",
+		DisplayName: "管理员",
+		Role:        "admin",
+	})
+	if _, err := AdminReviewOverseasRequest(ctx, suppReq.ID, &AdminReviewRequestParams{
+		Approve:          true,
+		GrantZunyiServer: true,
+	}); err != nil {
+		t.Fatalf("supplementary approve failed: %v", err)
+	}
+	// Should have idempotently refreshed OVERSEA-PORTAL-USERS and synced ZUNYI-SERVER-USERS.
+	if len(syncCalls) != 4 || syncCalls[3] != "guiyang:"+zunyiServerROSList+":"+testIP {
+		t.Fatalf("expected ZUNYI-SERVER-USERS sync at index 3, got %v", syncCalls)
+	}
+
+	// Verify both scopes are enabled and independent toggle works.
+	et.OverrideAuthInfo(auth.UID(empUID), &authsvc.UserClaims{
+		UserID:      empUID,
+		Username:    "lisi",
+		DisplayName: "李四",
+		Email:       "lisi@rhzy.ai",
+		Role:        "user",
+	})
+	portalMe, err := GetPortalMe(ctx)
+	if err != nil || len(portalMe.MyGrants) == 0 || !portalMe.MyGrants[0].AllowOversea || !portalMe.MyGrants[0].AllowZunyiServer {
+		t.Fatalf("expected GetPortalMe dual grant in MyGrants, got %+v err=%v", portalMe, err)
+	}
+	togZunyiOff, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Scope: "zunyi_server", Enabled: false})
+	if err != nil || !togZunyiOff.AllowOversea || !togZunyiOff.Enabled || !togZunyiOff.AllowZunyiServer || togZunyiOff.ZunyiServerEnabled {
+		t.Fatalf("expected oversea preserved ON and zunyi OFF, got %+v err=%v", togZunyiOff, err)
+	}
+	togZunyiOn, err := ToggleOverseasAccess(ctx, &ToggleOverseasParams{DeviceIP: testIP, Scope: "zunyi_server", Enabled: true, Duration: "2h"})
+	if err != nil || !togZunyiOn.ZunyiServerEnabled || togZunyiOn.ZunyiSessionExpiresAt == "" {
+		t.Fatalf("toggle zunyi ON failed: %+v err=%v", togZunyiOn, err)
+	}
+
+	// 6. Simulate expired zunyi_session_expires_at ONLY -> removes ZUNYI-SERVER-USERS while keeping OVERSEA-PORTAL-USERS active.
+	_, err = db.Exec(ctx, `UPDATE oversea_access_grants SET zunyi_session_expires_at = NOW() - interval '1 minute' WHERE device_ip = $1`, testIP)
 	if err != nil {
-		t.Fatalf("expire test update failed: %v", err)
+		t.Fatalf("expire zunyi update failed: %v", err)
 	}
 	recRes, err := reconcileOverseaGrantsOnce(ctx)
-	if err != nil || recRes.Expired != 1 || len(removeCalls) != 2 {
-		t.Fatalf("expected 1 expired grant removed, got res=%+v err=%v removeCalls=%v", recRes, err, removeCalls)
+	if err != nil || recRes.Expired != 1 {
+		t.Fatalf("expected 1 partial expired grant, got res=%+v err=%v", recRes, err)
+	}
+	if last := removeCalls[len(removeCalls)-1]; last != "guiyang:"+zunyiServerROSList+":"+testIP {
+		t.Fatalf("expected ONLY ZUNYI-SERVER-USERS removed, got %v", removeCalls)
+	}
+	afterPartial, err := scanGrant(db.QueryRow(ctx, `SELECT `+selectGrantCols+` FROM oversea_access_grants WHERE device_ip = $1`, testIP))
+	if err != nil || !afterPartial.g.Enabled || afterPartial.g.ZunyiServerEnabled {
+		t.Fatalf("expected oversea still enabled and zunyi disabled, got %+v err=%v", afterPartial, err)
+	}
+
+	// 7. Admin revoke removes BOTH OVERSEA-PORTAL-USERS and ZUNYI-SERVER-USERS.
+	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
+		UserID:      adminUID,
+		Username:    "admin",
+		DisplayName: "管理员",
+		Role:        "admin",
+	})
+	revokedGrant, err := AdminRevokeOverseasGrant(ctx, afterPartial.g.ID)
+	if err != nil || !revokedGrant.Revoked || revokedGrant.Enabled || revokedGrant.ZunyiServerEnabled {
+		t.Fatalf("admin revoke failed: %+v err=%v", revokedGrant, err)
+	}
+	if len(removeCalls) < 5 {
+		t.Fatalf("expected both ROS lists removed on revoke, got %v", removeCalls)
 	}
 
 	// Cleanup.
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+}
+
+func TestOverseaPortalDualScopeApplyApprove(t *testing.T) {
+	if db == nil {
+		t.Skip("no DB available")
+	}
+	ctx := context.Background()
+	testIP := "192.168.11.242"
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+
+	var syncCalls []string
+	origSync := syncIPToROSListFn
+	origRemove := removeIPFromROSListFn
+	syncIPToROSListFn = func(_ context.Context, routerDevice, listName, ip, _ string, _ *time.Time) error {
+		syncCalls = append(syncCalls, routerDevice+":"+listName+":"+ip)
+		return nil
+	}
+	removeIPFromROSListFn = func(_ context.Context, _, _, _ string) error { return nil }
+	defer func() {
+		syncIPToROSListFn = origSync
+		removeIPFromROSListFn = origRemove
+	}()
+
+	empUID := "emp-dual-test"
+	et.OverrideAuthInfo(auth.UID(empUID), &authsvc.UserClaims{
+		UserID: empUID, Username: "wang", DisplayName: "王五", Role: "user",
+	})
+	reqResp, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
+		DeviceIP:           testIP,
+		Duration:           "today",
+		Reason:             "海外查文档并连遵义服务器",
+		RequestOversea:     true,
+		RequestZunyiServer: true,
+	})
+	if err != nil {
+		t.Fatalf("dual apply failed: %v", err)
+	}
+
+	adminUID := "admin-dual-test"
+	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
+		UserID: adminUID, Username: "admin", DisplayName: "管理员", Role: "admin",
+	})
+	if _, err := AdminReviewOverseasRequest(ctx, reqResp.ID, &AdminReviewRequestParams{
+		Approve: true,
+	}); err != nil {
+		t.Fatalf("dual approve failed: %v", err)
+	}
+	if len(syncCalls) != 2 ||
+		syncCalls[0] != "guiyang:"+overseaPortalROSList+":"+testIP ||
+		syncCalls[1] != "guiyang:"+zunyiServerROSList+":"+testIP {
+		t.Fatalf("expected both ROS lists synced, got %v", syncCalls)
+	}
+
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)

@@ -17,7 +17,7 @@ export const WORKSPACE_NAV = [
 	{
 		id: "oversea-access",
 		to: "/oversea-access",
-		label: "海外审批",
+		label: "准入审批",
 		icon: ShieldCheck,
 	},
 	{

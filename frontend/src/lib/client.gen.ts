@@ -965,6 +965,8 @@ export namespace gateway {
         approve: boolean
         duration: string
         note: string
+        "grant_oversea": boolean
+        "grant_zunyi_server": boolean
     }
 
     export interface AdminSyncROSResponse {
@@ -976,7 +978,10 @@ export namespace gateway {
     export interface AdminUpsertGrantParams {
         "device_ip": string
         duration: string
+        "allow_oversea": boolean
         enabled: boolean
+        "allow_zunyi_server": boolean
+        "zunyi_server_enabled": boolean
         "user_name": string
         note: string
     }
@@ -985,6 +990,8 @@ export namespace gateway {
         "device_ip": string
         duration: string
         reason: string
+        "request_oversea": boolean
+        "request_zunyi_server": boolean
     }
 
     export interface AvailableNodeItem {
@@ -1226,10 +1233,14 @@ export namespace gateway {
         site: string
         "router_device": string
         "grant_mode": string
+        "allow_oversea": boolean
         enabled: boolean
+        "allow_zunyi_server": boolean
+        "zunyi_server_enabled": boolean
         revoked: boolean
         "expires_at": string
         "session_expires_at": string
+        "zunyi_session_expires_at": string
         "approved_by": string
         "approved_by_name": string
         "approval_note": string
@@ -1251,6 +1262,8 @@ export namespace gateway {
         site: string
         "router_device": string
         "requested_duration": string
+        "request_oversea": boolean
+        "request_zunyi_server": boolean
         reason: string
         status: string
         "reviewed_by": string
@@ -1605,6 +1618,7 @@ export namespace gateway {
 
     export interface ToggleOverseasParams {
         "device_ip": string
+        scope: string
         enabled: boolean
         duration: string
     }

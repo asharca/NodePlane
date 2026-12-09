@@ -126,14 +126,17 @@ describe("Overseas employee portal & admin approval screens", () => {
 		expect(screen.getByText("仅国内直连（个人节点不拦截）")).toBeTruthy();
 
 		const reasonBox = screen.getByPlaceholderText(/查阅海外技术文档/);
-		fireEvent.change(reasonBox, { target: { value: "需要查 GitHub 文档" } });
+		fireEvent.click(screen.getByLabelText(/遵义服务器/));
+		fireEvent.change(reasonBox, { target: { value: "需要查 GitHub 文档并连测试库" } });
 		fireEvent.click(screen.getByRole("button", { name: "提交开通申请" }));
 
 		expect(mockApplyMutate).toHaveBeenCalledTimes(1);
 		expect(mockApplyMutate.mock.calls[0][0]).toEqual({
 			device_ip: "192.168.10.55",
 			duration: "today",
-			reason: "需要查 GitHub 文档",
+			reason: "需要查 GitHub 文档并连测试库",
+			request_oversea: true,
+			request_zunyi_server: true,
 		});
 	});
 
@@ -167,6 +170,8 @@ describe("Overseas employee portal & admin approval screens", () => {
 					site: "遵义",
 					router_device: "zhuhailu",
 					requested_duration: "2h",
+					request_oversea: true,
+					request_zunyi_server: false,
 					reason: "临时调试",
 					status: "pending",
 					reviewed_by: "",
@@ -218,10 +223,14 @@ describe("Overseas employee portal & admin approval screens", () => {
 					site: "贵阳",
 					router_device: "guiyang",
 					grant_mode: "permanent",
+					allow_oversea: true,
 					enabled: false,
+					allow_zunyi_server: true,
+					zunyi_server_enabled: false,
 					revoked: false,
 					expires_at: "",
 					session_expires_at: "",
+					zunyi_session_expires_at: "",
 					approved_by: "admin",
 					approved_by_name: "管理员",
 					approval_note: "",
@@ -244,6 +253,18 @@ describe("Overseas employee portal & admin approval screens", () => {
 		expect(mockToggleMutate).toHaveBeenCalledWith(
 			{
 				device_ip: "192.168.10.55",
+				scope: "oversea",
+				enabled: true,
+				duration: "today",
+			},
+			expect.any(Object),
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "开启遵义服务器" }));
+		expect(mockToggleMutate).toHaveBeenCalledWith(
+			{
+				device_ip: "192.168.10.55",
+				scope: "zunyi_server",
 				enabled: true,
 				duration: "today",
 			},
@@ -273,7 +294,9 @@ describe("Overseas employee portal & admin approval screens", () => {
 						site: "贵阳",
 						router_device: "guiyang",
 						requested_duration: "today",
-						reason: "访问 Claude",
+						request_oversea: true,
+						request_zunyi_server: true,
+						reason: "访问 Claude 并连遵义服务器",
 						status: "pending",
 						reviewed_by: "",
 						reviewed_by_name: "",
@@ -299,7 +322,13 @@ describe("Overseas employee portal & admin approval screens", () => {
 		expect(mockReviewMutate).toHaveBeenCalledWith(
 			{
 				id: "req-999",
-				params: { approve: true, duration: "", note: "" },
+				params: {
+					approve: true,
+					duration: "",
+					note: "",
+					grant_oversea: true,
+					grant_zunyi_server: true,
+				},
 			},
 			expect.any(Object),
 		);

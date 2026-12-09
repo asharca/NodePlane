@@ -8,6 +8,7 @@ import {
 	LogOut,
 	Moon,
 	Power,
+	Server,
 	Shield,
 	Sun,
 	Undo2,
@@ -109,6 +110,13 @@ function fmtRemaining(iso: string): string {
 	return `剩余 ${days} 天 ${hrs % 24} 小时`;
 }
 
+function formatScopeText(oversea: boolean, zunyi: boolean): string {
+	if (oversea && zunyi) return "公司海外节点 + 遵义服务器";
+	if (oversea) return "公司海外节点";
+	if (zunyi) return "遵义服务器";
+	return "未选择";
+}
+
 export function PortalScreen() {
 	const navigate = useNavigate();
 	const qc = useQueryClient();
@@ -129,6 +137,9 @@ export function PortalScreen() {
 	const [deviceIP, setDeviceIP] = useState("");
 	const [applyDuration, setApplyDuration] = useState("today");
 	const [reason, setReason] = useState("");
+	const [requestOversea, setRequestOversea] = useState(true);
+	const [requestZunyiServer, setRequestZunyiServer] = useState(false);
+	const [suppApplyOpen, setSuppApplyOpen] = useState(false);
 	const [toggleDuration, setToggleDuration] = useState("today");
 
 	useEffect(() => {
@@ -174,6 +185,10 @@ export function PortalScreen() {
 			toast.error("请填写您的办公网设备 IP");
 			return;
 		}
+		if (!requestOversea && !requestZunyiServer) {
+			toast.error("请至少勾选一项需要申请的权限（公司海外节点或遵义服务器）");
+			return;
+		}
 		if (!reason.trim()) {
 			toast.error("请填写申请用途说明");
 			return;
@@ -183,11 +198,14 @@ export function PortalScreen() {
 				device_ip: targetIP,
 				duration: applyDuration,
 				reason: reason.trim(),
+				request_oversea: requestOversea,
+				request_zunyi_server: requestZunyiServer,
 			},
 			{
 				onSuccess: () => {
 					toast.success("已提交开通申请，请等待管理员审批");
 					setReason("");
+					setSuppApplyOpen(false);
 				},
 				onError: (err) => {
 					toast.error(isApiError(err) ? err.message : "提交申请失败");
@@ -196,19 +214,32 @@ export function PortalScreen() {
 		);
 	}
 
-	function handleToggle(grant: gateway.OverseaAccessGrant, nextEnabled: boolean, dur?: string) {
+	function handleToggle(
+		grant: gateway.OverseaAccessGrant,
+		scope: "oversea" | "zunyi_server",
+		nextEnabled: boolean,
+		dur?: string,
+	) {
+		const scopeName = scope === "zunyi_server" ? "遵义服务器" : "公司海外节点";
 		toggleMut.mutate(
 			{
 				device_ip: grant.device_ip,
+				scope,
 				enabled: nextEnabled,
-				duration: nextEnabled ? (dur || toggleDuration) : "",
+				duration: nextEnabled ? dur || toggleDuration : "",
 			},
 			{
 				onSuccess: (updated) => {
+					const active =
+						scope === "zunyi_server"
+							? updated.zunyi_server_enabled
+							: updated.enabled;
 					toast.success(
-						updated.enabled
-							? `已为 ${updated.device_ip} 开启公司海外节点`
-							: `已将 ${updated.device_ip} 切回仅国内直连`,
+						active
+							? `已为 ${updated.device_ip} 开启${scopeName}`
+							: scope === "zunyi_server"
+								? `已为 ${updated.device_ip} 关闭遵义服务器访问`
+								: `已将 ${updated.device_ip} 切回仅国内直连`,
 					);
 				},
 				onError: (err) => {
@@ -236,7 +267,22 @@ export function PortalScreen() {
 	const canToggleCurrentGrant = Boolean(
 		currentGrant && !currentGrant.revoked && !currentGrantExpired,
 	);
-	const isGrantActive = Boolean(canToggleCurrentGrant && currentGrant?.enabled);
+	const isOverseaActive = Boolean(
+		canToggleCurrentGrant && currentGrant?.allow_oversea && currentGrant?.enabled,
+	);
+	const isZunyiActive = Boolean(
+		canToggleCurrentGrant &&
+			currentGrant?.allow_zunyi_server &&
+			currentGrant?.zunyi_server_enabled,
+	);
+	const missingScopeLabel =
+		currentGrant && canToggleCurrentGrant
+			? !currentGrant.allow_zunyi_server
+				? "遵义服务器"
+				: !currentGrant.allow_oversea
+					? "公司海外节点"
+					: ""
+			: "";
 	const allowedToggleOptions = TOGGLE_DURATION_OPTIONS.filter((opt) => {
 		const maxOrder = GRANT_ORDER[currentGrant?.grant_mode ?? "today"] ?? 2;
 		const optOrder = GRANT_ORDER[opt.value] ?? 2;
@@ -330,10 +376,20 @@ export function PortalScreen() {
 								</div>
 
 								<div>
-									{isGrantActive ? (
+									{isOverseaActive && isZunyiActive ? (
+										<StatusBadge
+											tone="success"
+											label="海外 + 遵义服务器已开启"
+										/>
+									) : isOverseaActive ? (
 										<StatusBadge
 											tone="success"
 											label="已开启公司海外节点"
+										/>
+									) : isZunyiActive ? (
+										<StatusBadge
+											tone="success"
+											label="已开启遵义服务器"
 										/>
 									) : pendingReq ? (
 										<StatusBadge tone="warning" label="申请审批中" />
@@ -350,7 +406,7 @@ export function PortalScreen() {
 									) : currentGrant ? (
 										<StatusBadge
 											tone="neutral"
-											label="当前仅国内直连（个人节点不拦截）"
+											label="当前受限（仅国内直连）"
 										/>
 									) : (
 										<StatusBadge
@@ -365,74 +421,296 @@ export function PortalScreen() {
 							<div className="mt-5">
 								{canToggleCurrentGrant && currentGrant ? (
 									<div className="space-y-4">
-										<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
-											<div className="space-y-1">
-												<div className="flex items-center gap-2 text-sm font-medium">
-													<Globe className="size-4 text-primary" />
-													{isGrantActive
-														? "公司海外节点已启用"
-														: "当前已切回国内直连（公司海外通道已暂停）"}
-												</div>
-												<p className="text-xs text-muted-foreground">
-													授权上限：
-													{DURATION_LABELS[currentGrant.grant_mode] ??
-														currentGrant.grant_mode}
-													{currentGrant.expires_at
-														? ` · 授权截止 ${fmtDateTime(currentGrant.expires_at)}`
-														: ""}
-												</p>
-												{isGrantActive && (
-													<p className="text-xs text-primary">
-														<Clock className="mr-1 inline size-3.5" />
-														{fmtRemaining(currentGrant.session_expires_at)}
-														{currentGrant.session_expires_at
-															? `（将于 ${fmtDateTime(currentGrant.session_expires_at)} 自动切回国内直连）`
+										{currentGrant.allow_oversea && (
+											<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
+												<div className="space-y-1">
+													<div className="flex items-center gap-2 text-sm font-medium">
+														<Globe className="size-4 text-primary" />
+														{isOverseaActive
+															? "公司海外节点已启用"
+															: "当前已切回国内直连（公司海外通道已暂停）"}
+													</div>
+													<p className="text-xs text-muted-foreground">
+														授权上限：
+														{DURATION_LABELS[currentGrant.grant_mode] ??
+															currentGrant.grant_mode}
+														{currentGrant.expires_at
+															? ` · 授权截止 ${fmtDateTime(currentGrant.expires_at)}`
 															: ""}
 													</p>
-												)}
-												{!currentGrant.ros_synced &&
-													currentGrant.ros_sync_error && (
-														<p className="text-xs text-danger">
-															路由器同步异常：{currentGrant.ros_sync_error}
+													{isOverseaActive && (
+														<p className="text-xs text-primary">
+															<Clock className="mr-1 inline size-3.5" />
+															{fmtRemaining(currentGrant.session_expires_at)}
+															{currentGrant.session_expires_at
+																? `（将于 ${fmtDateTime(currentGrant.session_expires_at)} 自动切回国内直连）`
+																: ""}
 														</p>
 													)}
-											</div>
+												</div>
 
-											<div className="flex flex-wrap items-center gap-2">
-												{!isGrantActive &&
-													allowedToggleOptions.length > 0 && (
-														<div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
-															{allowedToggleOptions.map((opt) => (
-																<button
-																	key={opt.value}
-																	type="button"
-																	onClick={() => setToggleDuration(opt.value)}
-																	className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-																		toggleDuration === opt.value
-																			? "bg-primary text-primary-foreground"
-																			: "text-muted-foreground hover:text-foreground"
-																	}`}
-																>
-																	{opt.label}
-																</button>
-															))}
-														</div>
-													)}
-												<Button
-													size="lg"
-													variant={isGrantActive ? "outline" : "default"}
-													loading={toggleMut.isPending}
-													onClick={() =>
-														handleToggle(currentGrant, !isGrantActive)
-													}
-												>
-													<Power className="size-4" />
-													{isGrantActive
-														? "切回仅国内直连"
-														: "开启公司海外节点"}
-												</Button>
+												<div className="flex flex-wrap items-center gap-2">
+													{!isOverseaActive &&
+														allowedToggleOptions.length > 0 && (
+															<div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
+																{allowedToggleOptions.map((opt) => (
+																	<button
+																		key={opt.value}
+																		type="button"
+																		onClick={() => setToggleDuration(opt.value)}
+																		className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+																			toggleDuration === opt.value
+																				? "bg-primary text-primary-foreground"
+																				: "text-muted-foreground hover:text-foreground"
+																		}`}
+																	>
+																		{opt.label}
+																	</button>
+																))}
+															</div>
+														)}
+													<Button
+														size="lg"
+														variant={isOverseaActive ? "outline" : "default"}
+														loading={toggleMut.isPending}
+														onClick={() =>
+															handleToggle(
+																currentGrant,
+																"oversea",
+																!isOverseaActive,
+															)
+														}
+													>
+														<Power className="size-4" />
+														{isOverseaActive
+															? "切回仅国内直连"
+															: "开启公司海外节点"}
+													</Button>
+												</div>
 											</div>
-										</div>
+										)}
+
+										{currentGrant.allow_zunyi_server && (
+											<div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-muted/20 p-4">
+												<div className="space-y-1">
+													<div className="flex items-center gap-2 text-sm font-medium">
+														<Server className="size-4 text-primary" />
+														{isZunyiActive
+															? "遵义服务器访问已启用"
+															: "遵义服务器访问当前已关闭"}
+													</div>
+													<p className="text-xs text-muted-foreground">
+														范围：遵义内网服务器资源（10.0.x.x）；公司 Web 门户与 SSO 始终直连不受影响。
+													</p>
+													{isZunyiActive && (
+														<p className="text-xs text-primary">
+															<Clock className="mr-1 inline size-3.5" />
+															{fmtRemaining(currentGrant.zunyi_session_expires_at)}
+															{currentGrant.zunyi_session_expires_at
+																? `（将于 ${fmtDateTime(currentGrant.zunyi_session_expires_at)} 自动关闭）`
+																: ""}
+														</p>
+													)}
+												</div>
+
+												<div className="flex flex-wrap items-center gap-2">
+													{!isZunyiActive &&
+														allowedToggleOptions.length > 0 && (
+															<div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
+																{allowedToggleOptions.map((opt) => (
+																	<button
+																		key={opt.value}
+																		type="button"
+																		onClick={() => setToggleDuration(opt.value)}
+																		className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+																			toggleDuration === opt.value
+																				? "bg-primary text-primary-foreground"
+																				: "text-muted-foreground hover:text-foreground"
+																		}`}
+																	>
+																		{opt.label}
+																	</button>
+																))}
+															</div>
+														)}
+													<Button
+														size="lg"
+														variant={isZunyiActive ? "outline" : "default"}
+														loading={toggleMut.isPending}
+														onClick={() =>
+															handleToggle(
+																currentGrant,
+																"zunyi_server",
+																!isZunyiActive,
+															)
+														}
+													>
+														<Power className="size-4" />
+														{isZunyiActive
+															? "关闭遵义服务器"
+															: "开启遵义服务器"}
+													</Button>
+												</div>
+											</div>
+										)}
+
+										{!currentGrant.ros_synced && currentGrant.ros_sync_error && (
+											<p className="text-xs text-danger">
+												路由器同步异常：{currentGrant.ros_sync_error}
+											</p>
+										)}
+
+										{pendingReq ? (
+											<Alert variant="warning">
+												<AlertIcon>
+													<Clock className="size-4" />
+												</AlertIcon>
+												<AlertContent>
+													<AlertTitle>权限增补申请审批中</AlertTitle>
+													<AlertDescription className="mt-1 space-y-1 text-xs">
+														<p>
+															申请范围：
+															<strong className="text-foreground">
+																{formatScopeText(
+																	pendingReq.request_oversea,
+																	pendingReq.request_zunyi_server,
+																)}
+															</strong>{" "}
+															· 申请时长：
+															{DURATION_LABELS[pendingReq.requested_duration] ??
+																pendingReq.requested_duration}
+														</p>
+														<p>申请用途：{pendingReq.reason}</p>
+														<div className="pt-2">
+															<Button
+																size="sm"
+																variant="outline"
+																loading={cancelMut.isPending}
+																onClick={() => handleCancel(pendingReq.id)}
+															>
+																<Undo2 className="size-3.5" />
+																撤回申请
+															</Button>
+														</div>
+													</AlertDescription>
+												</AlertContent>
+											</Alert>
+										) : (
+											missingScopeLabel && (
+												<div className="rounded-xl border border-dashed border-border p-3.5">
+													{!suppApplyOpen ? (
+														<div className="flex flex-wrap items-center justify-between gap-2">
+															<span className="text-xs text-muted-foreground">
+																当前设备尚未获批「{missingScopeLabel}」权限，如需访问可补充提交申请。
+															</span>
+															<Button
+																size="sm"
+																variant="outline"
+																onClick={() => {
+																	setRequestOversea(!currentGrant.allow_oversea);
+																	setRequestZunyiServer(
+																		!currentGrant.allow_zunyi_server,
+																	);
+																	setSuppApplyOpen(true);
+																}}
+															>
+																补充申请{missingScopeLabel}
+															</Button>
+														</div>
+													) : (
+														<form onSubmit={handleApply} className="space-y-3">
+															<div className="flex items-center justify-between">
+																<span className="text-sm font-medium">
+																	补充申请权限
+																</span>
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="ghost"
+																	onClick={() => setSuppApplyOpen(false)}
+																>
+																	收起
+																</Button>
+															</div>
+															<div className="grid gap-2 sm:grid-cols-2">
+																<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background p-3 text-xs">
+																	<input
+																		type="checkbox"
+																		checked={requestOversea}
+																		onChange={(e) =>
+																			setRequestOversea(e.target.checked)
+																		}
+																		className="mt-0.5 size-4 accent-primary"
+																	/>
+																	<div>
+																		<p className="font-medium text-foreground">
+																			公司海外节点
+																		</p>
+																		<p className="text-muted-foreground">
+																			海外技术文档、GitHub、AI 工具等
+																		</p>
+																	</div>
+																</label>
+																<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background p-3 text-xs">
+																	<input
+																		type="checkbox"
+																		checked={requestZunyiServer}
+																		onChange={(e) =>
+																			setRequestZunyiServer(e.target.checked)
+																		}
+																		className="mt-0.5 size-4 accent-primary"
+																	/>
+																	<div>
+																		<p className="font-medium text-foreground">
+																			遵义服务器
+																		</p>
+																		<p className="text-muted-foreground">
+																			遵义内网服务器 SSH、数据库、运维端口
+																		</p>
+																	</div>
+																</label>
+															</div>
+															<div className="flex flex-wrap items-center gap-1.5">
+																{DURATION_OPTIONS.map((opt) => (
+																	<Button
+																		key={opt.value}
+																		type="button"
+																		size="sm"
+																		variant={
+																			applyDuration === opt.value
+																				? "default"
+																				: "outline"
+																		}
+																		onClick={() => setApplyDuration(opt.value)}
+																	>
+																		{opt.label}
+																	</Button>
+																))}
+															</div>
+															<Textarea
+																label="申请用途说明"
+																rows={2}
+																value={reason}
+																placeholder="请说明需补充开通的业务用途"
+																onChange={(e) => setReason(e.target.value)}
+																required
+															/>
+															<div className="flex justify-end">
+																<Button
+																	type="submit"
+																	size="sm"
+																	loading={applyMut.isPending}
+																>
+																	<CheckCircle2 className="size-3.5" />
+																	提交补充申请
+																</Button>
+															</div>
+														</form>
+													)}
+												</div>
+											)
+										)}
+
 										<p className="text-xs text-muted-foreground">
 											提示：日常仅访问国内网站或使用自备个人代理时，保持「仅国内直连」即可，公司网络不会拦截任何自用节点。
 										</p>
@@ -447,7 +725,14 @@ export function PortalScreen() {
 											<AlertDescription className="mt-1 space-y-1 text-xs">
 												<p>
 													申请设备：<span className="font-mono">{pendingReq.device_ip}</span>
-													（{pendingReq.site}） · 申请时长：
+													（{pendingReq.site}） · 申请范围：
+													<strong className="text-foreground">
+														{formatScopeText(
+															pendingReq.request_oversea,
+															pendingReq.request_zunyi_server,
+														)}
+													</strong>{" "}
+													· 申请时长：
 													{DURATION_LABELS[pendingReq.requested_duration] ??
 														pendingReq.requested_duration}
 												</p>
@@ -477,11 +762,11 @@ export function PortalScreen() {
 												<AlertContent>
 													<AlertTitle>
 														{currentGrant.revoked
-															? "该设备原有海外访问授权已被管理员收回"
-															: "该设备原有海外访问授权已过期"}
+															? "该设备原有访问授权已被管理员收回"
+															: "该设备原有访问授权已过期"}
 													</AlertTitle>
 													<AlertDescription className="text-xs">
-														当前已恢复为仅国内直连（个人自备节点不受影响）。如需继续使用公司海外节点，请在下方重新提交开通申请。
+														当前已恢复为默认受限状态（个人自备节点不受影响）。如需继续使用公司海外节点或遵义服务器，请在下方重新提交开通申请。
 													</AlertDescription>
 												</AlertContent>
 											</Alert>
@@ -497,6 +782,50 @@ export function PortalScreen() {
 												</AlertContent>
 											</Alert>
 										)}
+
+										<div className="grid gap-2 text-sm">
+											<span className="font-medium leading-5">
+												选择需要申请的权限范围（可多选）
+											</span>
+											<div className="grid gap-3 sm:grid-cols-2">
+												<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs">
+													<input
+														type="checkbox"
+														checked={requestOversea}
+														onChange={(e) =>
+															setRequestOversea(e.target.checked)
+														}
+														className="mt-0.5 size-4 accent-primary"
+													/>
+													<div>
+														<p className="font-medium text-foreground">
+															公司海外节点
+														</p>
+														<p className="text-muted-foreground">
+															查阅海外技术文档、GitHub、AI 工具等
+														</p>
+													</div>
+												</label>
+												<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs">
+													<input
+														type="checkbox"
+														checked={requestZunyiServer}
+														onChange={(e) =>
+															setRequestZunyiServer(e.target.checked)
+														}
+														className="mt-0.5 size-4 accent-primary"
+													/>
+													<div>
+														<p className="font-medium text-foreground">
+															遵义服务器
+														</p>
+														<p className="text-muted-foreground">
+															连接遵义内网服务器 SSH、数据库与运维服务
+														</p>
+													</div>
+												</label>
+											</div>
+										</div>
 
 										<div className="grid gap-4 sm:grid-cols-2">
 											<Input
@@ -534,14 +863,14 @@ export function PortalScreen() {
 											label="申请用途说明"
 											rows={2}
 											value={reason}
-											placeholder="请简要说明需要访问公司海外节点的原因（如查阅海外技术文档、GitHub、AI 工具等）"
+											placeholder="请简要说明需要访问公司海外节点或遵义服务器的原因（如查阅海外技术文档、GitHub、连接测试库等）"
 											onChange={(e) => setReason(e.target.value)}
 											required
 										/>
 
 										<div className="flex flex-wrap items-center justify-between gap-3">
 											<p className="text-xs text-muted-foreground">
-												审批通过后，您可以随时在本页一键开启或切回仅国内直连；个人自备节点不受影响。
+												审批通过后，您可以随时在本页按需开启或关闭各权限；个人自备节点不受影响。
 											</p>
 											<Button
 												type="submit"
@@ -575,7 +904,7 @@ export function PortalScreen() {
 												className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
 											>
 												<div className="min-w-0">
-													<div className="flex items-center gap-1.5">
+													<div className="flex flex-wrap items-center gap-1.5">
 														<span className="font-mono text-sm font-medium">
 															{g.device_ip}
 														</span>
@@ -586,10 +915,22 @@ export function PortalScreen() {
 															<Badge tone="danger">已收回</Badge>
 														) : gExpired ? (
 															<Badge tone="neutral">已过期</Badge>
-														) : g.enabled ? (
-															<Badge tone="success">已开启</Badge>
 														) : (
-															<Badge tone="neutral">国内直连</Badge>
+															<>
+																{g.allow_oversea && (
+																	<Badge tone={g.enabled ? "success" : "neutral"}>
+																		海外：{g.enabled ? "开启" : "关闭"}
+																	</Badge>
+																)}
+																{g.allow_zunyi_server && (
+																	<Badge
+																		tone={g.zunyi_server_enabled ? "success" : "neutral"}
+																	>
+																		遵义服务器：
+																		{g.zunyi_server_enabled ? "开启" : "关闭"}
+																	</Badge>
+																)}
+															</>
 														)}
 													</div>
 													<p className="mt-1 text-xs text-muted-foreground">
@@ -597,27 +938,67 @@ export function PortalScreen() {
 														{gExpired
 															? " · 授权已过期"
 															: g.enabled && g.session_expires_at
-																? ` · ${fmtRemaining(g.session_expires_at)}`
-																: ""}
+																? ` · 海外 ${fmtRemaining(g.session_expires_at)}`
+																: g.zunyi_server_enabled && g.zunyi_session_expires_at
+																	? ` · 服务器 ${fmtRemaining(g.zunyi_session_expires_at)}`
+																	: ""}
 													</p>
 												</div>
 												{!g.revoked && (
-													<Button
-														size="sm"
-														variant={g.enabled && !gExpired ? "outline" : "default"}
-														disabled={toggleMut.isPending || !canToggleRow}
-														onClick={() =>
-															handleToggle(
-																g,
-																!g.enabled,
-																g.grant_mode === "permanent"
-																	? "today"
-																	: g.grant_mode,
-															)
-														}
-													>
-														{gExpired ? "已过期" : g.enabled ? "关闭" : "开启"}
-													</Button>
+													<div className="flex flex-wrap items-center gap-1.5">
+														{g.allow_oversea && (
+															<Button
+																size="sm"
+																variant={
+																	g.enabled && !gExpired ? "outline" : "default"
+																}
+																disabled={toggleMut.isPending || !canToggleRow}
+																onClick={() =>
+																	handleToggle(
+																		g,
+																		"oversea",
+																		!g.enabled,
+																		g.grant_mode === "permanent"
+																			? "today"
+																			: g.grant_mode,
+																	)
+																}
+															>
+																{gExpired
+																	? "已过期"
+																	: g.enabled
+																		? "关闭海外"
+																		: "开启海外"}
+															</Button>
+														)}
+														{g.allow_zunyi_server && (
+															<Button
+																size="sm"
+																variant={
+																	g.zunyi_server_enabled && !gExpired
+																		? "outline"
+																		: "default"
+																}
+																disabled={toggleMut.isPending || !canToggleRow}
+																onClick={() =>
+																	handleToggle(
+																		g,
+																		"zunyi_server",
+																		!g.zunyi_server_enabled,
+																		g.grant_mode === "permanent"
+																			? "today"
+																			: g.grant_mode,
+																	)
+																}
+															>
+																{gExpired
+																	? "已过期"
+																	: g.zunyi_server_enabled
+																		? "关闭服务器"
+																		: "开启服务器"}
+															</Button>
+														)}
+													</div>
 												)}
 											</div>
 											);
@@ -651,7 +1032,8 @@ export function PortalScreen() {
 														<Badge tone={st.tone}>{st.label}</Badge>
 													</div>
 													<p className="mt-1 text-muted-foreground">
-														时长：{DURATION_LABELS[r.requested_duration] ?? r.requested_duration} · {r.reason}
+														范围：{formatScopeText(r.request_oversea, r.request_zunyi_server)} · 时长：
+														{DURATION_LABELS[r.requested_duration] ?? r.requested_duration} · {r.reason}
 													</p>
 													{r.review_note && (
 														<p className="mt-1 text-foreground">

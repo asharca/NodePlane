@@ -90,12 +90,17 @@ export function OverseaAccessScreen() {
 	const [reviewDurations, setReviewDurations] = useState<Record<string, string>>(
 		{},
 	);
+	const [reviewScopes, setReviewScopes] = useState<
+		Record<string, { oversea: boolean; zunyi: boolean }>
+	>({});
 
 	// Direct grant modal
 	const [grantOpen, setGrantOpen] = useState(false);
 	const [grantIP, setGrantIP] = useState("");
 	const [grantOwner, setGrantOwner] = useState("");
 	const [grantDuration, setGrantDuration] = useState("today");
+	const [grantAllowOversea, setGrantAllowOversea] = useState(true);
+	const [grantAllowZunyi, setGrantAllowZunyi] = useState(false);
 	const [grantEnabled, setGrantEnabled] = useState(true);
 	const [grantNote, setGrantNote] = useState("");
 
@@ -110,7 +115,21 @@ export function OverseaAccessScreen() {
 	const grants = Array.isArray(data?.grants) ? data.grants : [];
 	const auditLogs = Array.isArray(data?.audit_logs) ? data.audit_logs : [];
 
+	function getReqScopes(req: gateway.OverseaAccessRequest) {
+		return (
+			reviewScopes[req.id] ?? {
+				oversea: req.request_oversea,
+				zunyi: req.request_zunyi_server,
+			}
+		);
+	}
+
 	function handleReview(req: gateway.OverseaAccessRequest, approve: boolean) {
+		const scopes = getReqScopes(req);
+		if (approve && !scopes.oversea && !scopes.zunyi) {
+			toast.error("请至少保留一项授权范围（海外节点或遵义服务器）");
+			return;
+		}
 		reviewMut.mutate(
 			{
 				id: req.id,
@@ -118,6 +137,8 @@ export function OverseaAccessScreen() {
 					approve,
 					duration: approve ? (reviewDurations[req.id] ?? "") : "",
 					note: reviewNotes[req.id] ?? "",
+					grant_oversea: approve ? scopes.oversea : false,
+					grant_zunyi_server: approve ? scopes.zunyi : false,
 				},
 			},
 			{
@@ -141,11 +162,18 @@ export function OverseaAccessScreen() {
 			toast.error("请输入内网设备 IP");
 			return;
 		}
+		if (!grantAllowOversea && !grantAllowZunyi) {
+			toast.error("请至少勾选一项授权范围（海外节点或遵义服务器）");
+			return;
+		}
 		grantMut.mutate(
 			{
 				device_ip: grantIP.trim(),
 				duration: grantDuration,
-				enabled: grantEnabled,
+				allow_oversea: grantAllowOversea,
+				enabled: grantAllowOversea && grantEnabled,
+				allow_zunyi_server: grantAllowZunyi,
+				zunyi_server_enabled: grantAllowZunyi && grantEnabled,
 				user_name: grantOwner.trim(),
 				note: grantNote.trim(),
 			},
@@ -174,17 +202,25 @@ export function OverseaAccessScreen() {
 		});
 	}
 
-	function handleAdminToggle(g: gateway.OverseaAccessGrant, nextEnabled: boolean) {
+	function handleAdminToggle(
+		g: gateway.OverseaAccessGrant,
+		scope: "oversea" | "zunyi_server",
+		nextEnabled: boolean,
+	) {
+		const scopeLabel = scope === "zunyi_server" ? "遵义服务器" : "海外节点";
 		toggleMut.mutate(
 			{
 				device_ip: g.device_ip,
+				scope,
 				enabled: nextEnabled,
 				duration: nextEnabled ? g.grant_mode : "",
 			},
 			{
 				onSuccess: () =>
 					toast.success(
-						nextEnabled ? `已开启 ${g.device_ip}` : `已关闭 ${g.device_ip}`,
+						nextEnabled
+							? `已开启 ${g.device_ip} ${scopeLabel}`
+							: `已关闭 ${g.device_ip} ${scopeLabel}`,
 					),
 				onError: (err) =>
 					toast.error(isApiError(err) ? err.message : "切换失败"),
@@ -208,8 +244,8 @@ export function OverseaAccessScreen() {
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-7xl pb-12">
 				<PageHeader
-					title="公司海外节点自助准入与审批"
-					description="管理员工自助提交的海外加速申请、设备白名单授权状态，并实时同步至贵阳 (guiyang) 与遵义 (zhuhailu) RouterOS。"
+					title="公司网络准入自助与审批"
+					description="管理员工自助提交的「公司海外节点」与「遵义服务器」访问申请及白名单状态，实时同步至 RouterOS。"
 					actions={
 						<div className="flex flex-wrap items-center gap-2">
 							<Button
@@ -234,11 +270,11 @@ export function OverseaAccessScreen() {
 						<ShieldCheck className="size-4" />
 					</AlertIcon>
 					<AlertContent>
-						<AlertTitle>阶段一灰度模式运行中（零扰动）</AlertTitle>
+						<AlertTitle>灰度准入控制运行中（OVERSEA-PORTAL-USERS / ZUNYI-SERVER-USERS）</AlertTitle>
 						<AlertDescription className="text-xs">
-							当前所有批准/开启状态仅写入 RouterOS 的{" "}
-							<code className="font-mono">OVERSEA-PORTAL-USERS</code>{" "}
-							地址列表，尚未切换现有全员办公网段分流规则；可先用「直接授权设备」添加单台测试机验证生效后，再切全网默认仅国内直连。
+							所有批准/开启状态会按范围分别写入 RouterOS 的{" "}
+							<code className="font-mono">OVERSEA-PORTAL-USERS</code>（海外节点）与{" "}
+							<code className="font-mono">ZUNYI-SERVER-USERS</code>（遵义服务器）地址列表，仅对已接入灰度防火墙链的测试设备拦截放行，不影响其余办公网段。
 						</AlertDescription>
 					</AlertContent>
 				</Alert>
@@ -336,7 +372,9 @@ export function OverseaAccessScreen() {
 									<EmptyState title="当前暂无待审批的海外加速申请" />
 								) : (
 									<div className="space-y-3">
-										{pending.map((r) => (
+										{pending.map((r) => {
+											const sc = getReqScopes(r);
+											return (
 											<div
 												key={r.id}
 												className="rounded-xl border border-border p-4"
@@ -356,6 +394,12 @@ export function OverseaAccessScreen() {
 															<span className="font-mono text-xs text-muted-foreground">
 																{r.device_ip}
 															</span>
+															{r.request_oversea && (
+																<Badge tone="neutral">申请：海外节点</Badge>
+															)}
+															{r.request_zunyi_server && (
+																<Badge tone="neutral">申请：遵义服务器</Badge>
+															)}
 														</div>
 														<p className="text-xs text-muted-foreground">
 															申请时长：
@@ -369,6 +413,42 @@ export function OverseaAccessScreen() {
 													</div>
 
 													<div className="flex flex-col gap-2 sm:items-end">
+														<div className="flex flex-wrap items-center gap-3 text-xs">
+															<label className="flex cursor-pointer items-center gap-1.5">
+																<input
+																	type="checkbox"
+																	checked={sc.oversea}
+																	onChange={(e) =>
+																		setReviewScopes((prev) => ({
+																			...prev,
+																			[r.id]: {
+																				...sc,
+																				oversea: e.target.checked,
+																			},
+																		}))
+																	}
+																	className="size-3.5 accent-primary"
+																/>
+																<span>批海外节点</span>
+															</label>
+															<label className="flex cursor-pointer items-center gap-1.5">
+																<input
+																	type="checkbox"
+																	checked={sc.zunyi}
+																	onChange={(e) =>
+																		setReviewScopes((prev) => ({
+																			...prev,
+																			[r.id]: {
+																				...sc,
+																				zunyi: e.target.checked,
+																			},
+																		}))
+																	}
+																	className="size-3.5 accent-primary"
+																/>
+																<span>批遵义服务器</span>
+															</label>
+														</div>
 														<div className="flex flex-wrap items-center gap-2">
 															<select
 																aria-label="审批授权时长"
@@ -423,7 +503,8 @@ export function OverseaAccessScreen() {
 													</div>
 												</div>
 											</div>
-										))}
+											);
+										})}
 									</div>
 								)}
 
@@ -439,6 +520,7 @@ export function OverseaAccessScreen() {
 														<th className="px-3 py-2 font-medium">申请人</th>
 														<th className="px-3 py-2 font-medium">设备 IP</th>
 														<th className="px-3 py-2 font-medium">站点</th>
+														<th className="px-3 py-2 font-medium">申请范围</th>
 														<th className="px-3 py-2 font-medium">申请时长</th>
 														<th className="px-3 py-2 font-medium">状态</th>
 														<th className="px-3 py-2 font-medium">审批人 / 备注</th>
@@ -453,6 +535,16 @@ export function OverseaAccessScreen() {
 															</td>
 															<td className="px-3 py-2 font-mono">{r.device_ip}</td>
 															<td className="px-3 py-2">{r.site}</td>
+															<td className="px-3 py-2">
+																<div className="flex flex-wrap gap-1">
+																	{r.request_oversea && (
+																		<Badge tone="neutral">海外</Badge>
+																	)}
+																	{r.request_zunyi_server && (
+																		<Badge tone="neutral">遵义服务器</Badge>
+																	)}
+																</div>
+															</td>
 															<td className="px-3 py-2">
 																{DURATION_LABELS[r.requested_duration] ??
 																	r.requested_duration}
@@ -523,10 +615,25 @@ export function OverseaAccessScreen() {
 													<td className="px-3 py-2">
 														{g.revoked ? (
 															<Badge tone="danger">已收回</Badge>
-														) : g.enabled ? (
-															<Badge tone="success">已开启</Badge>
 														) : (
-															<Badge tone="neutral">国内直连</Badge>
+															<div className="flex flex-wrap gap-1">
+																{g.allow_oversea && (
+																	<Badge tone={g.enabled ? "success" : "neutral"}>
+																		海外：{g.enabled ? "开启" : "关闭"}
+																	</Badge>
+																)}
+																{g.allow_zunyi_server && (
+																	<Badge
+																		tone={
+																			g.zunyi_server_enabled
+																				? "success"
+																				: "neutral"
+																		}
+																	>
+																		遵义：{g.zunyi_server_enabled ? "开启" : "关闭"}
+																	</Badge>
+																)}
+															</div>
 														)}
 													</td>
 													<td className="px-3 py-2">
@@ -539,20 +646,50 @@ export function OverseaAccessScreen() {
 														)}
 													</td>
 													<td className="px-3 py-2 tabular-nums text-muted-foreground">
-														{fmtDateTime(g.session_expires_at || g.expires_at)}
+														{fmtDateTime(
+															g.session_expires_at ||
+																g.zunyi_session_expires_at ||
+																g.expires_at,
+														)}
 													</td>
 													<td className="px-3 py-2 text-right">
-														<div className="inline-flex items-center gap-1.5">
+														<div className="inline-flex flex-wrap items-center justify-end gap-1.5">
 															{!g.revoked && (
 																<>
-																	<Button
-																		size="sm"
-																		variant="outline"
-																		disabled={toggleMut.isPending}
-																		onClick={() => handleAdminToggle(g, !g.enabled)}
-																	>
-																		{g.enabled ? "关闭" : "开启"}
-																	</Button>
+																	{g.allow_oversea && (
+																		<Button
+																			size="sm"
+																			variant="outline"
+																			disabled={toggleMut.isPending}
+																			onClick={() =>
+																				handleAdminToggle(
+																					g,
+																					"oversea",
+																					!g.enabled,
+																				)
+																			}
+																		>
+																			{g.enabled ? "海外关" : "海外开"}
+																		</Button>
+																	)}
+																	{g.allow_zunyi_server && (
+																		<Button
+																			size="sm"
+																			variant="outline"
+																			disabled={toggleMut.isPending}
+																			onClick={() =>
+																				handleAdminToggle(
+																					g,
+																					"zunyi_server",
+																					!g.zunyi_server_enabled,
+																				)
+																			}
+																		>
+																			{g.zunyi_server_enabled
+																				? "服务器关"
+																				: "服务器开"}
+																		</Button>
+																	)}
 																	<Button
 																		size="sm"
 																		variant="outline"
@@ -616,7 +753,8 @@ export function OverseaAccessScreen() {
 						<DialogTitle>直接授权设备（支持单 IP 灰度验证）</DialogTitle>
 						<DialogDescription>
 							无需员工申请，直接将贵阳或遵义内网设备加入 RouterOS{" "}
-							<code className="font-mono">OVERSEA-PORTAL-USERS</code> 列表。
+							<code className="font-mono">OVERSEA-PORTAL-USERS</code> 或{" "}
+							<code className="font-mono">ZUNYI-SERVER-USERS</code> 列表。
 						</DialogDescription>
 						<form onSubmit={handleCreateGrant} className="mt-4 space-y-4">
 							<Input
@@ -632,6 +770,29 @@ export function OverseaAccessScreen() {
 								value={grantOwner}
 								onChange={(e) => setGrantOwner(e.target.value)}
 							/>
+							<div className="grid gap-2 text-sm">
+								<span className="font-medium">授权范围</span>
+								<div className="flex flex-wrap gap-4 text-xs">
+									<label className="flex cursor-pointer items-center gap-2">
+										<input
+											type="checkbox"
+											checked={grantAllowOversea}
+											onChange={(e) => setGrantAllowOversea(e.target.checked)}
+											className="size-4 accent-primary"
+										/>
+										<span>公司海外节点</span>
+									</label>
+									<label className="flex cursor-pointer items-center gap-2">
+										<input
+											type="checkbox"
+											checked={grantAllowZunyi}
+											onChange={(e) => setGrantAllowZunyi(e.target.checked)}
+											className="size-4 accent-primary"
+										/>
+										<span>遵义服务器</span>
+									</label>
+								</div>
+							</div>
 							<div className="grid gap-2 text-sm">
 								<span className="font-medium">授权时长</span>
 								<div className="flex flex-wrap gap-1.5">

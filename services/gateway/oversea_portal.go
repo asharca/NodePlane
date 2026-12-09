@@ -15,7 +15,10 @@ import (
 	authsvc "subs-check-re/services/auth"
 )
 
-const overseaPortalROSList = "OVERSEA-PORTAL-USERS"
+const (
+	overseaPortalROSList = "OVERSEA-PORTAL-USERS"
+	zunyiServerROSList   = "ZUNYI-SERVER-USERS"
+)
 
 var (
 	guiyangOfficePrefixes = []netip.Prefix{
@@ -55,8 +58,8 @@ var (
 )
 
 var (
-	syncOverseaIPToROSFn     = syncOverseaIPToROS
-	removeOverseaIPFromROSFn = removeOverseaIPFromROS
+	syncIPToROSListFn     = syncIPToROSList
+	removeIPFromROSListFn = removeIPFromROSList
 )
 
 func requireAdminUser() (*authsvc.UserClaims, error) {
@@ -202,7 +205,53 @@ func sanitizeROSComment(s string) string {
 	return "NP-PORTAL:" + b.String()
 }
 
-func syncOverseaIPToROS(ctx context.Context, routerDevice, ip, comment string, exp *time.Time) error {
+func isValidPortalROSList(listName string) bool {
+	return listName == overseaPortalROSList || listName == zunyiServerROSList
+}
+
+func higherGrantMode(a, b string) string {
+	rank := map[string]int{"2h": 1, "today": 2, "7d": 3, "permanent": 4}
+	if rank[b] > rank[a] {
+		return b
+	}
+	if a != "" {
+		return a
+	}
+	if b != "" {
+		return b
+	}
+	return "today"
+}
+
+func maxExpiry(a, b *time.Time) *time.Time {
+	if a == nil || b == nil {
+		return nil
+	}
+	if a.After(*b) {
+		t := *a
+		return &t
+	}
+	t := *b
+	return &t
+}
+
+func formatScopeLabels(oversea, zunyi bool) string {
+	switch {
+	case oversea && zunyi:
+		return "海外节点 + 遵义服务器"
+	case oversea:
+		return "海外节点"
+	case zunyi:
+		return "遵义服务器"
+	default:
+		return "无"
+	}
+}
+
+func syncIPToROSList(ctx context.Context, routerDevice, listName, ip, comment string, exp *time.Time) error {
+	if !isValidPortalROSList(listName) {
+		return fmt.Errorf("invalid ROS address-list: %s", listName)
+	}
 	cfg := loadRouterOSMCPConfig()
 	if cfg.URL == "" {
 		return fmt.Errorf("ROUTEROS_MCP_URL 未配置")
@@ -218,7 +267,7 @@ func syncOverseaIPToROS(ctx context.Context, routerDevice, ip, comment string, e
 	safeIP := addr.String()
 	safeComment := sanitizeROSComment(comment)
 
-	removeCmd := fmt.Sprintf(`/ip/firewall/address-list/remove [find list=%s address=%s]`, overseaPortalROSList, safeIP)
+	removeCmd := fmt.Sprintf(`/ip/firewall/address-list/remove [find list=%s address=%s]`, listName, safeIP)
 	_, _ = callRouterOSMCPExecute(ctx, cfg, routerDevice, removeCmd)
 
 	var addCmd string
@@ -228,16 +277,19 @@ func syncOverseaIPToROS(ctx context.Context, routerDevice, ip, comment string, e
 			secs = 60
 		}
 		addCmd = fmt.Sprintf(`/ip/firewall/address-list/add list=%s address=%s timeout=%ds comment="%s"`,
-			overseaPortalROSList, safeIP, secs, safeComment)
+			listName, safeIP, secs, safeComment)
 	} else {
 		addCmd = fmt.Sprintf(`/ip/firewall/address-list/add list=%s address=%s comment="%s"`,
-			overseaPortalROSList, safeIP, safeComment)
+			listName, safeIP, safeComment)
 	}
 	_, err = callRouterOSMCPExecute(ctx, cfg, routerDevice, addCmd)
 	return err
 }
 
-func removeOverseaIPFromROS(ctx context.Context, routerDevice, ip string) error {
+func removeIPFromROSList(ctx context.Context, routerDevice, listName, ip string) error {
+	if !isValidPortalROSList(listName) {
+		return fmt.Errorf("invalid ROS address-list: %s", listName)
+	}
 	cfg := loadRouterOSMCPConfig()
 	if cfg.URL == "" {
 		return fmt.Errorf("ROUTEROS_MCP_URL 未配置")
@@ -249,7 +301,7 @@ func removeOverseaIPFromROS(ctx context.Context, routerDevice, ip string) error 
 	if err != nil || !addr.Is4() {
 		return fmt.Errorf("invalid IPv4 address: %s", ip)
 	}
-	removeCmd := fmt.Sprintf(`/ip/firewall/address-list/remove [find list=%s address=%s]`, overseaPortalROSList, addr.String())
+	removeCmd := fmt.Sprintf(`/ip/firewall/address-list/remove [find list=%s address=%s]`, listName, addr.String())
 	_, err = callRouterOSMCPExecute(ctx, cfg, routerDevice, removeCmd)
 	return err
 }
@@ -298,49 +350,55 @@ type DetectedDeviceInfo struct {
 }
 
 type OverseaAccessGrant struct {
-	ID               string `json:"id"`
-	UserID           string `json:"user_id"`
-	Username         string `json:"username"`
-	UserDisplayName  string `json:"user_display_name"`
-	UserEmail        string `json:"user_email"`
-	DeviceIP         string `json:"device_ip"`
-	MACAddress       string `json:"mac_address"`
-	Site             string `json:"site"`
-	RouterDevice     string `json:"router_device"`
-	GrantMode        string `json:"grant_mode"`
-	Enabled          bool   `json:"enabled"`
-	Revoked          bool   `json:"revoked"`
-	ExpiresAt        string `json:"expires_at"`
-	SessionExpiresAt string `json:"session_expires_at"`
-	ApprovedBy       string `json:"approved_by"`
-	ApprovedByName   string `json:"approved_by_name"`
-	ApprovalNote     string `json:"approval_note"`
-	ROSSynced        bool   `json:"ros_synced"`
-	ROSSyncError     string `json:"ros_sync_error"`
-	ROSSyncedAt      string `json:"ros_synced_at"`
-	CreatedAt        string `json:"created_at"`
-	UpdatedAt        string `json:"updated_at"`
+	ID                    string `json:"id"`
+	UserID                string `json:"user_id"`
+	Username              string `json:"username"`
+	UserDisplayName       string `json:"user_display_name"`
+	UserEmail             string `json:"user_email"`
+	DeviceIP              string `json:"device_ip"`
+	MACAddress            string `json:"mac_address"`
+	Site                  string `json:"site"`
+	RouterDevice          string `json:"router_device"`
+	GrantMode             string `json:"grant_mode"`
+	AllowOversea          bool   `json:"allow_oversea"`
+	Enabled               bool   `json:"enabled"`
+	AllowZunyiServer      bool   `json:"allow_zunyi_server"`
+	ZunyiServerEnabled    bool   `json:"zunyi_server_enabled"`
+	Revoked               bool   `json:"revoked"`
+	ExpiresAt             string `json:"expires_at"`
+	SessionExpiresAt      string `json:"session_expires_at"`
+	ZunyiSessionExpiresAt string `json:"zunyi_session_expires_at"`
+	ApprovedBy            string `json:"approved_by"`
+	ApprovedByName        string `json:"approved_by_name"`
+	ApprovalNote          string `json:"approval_note"`
+	ROSSynced             bool   `json:"ros_synced"`
+	ROSSyncError          string `json:"ros_sync_error"`
+	ROSSyncedAt           string `json:"ros_synced_at"`
+	CreatedAt             string `json:"created_at"`
+	UpdatedAt             string `json:"updated_at"`
 }
 
 type OverseaAccessRequest struct {
-	ID                string `json:"id"`
-	UserID            string `json:"user_id"`
-	Username          string `json:"username"`
-	UserDisplayName   string `json:"user_display_name"`
-	UserEmail         string `json:"user_email"`
-	DeviceIP          string `json:"device_ip"`
-	MACAddress        string `json:"mac_address"`
-	Site              string `json:"site"`
-	RouterDevice      string `json:"router_device"`
-	RequestedDuration string `json:"requested_duration"`
-	Reason            string `json:"reason"`
-	Status            string `json:"status"`
-	ReviewedBy        string `json:"reviewed_by"`
-	ReviewedByName    string `json:"reviewed_by_name"`
-	ReviewNote        string `json:"review_note"`
-	ReviewedAt        string `json:"reviewed_at"`
-	CreatedAt         string `json:"created_at"`
-	UpdatedAt         string `json:"updated_at"`
+	ID                 string `json:"id"`
+	UserID             string `json:"user_id"`
+	Username           string `json:"username"`
+	UserDisplayName    string `json:"user_display_name"`
+	UserEmail          string `json:"user_email"`
+	DeviceIP           string `json:"device_ip"`
+	MACAddress         string `json:"mac_address"`
+	Site               string `json:"site"`
+	RouterDevice       string `json:"router_device"`
+	RequestedDuration  string `json:"requested_duration"`
+	RequestOversea     bool   `json:"request_oversea"`
+	RequestZunyiServer bool   `json:"request_zunyi_server"`
+	Reason             string `json:"reason"`
+	Status             string `json:"status"`
+	ReviewedBy         string `json:"reviewed_by"`
+	ReviewedByName     string `json:"reviewed_by_name"`
+	ReviewNote         string `json:"review_note"`
+	ReviewedAt         string `json:"reviewed_at"`
+	CreatedAt          string `json:"created_at"`
+	UpdatedAt          string `json:"updated_at"`
 }
 
 type OverseaAuditLog struct {
@@ -364,13 +422,16 @@ type PortalMeResponse struct {
 }
 
 type ApplyOverseasParams struct {
-	DeviceIP string `json:"device_ip"`
-	Duration string `json:"duration"`
-	Reason   string `json:"reason"`
+	DeviceIP           string `json:"device_ip"`
+	Duration           string `json:"duration"`
+	Reason             string `json:"reason"`
+	RequestOversea     bool   `json:"request_oversea"`
+	RequestZunyiServer bool   `json:"request_zunyi_server"`
 }
 
 type ToggleOverseasParams struct {
 	DeviceIP string `json:"device_ip"`
+	Scope    string `json:"scope"`
 	Enabled  bool   `json:"enabled"`
 	Duration string `json:"duration"`
 }
@@ -392,17 +453,22 @@ type AdminOverseasOverviewResponse struct {
 }
 
 type AdminReviewRequestParams struct {
-	Approve  bool   `json:"approve"`
-	Duration string `json:"duration"`
-	Note     string `json:"note"`
+	Approve          bool   `json:"approve"`
+	Duration         string `json:"duration"`
+	Note             string `json:"note"`
+	GrantOversea     bool   `json:"grant_oversea"`
+	GrantZunyiServer bool   `json:"grant_zunyi_server"`
 }
 
 type AdminUpsertGrantParams struct {
-	DeviceIP string `json:"device_ip"`
-	Duration string `json:"duration"`
-	Enabled  bool   `json:"enabled"`
-	UserName string `json:"user_name"`
-	Note     string `json:"note"`
+	DeviceIP           string `json:"device_ip"`
+	Duration           string `json:"duration"`
+	AllowOversea       bool   `json:"allow_oversea"`
+	Enabled            bool   `json:"enabled"`
+	AllowZunyiServer   bool   `json:"allow_zunyi_server"`
+	ZunyiServerEnabled bool   `json:"zunyi_server_enabled"`
+	UserName           string `json:"user_name"`
+	Note               string `json:"note"`
 }
 
 type AdminSyncROSResponse struct {
@@ -423,25 +489,27 @@ func fmtOptTS(t *time.Time) string {
 }
 
 type grantRowRaw struct {
-	g         OverseaAccessGrant
-	expiresAt *time.Time
-	sessionAt *time.Time
+	g              OverseaAccessGrant
+	expiresAt      *time.Time
+	sessionAt      *time.Time
+	zunyiSessionAt *time.Time
 }
 
 func scanGrant(scanner interface {
 	Scan(dest ...any) error
 }) (*grantRowRaw, error) {
 	var (
-		g         OverseaAccessGrant
-		exp, sess *time.Time
-		syncedAt  *time.Time
-		created   time.Time
-		updated   time.Time
+		g                  OverseaAccessGrant
+		exp, sess, zSess   *time.Time
+		syncedAt           *time.Time
+		created            time.Time
+		updated            time.Time
 	)
 	if err := scanner.Scan(
 		&g.ID, &g.UserID, &g.Username, &g.UserDisplayName, &g.UserEmail,
 		&g.DeviceIP, &g.MACAddress, &g.Site, &g.RouterDevice, &g.GrantMode,
-		&g.Enabled, &g.Revoked, &exp, &sess,
+		&g.AllowOversea, &g.Enabled, &g.AllowZunyiServer, &g.ZunyiServerEnabled,
+		&g.Revoked, &exp, &sess, &zSess,
 		&g.ApprovedBy, &g.ApprovedByName, &g.ApprovalNote,
 		&g.ROSSynced, &g.ROSSyncError, &syncedAt, &created, &updated,
 	); err != nil {
@@ -449,16 +517,18 @@ func scanGrant(scanner interface {
 	}
 	g.ExpiresAt = fmtOptTS(exp)
 	g.SessionExpiresAt = fmtOptTS(sess)
+	g.ZunyiSessionExpiresAt = fmtOptTS(zSess)
 	g.ROSSyncedAt = fmtOptTS(syncedAt)
 	g.CreatedAt = created.UTC().Format(time.RFC3339)
 	g.UpdatedAt = updated.UTC().Format(time.RFC3339)
-	return &grantRowRaw{g: g, expiresAt: exp, sessionAt: sess}, nil
+	return &grantRowRaw{g: g, expiresAt: exp, sessionAt: sess, zunyiSessionAt: zSess}, nil
 }
 
 const selectGrantCols = `
 	id, user_id, username, user_display_name, user_email,
 	device_ip, mac_address, site, router_device, grant_mode,
-	enabled, revoked, expires_at, session_expires_at,
+	allow_oversea, enabled, allow_zunyi_server, zunyi_server_enabled,
+	revoked, expires_at, session_expires_at, zunyi_session_expires_at,
 	approved_by, approved_by_name, approval_note,
 	ros_synced, ros_sync_error, ros_synced_at, created_at, updated_at
 `
@@ -467,15 +537,15 @@ func scanRequest(scanner interface {
 	Scan(dest ...any) error
 }) (*OverseaAccessRequest, error) {
 	var (
-		r        OverseaAccessRequest
-		revAt    *time.Time
-		created  time.Time
-		updated  time.Time
+		r       OverseaAccessRequest
+		revAt   *time.Time
+		created time.Time
+		updated time.Time
 	)
 	if err := scanner.Scan(
 		&r.ID, &r.UserID, &r.Username, &r.UserDisplayName, &r.UserEmail,
 		&r.DeviceIP, &r.MACAddress, &r.Site, &r.RouterDevice,
-		&r.RequestedDuration, &r.Reason, &r.Status,
+		&r.RequestedDuration, &r.RequestOversea, &r.RequestZunyiServer, &r.Reason, &r.Status,
 		&r.ReviewedBy, &r.ReviewedByName, &r.ReviewNote, &revAt,
 		&created, &updated,
 	); err != nil {
@@ -490,7 +560,7 @@ func scanRequest(scanner interface {
 const selectRequestCols = `
 	id, user_id, username, user_display_name, user_email,
 	device_ip, mac_address, site, router_device,
-	requested_duration, reason, status,
+	requested_duration, request_oversea, request_zunyi_server, reason, status,
 	reviewed_by, reviewed_by_name, review_note, reviewed_at,
 	created_at, updated_at
 `
@@ -519,21 +589,36 @@ func runOverseaPortalReconcileLoop(ctx context.Context) {
 	}
 }
 
+func joinErrMsgs(msgs []string) string {
+	if len(msgs) == 0 {
+		return ""
+	}
+	return strings.Join(msgs, "; ")
+}
+
 func reconcileOverseaGrantsOnce(ctx context.Context) (*AdminSyncROSResponse, error) {
 	res := &AdminSyncROSResponse{}
 	if db == nil {
 		return res, nil
 	}
 
-	// 1. Disable expired grants and remove from ROS.
+	now := time.Now().UTC()
+
+	// 1. Disable expired scopes independently and remove only expired ROS list(s).
 	expRows, err := db.Query(ctx, `
 		SELECT `+selectGrantCols+`
 		FROM oversea_access_grants
-		WHERE enabled = true AND (
+		WHERE (enabled = true AND (
 			revoked = true
+			OR allow_oversea = false
 			OR (expires_at IS NOT NULL AND expires_at <= NOW())
 			OR (session_expires_at IS NOT NULL AND session_expires_at <= NOW())
-		)
+		)) OR (zunyi_server_enabled = true AND (
+			revoked = true
+			OR allow_zunyi_server = false
+			OR (expires_at IS NOT NULL AND expires_at <= NOW())
+			OR (zunyi_session_expires_at IS NOT NULL AND zunyi_session_expires_at <= NOW())
+		))
 	`)
 	if err == nil {
 		var toExpire []grantRowRaw
@@ -546,32 +631,51 @@ func reconcileOverseaGrantsOnce(ctx context.Context) (*AdminSyncROSResponse, err
 
 		for _, item := range toExpire {
 			g := item.g
-			err := removeOverseaIPFromROSFn(ctx, g.RouterDevice, g.DeviceIP)
-			syncOK := err == nil
-			errMsg := ""
-			if err != nil {
-				errMsg = err.Error()
+			grantExpired := item.expiresAt != nil && !item.expiresAt.After(now)
+			expireOversea := g.Enabled && (g.Revoked || !g.AllowOversea || grantExpired || (item.sessionAt != nil && !item.sessionAt.After(now)))
+			expireZunyi := g.ZunyiServerEnabled && (g.Revoked || !g.AllowZunyiServer || grantExpired || (item.zunyiSessionAt != nil && !item.zunyiSessionAt.After(now)))
+
+			var errMsgs []string
+			if expireOversea {
+				if err := removeIPFromROSListFn(ctx, g.RouterDevice, overseaPortalROSList, g.DeviceIP); err != nil {
+					errMsgs = append(errMsgs, "海外节点: "+err.Error())
+				}
+			}
+			if expireZunyi {
+				if err := removeIPFromROSListFn(ctx, g.RouterDevice, zunyiServerROSList, g.DeviceIP); err != nil {
+					errMsgs = append(errMsgs, "遵义服务器: "+err.Error())
+				}
+			}
+
+			syncOK := len(errMsgs) == 0
+			errMsg := joinErrMsgs(errMsgs)
+			if !syncOK {
 				res.Errors++
 			}
+			newEnabled := g.Enabled && !expireOversea
+			newZunyiEnabled := g.ZunyiServerEnabled && !expireZunyi
 			_, _ = db.Exec(ctx, `
 				UPDATE oversea_access_grants
-				SET enabled = false,
-				    ros_synced = $2,
-				    ros_sync_error = $3,
+				SET enabled = $2,
+				    zunyi_server_enabled = $3,
+				    ros_synced = $4,
+				    ros_sync_error = $5,
 				    ros_synced_at = NOW(),
 				    updated_at = NOW()
 				WHERE id = $1
-			`, g.ID, syncOK, errMsg)
-			writeOverseaAuditLog(ctx, "system", "系统自动回收", "auto_expire", g.DeviceIP, g.RouterDevice, g.UserDisplayName+" 授权或单次加速时段已到期")
+			`, g.ID, newEnabled, newZunyiEnabled, syncOK, errMsg)
+			writeOverseaAuditLog(ctx, "system", "系统自动回收", "auto_expire", g.DeviceIP, g.RouterDevice,
+				fmt.Sprintf("%s %s授权或单次加速时段已到期", g.UserDisplayName, formatScopeLabels(expireOversea, expireZunyi)))
 			res.Expired++
 		}
 	}
 
-	// 2. Retry active enabled grants whose ROS sync had previously failed (or full sync).
+	// 2. Retry active enabled grants whose ROS sync had previously failed.
 	retryRows, err := db.Query(ctx, `
 		SELECT `+selectGrantCols+`
 		FROM oversea_access_grants
-		WHERE enabled = true AND revoked = false AND ros_synced = false
+		WHERE revoked = false AND ros_synced = false
+		  AND ((allow_oversea = true AND enabled = true) OR (allow_zunyi_server = true AND zunyi_server_enabled = true))
 	`)
 	if err == nil {
 		var toRetry []grantRowRaw
@@ -584,12 +688,22 @@ func reconcileOverseaGrantsOnce(ctx context.Context) (*AdminSyncROSResponse, err
 
 		for _, item := range toRetry {
 			g := item.g
-			eff := effectiveExpiry(item.expiresAt, item.sessionAt)
-			err := syncOverseaIPToROSFn(ctx, g.RouterDevice, g.DeviceIP, g.UserDisplayName, eff)
-			syncOK := err == nil
-			errMsg := ""
-			if err != nil {
-				errMsg = err.Error()
+			var errMsgs []string
+			if g.AllowOversea && g.Enabled {
+				eff := effectiveExpiry(item.expiresAt, item.sessionAt)
+				if err := syncIPToROSListFn(ctx, g.RouterDevice, overseaPortalROSList, g.DeviceIP, g.UserDisplayName, eff); err != nil {
+					errMsgs = append(errMsgs, "海外节点: "+err.Error())
+				}
+			}
+			if g.AllowZunyiServer && g.ZunyiServerEnabled {
+				eff := effectiveExpiry(item.expiresAt, item.zunyiSessionAt)
+				if err := syncIPToROSListFn(ctx, g.RouterDevice, zunyiServerROSList, g.DeviceIP, g.UserDisplayName, eff); err != nil {
+					errMsgs = append(errMsgs, "遵义服务器: "+err.Error())
+				}
+			}
+			syncOK := len(errMsgs) == 0
+			errMsg := joinErrMsgs(errMsgs)
+			if !syncOK {
 				res.Errors++
 			} else {
 				res.Reconciled++
@@ -745,6 +859,9 @@ func ApplyOverseasAccess(ctx context.Context, p *ApplyOverseasParams) (*OverseaA
 	if reason == "" {
 		return nil, errs.B().Code(errs.InvalidArgument).Msg("请填写申请用途说明").Err()
 	}
+	if !p.RequestOversea && !p.RequestZunyiServer {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("请至少勾选一项需要申请的权限（海外节点或遵义服务器）").Err()
+	}
 
 	// Prevent duplicate pending request for same user + device_ip.
 	var existingPending string
@@ -770,14 +887,15 @@ func ApplyOverseasAccess(ctx context.Context, p *ApplyOverseasParams) (*OverseaA
 		INSERT INTO oversea_access_requests (
 			id, user_id, username, user_display_name, user_email,
 			device_ip, mac_address, site, router_device,
-			requested_duration, reason, status
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending')
-	`, reqID, claims.UserID, claims.Username, dispName, claims.Email, ip, mac, site, routerDev, normDuration, reason)
+			requested_duration, request_oversea, request_zunyi_server, reason, status
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending')
+	`, reqID, claims.UserID, claims.Username, dispName, claims.Email, ip, mac, site, routerDev, normDuration, p.RequestOversea, p.RequestZunyiServer, reason)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("提交申请失败").Err()
 	}
 
-	writeOverseaAuditLog(ctx, claims.UserID, dispName, "apply", ip, routerDev, fmt.Sprintf("申请时长 %s：%s", normDuration, reason))
+	writeOverseaAuditLog(ctx, claims.UserID, dispName, "apply", ip, routerDev,
+		fmt.Sprintf("申请范围 [%s]，时长 %s：%s", formatScopeLabels(p.RequestOversea, p.RequestZunyiServer), normDuration, reason))
 
 	row := db.QueryRow(ctx, `SELECT `+selectRequestCols+` FROM oversea_access_requests WHERE id = $1`, reqID)
 	out, err := scanRequest(row)
@@ -825,10 +943,30 @@ func ToggleOverseasAccess(ctx context.Context, p *ToggleOverseasParams) (*Overse
 		return nil, errs.B().Code(errs.FailedPrecondition).Msg("该设备授权已过期，请重新申请").Err()
 	}
 
+	scope := strings.ToLower(strings.TrimSpace(p.Scope))
+	if scope == "" {
+		scope = "oversea"
+	}
+	if scope != "oversea" && scope != "zunyi_server" {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("scope must be oversea or zunyi_server").Err()
+	}
+	if scope == "oversea" && !raw.g.AllowOversea {
+		return nil, errs.B().Code(errs.FailedPrecondition).Msg("该设备未获批公司海外节点权限，请先提交申请").Err()
+	}
+	if scope == "zunyi_server" && !raw.g.AllowZunyiServer {
+		return nil, errs.B().Code(errs.FailedPrecondition).Msg("该设备未获批遵义服务器访问权限，请先提交申请").Err()
+	}
+
 	var (
 		sessionExp *time.Time
 		syncErr    error
+		rosList    = overseaPortalROSList
+		scopeLabel = "公司海外节点"
 	)
+	if scope == "zunyi_server" {
+		rosList = zunyiServerROSList
+		scopeLabel = "遵义服务器"
+	}
 	if p.Enabled {
 		preset := strings.TrimSpace(p.Duration)
 		if preset == "" {
@@ -840,37 +978,53 @@ func ToggleOverseasAccess(ctx context.Context, p *ToggleOverseasParams) (*Overse
 		}
 		effExp := clampExpiry(raw.expiresAt, candExp)
 		sessionExp = effExp
-		syncErr = syncOverseaIPToROSFn(ctx, raw.g.RouterDevice, raw.g.DeviceIP, raw.g.UserDisplayName, effExp)
+		syncErr = syncIPToROSListFn(ctx, raw.g.RouterDevice, rosList, raw.g.DeviceIP, raw.g.UserDisplayName, effExp)
 	} else {
-		syncErr = removeOverseaIPFromROSFn(ctx, raw.g.RouterDevice, raw.g.DeviceIP)
+		syncErr = removeIPFromROSListFn(ctx, raw.g.RouterDevice, rosList, raw.g.DeviceIP)
 	}
 
 	syncOK := syncErr == nil
 	syncErrMsg := ""
 	if syncErr != nil {
 		syncErrMsg = syncErr.Error()
-		rlog.Warn("failed to sync portal toggle to ROS", "ip", raw.g.DeviceIP, "router", raw.g.RouterDevice, "err", syncErr)
+		rlog.Warn("failed to sync portal toggle to ROS", "ip", raw.g.DeviceIP, "router", raw.g.RouterDevice, "list", rosList, "err", syncErr)
 	}
 
-	_, err = db.Exec(ctx, `
-		UPDATE oversea_access_grants
-		SET enabled = $2,
-		    session_expires_at = $3,
-		    ros_synced = $4,
-		    ros_sync_error = $5,
-		    ros_synced_at = NOW(),
-		    updated_at = NOW()
-		WHERE id = $1
-	`, raw.g.ID, p.Enabled, sessionExp, syncOK, syncErrMsg)
+	if scope == "zunyi_server" {
+		_, err = db.Exec(ctx, `
+			UPDATE oversea_access_grants
+			SET zunyi_server_enabled = $2,
+			    zunyi_session_expires_at = $3,
+			    ros_synced = $4,
+			    ros_sync_error = $5,
+			    ros_synced_at = NOW(),
+			    updated_at = NOW()
+			WHERE id = $1
+		`, raw.g.ID, p.Enabled, sessionExp, syncOK, syncErrMsg)
+	} else {
+		_, err = db.Exec(ctx, `
+			UPDATE oversea_access_grants
+			SET enabled = $2,
+			    session_expires_at = $3,
+			    ros_synced = $4,
+			    ros_sync_error = $5,
+			    ros_synced_at = NOW(),
+			    updated_at = NOW()
+			WHERE id = $1
+		`, raw.g.ID, p.Enabled, sessionExp, syncOK, syncErrMsg)
+	}
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("更新开关状态失败").Err()
 	}
 
 	action := "toggle_off"
-	detail := "切换为仅国内直连"
+	detail := "关闭" + scopeLabel
+	if scope == "oversea" && !p.Enabled {
+		detail = "切换为仅国内直连（关闭公司海外节点）"
+	}
 	if p.Enabled {
 		action = "toggle_on"
-		detail = fmt.Sprintf("开启公司海外节点 (duration=%s, ros_synced=%v)", strings.TrimSpace(p.Duration), syncOK)
+		detail = fmt.Sprintf("开启%s (duration=%s, ros_synced=%v)", scopeLabel, strings.TrimSpace(p.Duration), syncOK)
 	}
 	writeOverseaAuditLog(ctx, claims.UserID, claimsDisplayName(claims), action, raw.g.DeviceIP, raw.g.RouterDevice, detail)
 
@@ -983,7 +1137,7 @@ func AdminListOverseasOverview(ctx context.Context) (*AdminOverseasOverviewRespo
 		for gRows.Next() {
 			if raw, err := scanGrant(gRows); err == nil {
 				resp.Grants = append(resp.Grants, raw.g)
-				if raw.g.Enabled && !raw.g.Revoked {
+				if !raw.g.Revoked && ((raw.g.AllowOversea && raw.g.Enabled) || (raw.g.AllowZunyiServer && raw.g.ZunyiServerEnabled)) {
 					resp.Stats.ActiveCount++
 				}
 				if !raw.g.ROSSynced && raw.g.ROSSyncError != "" {
@@ -1070,12 +1224,76 @@ func AdminReviewOverseasRequest(ctx context.Context, id string, p *AdminReviewRe
 		return nil, err
 	}
 
-	syncErr := syncOverseaIPToROSFn(ctx, reqObj.RouterDevice, reqObj.DeviceIP, reqObj.UserDisplayName, exp)
-	syncOK := syncErr == nil
-	syncErrMsg := ""
-	if syncErr != nil {
-		syncErrMsg = syncErr.Error()
-		rlog.Warn("failed to sync approved grant to ROS", "ip", reqObj.DeviceIP, "router", reqObj.RouterDevice, "err", syncErr)
+	grantOversea := p.GrantOversea
+	grantZunyi := p.GrantZunyiServer
+	if !grantOversea && !grantZunyi {
+		grantOversea = reqObj.RequestOversea
+		grantZunyi = reqObj.RequestZunyiServer
+	}
+	if !grantOversea && !grantZunyi {
+		grantOversea = true
+	}
+
+	existing, _ := scanGrant(db.QueryRow(ctx, `SELECT `+selectGrantCols+` FROM oversea_access_grants WHERE device_ip = $1`, reqObj.DeviceIP))
+	preserve := existing != nil && !existing.g.Revoked && (existing.expiresAt == nil || existing.expiresAt.After(now)) && existing.g.UserID == reqObj.UserID
+
+	finalAllowOversea := grantOversea
+	finalAllowZunyi := grantZunyi
+	finalOverseaEnabled := grantOversea
+	finalZunyiEnabled := grantZunyi
+	finalExpiresAt := exp
+	finalGrantMode := normMode
+	var finalOverseaSess *time.Time
+	if finalOverseaEnabled {
+		finalOverseaSess = exp
+	}
+	var finalZunyiSess *time.Time
+	if finalZunyiEnabled {
+		finalZunyiSess = exp
+	}
+
+	if preserve {
+		finalExpiresAt = maxExpiry(existing.expiresAt, exp)
+		finalGrantMode = higherGrantMode(existing.g.GrantMode, normMode)
+		if existing.g.AllowOversea && !grantOversea {
+			finalAllowOversea = true
+			finalOverseaEnabled = existing.g.Enabled
+			finalOverseaSess = existing.sessionAt
+		} else if finalAllowOversea {
+			finalOverseaSess = effectiveExpiry(finalExpiresAt, exp)
+		}
+		if existing.g.AllowZunyiServer && !grantZunyi {
+			finalAllowZunyi = true
+			finalZunyiEnabled = existing.g.ZunyiServerEnabled
+			finalZunyiSess = existing.zunyiSessionAt
+		} else if finalAllowZunyi {
+			finalZunyiSess = effectiveExpiry(finalExpiresAt, exp)
+		}
+	}
+
+	var syncErrMsgs []string
+	if finalAllowOversea && finalOverseaEnabled {
+		eff := effectiveExpiry(finalExpiresAt, finalOverseaSess)
+		if err := syncIPToROSListFn(ctx, reqObj.RouterDevice, overseaPortalROSList, reqObj.DeviceIP, reqObj.UserDisplayName, eff); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "海外节点: "+err.Error())
+		}
+	} else if !preserve && existing != nil {
+		_ = removeIPFromROSListFn(ctx, reqObj.RouterDevice, overseaPortalROSList, reqObj.DeviceIP)
+	}
+
+	if finalAllowZunyi && finalZunyiEnabled {
+		eff := effectiveExpiry(finalExpiresAt, finalZunyiSess)
+		if err := syncIPToROSListFn(ctx, reqObj.RouterDevice, zunyiServerROSList, reqObj.DeviceIP, reqObj.UserDisplayName, eff); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "遵义服务器: "+err.Error())
+		}
+	} else if !preserve && existing != nil {
+		_ = removeIPFromROSListFn(ctx, reqObj.RouterDevice, zunyiServerROSList, reqObj.DeviceIP)
+	}
+
+	syncOK := len(syncErrMsgs) == 0
+	syncErrMsg := joinErrMsgs(syncErrMsgs)
+	if !syncOK {
+		rlog.Warn("failed to sync approved grant to ROS", "ip", reqObj.DeviceIP, "router", reqObj.RouterDevice, "err", syncErrMsg)
 	}
 
 	grantID := uuid.New().String()
@@ -1083,39 +1301,47 @@ func AdminReviewOverseasRequest(ctx context.Context, id string, p *AdminReviewRe
 		INSERT INTO oversea_access_grants (
 			id, user_id, username, user_display_name, user_email,
 			device_ip, mac_address, site, router_device, grant_mode,
-			enabled, revoked, expires_at, session_expires_at,
+			allow_oversea, enabled, allow_zunyi_server, zunyi_server_enabled,
+			revoked, expires_at, session_expires_at, zunyi_session_expires_at,
 			approved_by, approved_by_name, approval_note,
 			ros_synced, ros_sync_error, ros_synced_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
-			true, false, $11, $11,
-			$12, $13, $14,
-			$15, $16, NOW()
+			$11, $12, $13, $14,
+			false, $15, $16, $17,
+			$18, $19, $20,
+			$21, $22, NOW()
 		)
 		ON CONFLICT (device_ip) DO UPDATE SET
-			user_id            = EXCLUDED.user_id,
-			username           = EXCLUDED.username,
-			user_display_name  = EXCLUDED.user_display_name,
-			user_email         = EXCLUDED.user_email,
-			mac_address        = CASE WHEN EXCLUDED.mac_address <> '' THEN EXCLUDED.mac_address ELSE oversea_access_grants.mac_address END,
-			site               = EXCLUDED.site,
-			router_device      = EXCLUDED.router_device,
-			grant_mode         = EXCLUDED.grant_mode,
-			enabled            = true,
-			revoked            = false,
-			expires_at         = EXCLUDED.expires_at,
-			session_expires_at = EXCLUDED.session_expires_at,
-			approved_by        = EXCLUDED.approved_by,
-			approved_by_name   = EXCLUDED.approved_by_name,
-			approval_note      = EXCLUDED.approval_note,
-			ros_synced         = EXCLUDED.ros_synced,
-			ros_sync_error     = EXCLUDED.ros_sync_error,
-			ros_synced_at      = NOW(),
-			updated_at         = NOW()
+			user_id                  = EXCLUDED.user_id,
+			username                 = EXCLUDED.username,
+			user_display_name        = EXCLUDED.user_display_name,
+			user_email               = EXCLUDED.user_email,
+			mac_address              = CASE WHEN EXCLUDED.mac_address <> '' THEN EXCLUDED.mac_address ELSE oversea_access_grants.mac_address END,
+			site                     = EXCLUDED.site,
+			router_device            = EXCLUDED.router_device,
+			grant_mode               = EXCLUDED.grant_mode,
+			allow_oversea            = EXCLUDED.allow_oversea,
+			enabled                  = EXCLUDED.enabled,
+			allow_zunyi_server       = EXCLUDED.allow_zunyi_server,
+			zunyi_server_enabled     = EXCLUDED.zunyi_server_enabled,
+			revoked                  = false,
+			expires_at               = EXCLUDED.expires_at,
+			session_expires_at       = EXCLUDED.session_expires_at,
+			zunyi_session_expires_at = EXCLUDED.zunyi_session_expires_at,
+			approved_by              = EXCLUDED.approved_by,
+			approved_by_name         = EXCLUDED.approved_by_name,
+			approval_note            = EXCLUDED.approval_note,
+			ros_synced               = EXCLUDED.ros_synced,
+			ros_sync_error           = EXCLUDED.ros_sync_error,
+			ros_synced_at            = NOW(),
+			updated_at               = NOW()
 	`, grantID, reqObj.UserID, reqObj.Username, reqObj.UserDisplayName, reqObj.UserEmail,
-		reqObj.DeviceIP, reqObj.MACAddress, reqObj.Site, reqObj.RouterDevice, normMode,
-		exp, claims.UserID, adminName, note, syncOK, syncErrMsg)
+		reqObj.DeviceIP, reqObj.MACAddress, reqObj.Site, reqObj.RouterDevice, finalGrantMode,
+		finalAllowOversea, finalOverseaEnabled, finalAllowZunyi, finalZunyiEnabled,
+		finalExpiresAt, finalOverseaSess, finalZunyiSess,
+		claims.UserID, adminName, note, syncOK, syncErrMsg)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("写入授权失败").Err()
 	}
@@ -1131,7 +1357,7 @@ func AdminReviewOverseasRequest(ctx context.Context, id string, p *AdminReviewRe
 
 	bindDeviceOwner(ctx, reqObj.DeviceIP, reqObj.UserID, reqObj.UserDisplayName, reqObj.Site)
 	writeOverseaAuditLog(ctx, claims.UserID, adminName, "approve", reqObj.DeviceIP, reqObj.RouterDevice,
-		fmt.Sprintf("审批通过 (mode=%s, ros_synced=%v) %s", normMode, syncOK, note))
+		fmt.Sprintf("审批通过 [%s] (mode=%s, ros_synced=%v) %s", formatScopeLabels(grantOversea, grantZunyi), finalGrantMode, syncOK, note))
 
 	out, err := scanRequest(db.QueryRow(ctx, `SELECT `+selectRequestCols+` FROM oversea_access_requests WHERE id = $1`, id))
 	if err != nil {
@@ -1179,19 +1405,38 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 		ownerUID = claims.UserID
 	}
 
-	var syncErr error
-	var sessExp *time.Time
-	if p.Enabled {
-		sessExp = exp
-		syncErr = syncOverseaIPToROSFn(ctx, routerDev, ip, ownerName, exp)
+	allowOversea := p.AllowOversea
+	allowZunyi := p.AllowZunyiServer
+	if !allowOversea && !allowZunyi {
+		return nil, errs.B().Code(errs.InvalidArgument).Msg("请至少勾选一项授权范围（海外节点或遵义服务器）").Err()
+	}
+	overseaEnabled := allowOversea && p.Enabled
+	zunyiEnabled := allowZunyi && p.ZunyiServerEnabled
+
+	var syncErrMsgs []string
+	var overseaSessExp, zunyiSessExp *time.Time
+	if overseaEnabled {
+		overseaSessExp = exp
+		if err := syncIPToROSListFn(ctx, routerDev, overseaPortalROSList, ip, ownerName, exp); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "海外节点: "+err.Error())
+		}
 	} else {
-		syncErr = removeOverseaIPFromROSFn(ctx, routerDev, ip)
+		if err := removeIPFromROSListFn(ctx, routerDev, overseaPortalROSList, ip); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "海外节点摘除: "+err.Error())
+		}
 	}
-	syncOK := syncErr == nil
-	syncErrMsg := ""
-	if syncErr != nil {
-		syncErrMsg = syncErr.Error()
+	if zunyiEnabled {
+		zunyiSessExp = exp
+		if err := syncIPToROSListFn(ctx, routerDev, zunyiServerROSList, ip, ownerName, exp); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "遵义服务器: "+err.Error())
+		}
+	} else {
+		if err := removeIPFromROSListFn(ctx, routerDev, zunyiServerROSList, ip); err != nil {
+			syncErrMsgs = append(syncErrMsgs, "遵义服务器摘除: "+err.Error())
+		}
 	}
+	syncOK := len(syncErrMsgs) == 0
+	syncErrMsg := joinErrMsgs(syncErrMsgs)
 
 	adminName := claimsDisplayName(claims)
 	note := strings.TrimSpace(p.Note)
@@ -1201,41 +1446,50 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 		INSERT INTO oversea_access_grants (
 			id, user_id, username, user_display_name, user_email,
 			device_ip, mac_address, site, router_device, grant_mode,
-			enabled, revoked, expires_at, session_expires_at,
+			allow_oversea, enabled, allow_zunyi_server, zunyi_server_enabled,
+			revoked, expires_at, session_expires_at, zunyi_session_expires_at,
 			approved_by, approved_by_name, approval_note,
 			ros_synced, ros_sync_error, ros_synced_at
 		) VALUES (
 			$1, $2, $3, $4, '',
 			$5, $6, $7, $8, $9,
-			$10, false, $11, $12,
-			$13, $14, $15,
-			$16, $17, NOW()
+			$10, $11, $12, $13,
+			false, $14, $15, $16,
+			$17, $18, $19,
+			$20, $21, NOW()
 		)
 		ON CONFLICT (device_ip) DO UPDATE SET
-			user_id            = CASE WHEN EXCLUDED.user_id <> '' THEN EXCLUDED.user_id ELSE oversea_access_grants.user_id END,
-			user_display_name  = EXCLUDED.user_display_name,
-			site               = EXCLUDED.site,
-			router_device      = EXCLUDED.router_device,
-			grant_mode         = EXCLUDED.grant_mode,
-			enabled            = EXCLUDED.enabled,
-			revoked            = false,
-			expires_at         = EXCLUDED.expires_at,
-			session_expires_at = EXCLUDED.session_expires_at,
-			approved_by        = EXCLUDED.approved_by,
-			approved_by_name   = EXCLUDED.approved_by_name,
-			approval_note      = EXCLUDED.approval_note,
-			ros_synced         = EXCLUDED.ros_synced,
-			ros_sync_error     = EXCLUDED.ros_sync_error,
-			ros_synced_at      = NOW(),
-			updated_at         = NOW()
+			user_id                  = CASE WHEN EXCLUDED.user_id <> '' THEN EXCLUDED.user_id ELSE oversea_access_grants.user_id END,
+			user_display_name        = EXCLUDED.user_display_name,
+			site                     = EXCLUDED.site,
+			router_device            = EXCLUDED.router_device,
+			grant_mode               = EXCLUDED.grant_mode,
+			allow_oversea            = EXCLUDED.allow_oversea,
+			enabled                  = EXCLUDED.enabled,
+			allow_zunyi_server       = EXCLUDED.allow_zunyi_server,
+			zunyi_server_enabled     = EXCLUDED.zunyi_server_enabled,
+			revoked                  = false,
+			expires_at               = EXCLUDED.expires_at,
+			session_expires_at       = EXCLUDED.session_expires_at,
+			zunyi_session_expires_at = EXCLUDED.zunyi_session_expires_at,
+			approved_by              = EXCLUDED.approved_by,
+			approved_by_name         = EXCLUDED.approved_by_name,
+			approval_note            = EXCLUDED.approval_note,
+			ros_synced               = EXCLUDED.ros_synced,
+			ros_sync_error           = EXCLUDED.ros_sync_error,
+			ros_synced_at            = NOW(),
+			updated_at               = NOW()
 	`, grantID, ownerUID, ownerName, ownerName, ip, dev.MACAddress, site, routerDev, normMode,
-		p.Enabled, exp, sessExp, claims.UserID, adminName, note, syncOK, syncErrMsg)
+		allowOversea, overseaEnabled, allowZunyi, zunyiEnabled,
+		exp, overseaSessExp, zunyiSessExp,
+		claims.UserID, adminName, note, syncOK, syncErrMsg)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("保存直接授权失败").Err()
 	}
 
 	writeOverseaAuditLog(ctx, claims.UserID, adminName, "admin_grant", ip, routerDev,
-		fmt.Sprintf("直接授权 %s (mode=%s, enabled=%v, ros_synced=%v) %s", ownerName, normMode, p.Enabled, syncOK, note))
+		fmt.Sprintf("直接授权 %s [%s] (mode=%s, oversea=%v, zunyi=%v, ros_synced=%v) %s",
+			ownerName, formatScopeLabels(allowOversea, allowZunyi), normMode, overseaEnabled, zunyiEnabled, syncOK, note))
 
 	out, err := scanGrant(db.QueryRow(ctx, `SELECT `+selectGrantCols+` FROM oversea_access_grants WHERE device_ip = $1`, ip))
 	if err != nil {
@@ -1259,16 +1513,19 @@ func AdminRevokeOverseasGrant(ctx context.Context, id string) (*OverseaAccessGra
 		return nil, errs.B().Code(errs.NotFound).Msg("授权记录不存在").Err()
 	}
 
-	syncErr := removeOverseaIPFromROSFn(ctx, raw.g.RouterDevice, raw.g.DeviceIP)
-	syncOK := syncErr == nil
-	syncErrMsg := ""
-	if syncErr != nil {
-		syncErrMsg = syncErr.Error()
+	var syncErrMsgs []string
+	if err := removeIPFromROSListFn(ctx, raw.g.RouterDevice, overseaPortalROSList, raw.g.DeviceIP); err != nil {
+		syncErrMsgs = append(syncErrMsgs, "海外节点: "+err.Error())
 	}
+	if err := removeIPFromROSListFn(ctx, raw.g.RouterDevice, zunyiServerROSList, raw.g.DeviceIP); err != nil {
+		syncErrMsgs = append(syncErrMsgs, "遵义服务器: "+err.Error())
+	}
+	syncOK := len(syncErrMsgs) == 0
+	syncErrMsg := joinErrMsgs(syncErrMsgs)
 
 	_, err = db.Exec(ctx, `
 		UPDATE oversea_access_grants
-		SET enabled = false, revoked = true, ros_synced = $2, ros_sync_error = $3, ros_synced_at = NOW(), updated_at = NOW()
+		SET enabled = false, zunyi_server_enabled = false, revoked = true, ros_synced = $2, ros_sync_error = $3, ros_synced_at = NOW(), updated_at = NOW()
 		WHERE id = $1
 	`, id, syncOK, syncErrMsg)
 	if err != nil {
@@ -1276,7 +1533,7 @@ func AdminRevokeOverseasGrant(ctx context.Context, id string) (*OverseaAccessGra
 	}
 
 	writeOverseaAuditLog(ctx, claims.UserID, claimsDisplayName(claims), "revoke", raw.g.DeviceIP, raw.g.RouterDevice,
-		fmt.Sprintf("管理员收回 %s 的海外节点授权 (ros_synced=%v)", raw.g.UserDisplayName, syncOK))
+		fmt.Sprintf("管理员收回 %s 的全部准入授权 (ros_synced=%v)", raw.g.UserDisplayName, syncOK))
 
 	out, err := scanGrant(db.QueryRow(ctx, `SELECT `+selectGrantCols+` FROM oversea_access_grants WHERE id = $1`, id))
 	if err != nil {
@@ -1301,11 +1558,12 @@ func AdminSyncOverseasROS(ctx context.Context) (*AdminSyncROSResponse, error) {
 		return nil, err
 	}
 
-	// Also push all currently enabled non-revoked grants idempotently to ROS.
+	// Also push all currently enabled non-revoked scopes idempotently to ROS.
 	rows, err := db.Query(ctx, `
 		SELECT `+selectGrantCols+`
 		FROM oversea_access_grants
-		WHERE enabled = true AND revoked = false
+		WHERE revoked = false
+		  AND ((allow_oversea = true AND enabled = true) OR (allow_zunyi_server = true AND zunyi_server_enabled = true))
 	`)
 	if err == nil {
 		var active []grantRowRaw
@@ -1317,12 +1575,22 @@ func AdminSyncOverseasROS(ctx context.Context) (*AdminSyncROSResponse, error) {
 		rows.Close()
 
 		for _, item := range active {
-			eff := effectiveExpiry(item.expiresAt, item.sessionAt)
-			syncErr := syncOverseaIPToROSFn(ctx, item.g.RouterDevice, item.g.DeviceIP, item.g.UserDisplayName, eff)
-			syncOK := syncErr == nil
-			errMsg := ""
-			if syncErr != nil {
-				errMsg = syncErr.Error()
+			var syncErrMsgs []string
+			if item.g.AllowOversea && item.g.Enabled {
+				eff := effectiveExpiry(item.expiresAt, item.sessionAt)
+				if err := syncIPToROSListFn(ctx, item.g.RouterDevice, overseaPortalROSList, item.g.DeviceIP, item.g.UserDisplayName, eff); err != nil {
+					syncErrMsgs = append(syncErrMsgs, "海外节点: "+err.Error())
+				}
+			}
+			if item.g.AllowZunyiServer && item.g.ZunyiServerEnabled {
+				eff := effectiveExpiry(item.expiresAt, item.zunyiSessionAt)
+				if err := syncIPToROSListFn(ctx, item.g.RouterDevice, zunyiServerROSList, item.g.DeviceIP, item.g.UserDisplayName, eff); err != nil {
+					syncErrMsgs = append(syncErrMsgs, "遵义服务器: "+err.Error())
+				}
+			}
+			syncOK := len(syncErrMsgs) == 0
+			errMsg := joinErrMsgs(syncErrMsgs)
+			if !syncOK {
 				res.Errors++
 			} else {
 				res.Reconciled++
