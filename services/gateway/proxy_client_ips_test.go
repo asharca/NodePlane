@@ -610,3 +610,49 @@ func TestLoadAccountUserMapStripsCelerityRemark(t *testing.T) {
 		t.Errorf("expected DisplayName='用户A', got %q", info.DisplayName)
 	}
 }
+
+func TestFormatBaiduLocation(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"贵州省遵义市 移动", "贵州省遵义市 · 移动"},
+		{"中国 移动", "中国 · 移动"},
+		{"美国", "美国"},
+		{"  ", ""},
+	}
+	for _, tc := range cases {
+		if got := formatBaiduLocation(tc.in); got != tc.want {
+			t.Errorf("formatBaiduLocation(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestBuildSingleClientIPDetailAvoidsDuplicateAccount(t *testing.T) {
+	ctx := context.Background()
+	if db == nil {
+		t.Skip("no DB available")
+	}
+	now := time.Now().UTC()
+	for _, acc := range []string{"admin", "dusong"} {
+		if _, err := db.Exec(ctx, `
+			INSERT INTO proxy_account_client_ips
+				(source, instance, account, client_ip, ip_region, active_conns, connect_count, first_seen_at, last_seen_at)
+			VALUES ('hysteria2', 'hy2-dedup-test', $1, '20.20.20.1', '', 1, 1, $2, $2)
+			ON CONFLICT (source, instance, account, client_ip) DO UPDATE SET last_seen_at = $2
+		`, acc, now); err != nil {
+			t.Fatalf("seed client IP %s: %v", acc, err)
+		}
+	}
+	defer db.Exec(ctx, `DELETE FROM proxy_account_client_ips WHERE instance = 'hy2-dedup-test'`)
+
+	detail := buildSingleClientIPDetail(ctx, now.Add(-time.Hour), "hy2-renhedata", true, map[string]accountUserInfo{
+		"admin":  {DisplayName: "ashark (admin)"},
+		"dusong": {DisplayName: "dusong"},
+	})
+	if strings.Contains(detail, "ashark (admin)(admin)") {
+		t.Errorf("detail duplicated admin suffix: %q", detail)
+	}
+	if strings.Contains(detail, "dusong(dusong)") {
+		t.Errorf("detail duplicated dusong suffix: %q", detail)
+	}
+}

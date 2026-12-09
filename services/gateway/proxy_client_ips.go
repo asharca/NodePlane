@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -88,9 +89,61 @@ var geoClient = &http.Client{Timeout: 3 * time.Second}
 // lookupClientIPRegionFn is the testable seam for IP geolocation.
 var lookupClientIPRegionFn = fetchClientIPRegion
 
-// fetchClientIPRegion calls ip-api.com and returns a concise Chinese region string.
-// Returns "" on error or non-success response (not cached by caller on empty).
+// fetchClientIPRegion resolves a concise Chinese IP region string, preferring a
+// domestic HTTPS endpoint (Baidu Opendata) so direct backend requests inside
+// China succeed, and falling back to ip-api.com if empty.
 func fetchClientIPRegion(ctx context.Context, ip string) string {
+	if region := fetchBaiduIPRegion(ctx, ip); region != "" {
+		return region
+	}
+	return fetchIPAPIRegion(ctx, ip)
+}
+
+func formatBaiduLocation(loc string) string {
+	fields := strings.Fields(strings.TrimSpace(loc))
+	if len(fields) == 0 {
+		return ""
+	}
+	if len(fields) == 1 {
+		return fields[0]
+	}
+	return strings.Join(fields[:len(fields)-1], " ") + " · " + fields[len(fields)-1]
+}
+
+func fetchBaiduIPRegion(ctx context.Context, ip string) string {
+	tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	endpoint := "https://opendata.baidu.com/api.php?query=" + url.QueryEscape(ip) + "&co=&resource_id=6006&oe=utf8"
+	req, err := http.NewRequestWithContext(tctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := geoClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return ""
+	}
+	var r struct {
+		Status string `json:"status"`
+		Data   []struct {
+			Location string `json:"location"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil || r.Status != "0" || len(r.Data) == 0 {
+		return ""
+	}
+	return formatBaiduLocation(r.Data[0].Location)
+}
+
+func fetchIPAPIRegion(ctx context.Context, ip string) string {
 	tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
@@ -477,7 +530,11 @@ func buildSingleClientIPDetail(ctx context.Context, since time.Time, instance st
 			break
 		}
 		if info, ok := userMap[a]; ok && info.DisplayName != "" {
-			shown = append(shown, fmt.Sprintf("%s(%s)", info.DisplayName, a))
+			if info.DisplayName == a || strings.Contains(info.DisplayName, a) {
+				shown = append(shown, info.DisplayName)
+			} else {
+				shown = append(shown, fmt.Sprintf("%s(%s)", info.DisplayName, a))
+			}
 		} else {
 			shown = append(shown, a)
 		}
