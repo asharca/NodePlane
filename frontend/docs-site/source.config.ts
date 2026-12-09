@@ -11,5 +11,6 @@ export const docs = defineDocs({
 export default defineConfig({
   mdxOptions: {
     remarkPlugins: (defaults) => [...defaults, remarkMdxMermaid],
+    remarkImageOptions: { useImport: false },
   },
 });

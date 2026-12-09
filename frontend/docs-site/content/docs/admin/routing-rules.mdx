@@ -1,6 +1,6 @@
 ---
 title: 节点分组、测速与自定义分流
-description: 介绍节点分组规划、多站点测速规则、Claude 住宅 IP 熔断机制，以及如何在 /rules 控制特定主机访问特定网站走指定节点。
+description: 介绍节点分组规划、多站点测速规则、Claude 住宅 IP 熔断机制，以及如何在 /mihomo 分流规则工作台控制特定主机访问特定网站走指定节点。
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
@@ -13,9 +13,11 @@ Claude 分组严格锁定在住宅节点链路。一旦后台探测发现住宅�
 
 节点池按实际业务场景收敛为核心分组（Claude、AI-其他、Google、开发与微软、社交通讯、媒体与下载、金融支付、国外兜底），测速基准同时验证 GitHub 等多目标连通性与延迟，并将结果直接反馈给自动选优策略组。
 
+![Mihomo 策略组与住宅节点熔断状态](/images/mihomo-proxies.png)
+
 ## 控制某主机访问某网站走某节点
 
-到达 10.0.10.4 Mihomo 的贵阳与遵义流量均保留真实内网来源 IP。管理员可在 /rules 页点击新增规则，类型选择 RAW（原始表达式 / 复合规则），编写如下 AND 规则并拖到规则列表最顶部即可生效：
+到达 10.0.10.4 Mihomo 的贵阳与遵义流量均保留真实内网来源 IP。管理员可在 `/mihomo` 页面的「分流规则（实时修改）」标签页点击新增规则，类型选择 `RAW`（原始表达式 / 复合规则），编写如下 `AND` 规则并拖到规则列表最顶部即可生效：
 
 **Mihomo 复合规则示例（按主机 + 域名指定出口节点或策略组）**
 
@@ -30,6 +32,8 @@ AND,((SRC-IP-CIDR,192.168.10.107/32),(OR,((DOMAIN-SUFFIX,github.com),(DOMAIN-SUF
 AND,((SRC-IP-CIDR,192.168.10.107/32),(DOMAIN,api.example.com)),直连
 ```
 
-- 生效前提：必须将该规则拖动至 /rules 顶部（排在 Claude、Google、国外兜底 等通用规则之前），因为 Mihomo 按自上而下首条命中执行。
+- 生效前提：必须将该规则拖动至分流规则列表顶部（排在 Claude、Google、国外兜底 等通用规则之前），因为 Mihomo 按自上而下首条命中执行。
 - 通道前提：只有经过 Mihomo 的海外流量（且设备已开启公司海外通道）才会匹配上述规则；纯国内直连流量在路由器侧即直接出网，不经过 Mihomo。
 - 长期建议：若要长期对某台电脑做定向分流，建议先在 RouterOS DHCP 中将其内网 IP 设为静态租约绑定。
+
+![Mihomo 分流规则工作台：新增并置顶单主机定向 AND 复合规则](/images/mihomo-rules.png)
