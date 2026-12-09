@@ -287,13 +287,13 @@ export function Table<T>({
         ref={scrollRef}
         onScroll={handleScroll}
         className="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ height }}
+        style={{ maxHeight: height }}
       >
         <table
-          className={cn("border-collapse", sized ? "w-max" : undefined)}
+          className={cn("border-collapse", sized ? "w-max" : "w-full")}
           style={{
             tableLayout: "fixed",
-            minWidth: `max(100%, ${minTableWidth}px)`,
+            minWidth: `${minTableWidth}px`,
           }}
         >
           <colgroup>

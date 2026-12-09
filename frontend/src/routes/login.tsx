@@ -12,10 +12,6 @@ import {
 	Sun,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { toast } from "@/lib/toast";
-import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/layout-primitives";
 import {
 	Alert,
@@ -25,9 +21,13 @@ import {
 } from "@/components/motion/alert";
 import { NodePlaneBrand } from "@/components/nodeplane-brand";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { setToken } from "@/lib/auth";
 import { isApiError } from "@/lib/client";
 import { useTheme } from "@/lib/theme";
+import { toast } from "@/lib/toast";
 import {
 	useAuthConfig,
 	useExchangeOIDC,
@@ -76,9 +76,7 @@ function LoginPage() {
 		const params = new URLSearchParams(window.location.search);
 		const oidcError = params.get("oidc_error");
 		if (oidcError) {
-			setError(
-				OIDC_ERROR_MESSAGES[oidcError] ?? `SSO 登录失败 (${oidcError})`,
-			);
+			setError(OIDC_ERROR_MESSAGES[oidcError] ?? `SSO 登录失败 (${oidcError})`);
 			window.history.replaceState({}, "", "/login");
 			return;
 		}
@@ -164,9 +162,7 @@ function LoginPage() {
 					<Button
 						variant="ghost"
 						size="icon"
-						aria-label={
-							theme === "dark" ? "切换为浅色模式" : "切换为深色模式"
-						}
+						aria-label={theme === "dark" ? "切换为浅色模式" : "切换为深色模式"}
 						onClick={toggle}
 					>
 						{theme === "dark" ? <Sun /> : <Moon />}
@@ -175,16 +171,17 @@ function LoginPage() {
 			</header>
 			<div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-5 py-8 sm:px-10 lg:grid-cols-2 lg:gap-20">
 				<section className="hidden py-10 lg:block">
-					<p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
+					<p className="mb-5 font-semibold text-primary text-xs uppercase tracking-[0.2em]">
 						NodePlane 工作台
 					</p>
-					<h1 className="max-w-lg text-5xl font-semibold leading-[1.16] tracking-[-0.03em]">
+					<h1 className="max-w-lg font-semibold text-5xl leading-[1.16] tracking-[-0.03em]">
 						办公网络全景
 						<br />
 						<span className="text-primary">尽在掌控。</span>
 					</h1>
-					<p className="mt-6 max-w-md text-base leading-8 text-muted-foreground">
-						将节点订阅、测速质量门控、Mihomo 实时分流与全网流量分析统一在同一个控制台中管理。
+					<p className="mt-6 max-w-md text-base text-muted-foreground leading-8">
+						将节点订阅、测速质量门控、Mihomo
+						实时分流与全网流量分析统一在同一个控制台中管理。
 					</p>
 					<div className="mt-10 space-y-6">
 						{[
@@ -196,7 +193,7 @@ function LoginPage() {
 							{
 								icon: Radar,
 								title: "Mihomo 控制与住宅隔离",
-								text: "实时切换策略组、刷新节点提供者，并严格审计 Claude 住宅出口隔离。",
+								text: "实时切换策略组与节点提供者，严格审计 Claude 住宅出口隔离。",
 							},
 							{
 								icon: CalendarClock,
@@ -212,8 +209,8 @@ function LoginPage() {
 									<Icon className="size-5 text-primary" />
 								</span>
 								<div>
-									<h2 className="text-sm font-medium">{title}</h2>
-									<p className="mt-1 text-sm leading-6 text-muted-foreground">
+									<h2 className="font-medium text-sm">{title}</h2>
+									<p className="mt-1 text-muted-foreground text-sm leading-6">
 										{text}
 									</p>
 								</div>
@@ -223,14 +220,14 @@ function LoginPage() {
 				</section>
 				<Card className="mx-auto w-full max-w-md p-6 shadow-[var(--shadow-popover)] sm:p-8">
 					<div className="flex items-center justify-between gap-2">
-						<h2 className="text-2xl font-semibold tracking-tight">
+						<h2 className="font-semibold text-2xl tracking-tight">
 							{mode === "login" ? "欢迎回来" : "创建账号"}
 						</h2>
 						{oidcEnabled && mode === "login" && (
 							<StatusBadge tone="success" label="SSO 就绪" />
 						)}
 					</div>
-					<p className="mt-2 text-sm leading-6 text-muted-foreground">
+					<p className="mt-2 text-muted-foreground text-sm leading-6">
 						{mode === "login"
 							? allowEmployeePortal
 								? "使用公司统一 SSO 登录，前往自助门户管理本机权限或进入管理控制台。"
@@ -267,7 +264,7 @@ function LoginPage() {
 							{allowPasswordLogin && (
 								<div className="relative py-2">
 									<div className="absolute inset-0 flex items-center">
-										<span className="w-full border-t border-border" />
+										<span className="w-full border-border border-t" />
 									</div>
 									<div className="relative flex justify-center text-xs uppercase">
 										<span className="bg-card px-2 text-muted-foreground">
@@ -283,7 +280,9 @@ function LoginPage() {
 						<form
 							onSubmit={submit}
 							aria-busy={pending}
-							className={oidcEnabled && mode === "login" ? "space-y-5" : "mt-7 space-y-5"}
+							className={
+								oidcEnabled && mode === "login" ? "space-y-5" : "mt-7 space-y-5"
+							}
 						>
 							<Input
 								label="用户名"
@@ -293,37 +292,38 @@ function LoginPage() {
 								required
 								disabled={pending}
 								placeholder="请输入用户名"
+								className="h-10"
 								onChange={(e) => setUsername(e.target.value)}
 							/>
-							<div className="relative">
-								<Input
-									label="密码"
-									name="password"
-									type={showPassword ? "text" : "password"}
-									value={password}
-									autoComplete={
-										mode === "login" ? "current-password" : "new-password"
-									}
-									required
-									disabled={pending}
-									placeholder="请输入密码"
-									className="pr-12"
-									onChange={(e) => setPassword(e.target.value)}
-								/>
-								<button
-									type="button"
-									aria-label={showPassword ? "隐藏密码" : "显示密码"}
-									aria-pressed={showPassword}
-									onClick={() => setShowPassword((value) => !value)}
-									className="absolute top-8 right-1.5 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
-								>
-									{showPassword ? (
-										<EyeOff className="size-4" />
-									) : (
-										<Eye className="size-4" />
-									)}
-								</button>
-							</div>
+							<Input
+								label="密码"
+								name="password"
+								type={showPassword ? "text" : "password"}
+								value={password}
+								autoComplete={
+									mode === "login" ? "current-password" : "new-password"
+								}
+								required
+								disabled={pending}
+								placeholder="请输入密码"
+								className="h-10"
+								rightIcon={
+									<button
+										type="button"
+										aria-label={showPassword ? "隐藏密码" : "显示密码"}
+										aria-pressed={showPassword}
+										onClick={() => setShowPassword((value) => !value)}
+										className="text-muted-foreground hover:bg-muted hover:text-foreground"
+									>
+										{showPassword ? (
+											<EyeOff className="size-4" />
+										) : (
+											<Eye className="size-4" />
+										)}
+									</button>
+								}
+								onChange={(e) => setPassword(e.target.value)}
+							/>
 							{mode === "register" && allowRegistration && (
 								<Input
 									label="邀请码"
@@ -347,7 +347,9 @@ function LoginPage() {
 							<Button
 								type="submit"
 								size="lg"
-								variant={oidcEnabled && mode === "login" ? "outline" : "default"}
+								variant={
+									oidcEnabled && mode === "login" ? "outline" : "default"
+								}
 								className="w-full"
 								loading={loginMut.isPending || registerMut.isPending}
 								disabled={
@@ -363,7 +365,7 @@ function LoginPage() {
 					)}
 
 					{allowRegistration && (
-						<div className="mt-6 border-t border-border pt-5 text-center">
+						<div className="mt-6 border-border border-t pt-5 text-center">
 							<Button
 								variant="link"
 								className="h-auto w-full whitespace-normal text-xs leading-5"
@@ -382,7 +384,7 @@ function LoginPage() {
 					)}
 				</Card>
 			</div>
-			<footer className="px-5 py-6 text-center text-xs text-muted-foreground">
+			<footer className="px-5 py-6 text-center text-muted-foreground text-xs">
 				NodePlane · 办公网络统一控制面板
 			</footer>
 		</main>

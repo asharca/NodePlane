@@ -189,8 +189,11 @@ export function Toolbar({
 
 export function SearchInput({
 	className,
+	label,
 	onClear,
 	onKeyDown,
+	classNames,
+	"aria-label": ariaLabel,
 	...props
 }: ComponentProps<typeof MotionInput> & {
 	onClear?: () => void;
@@ -206,9 +209,24 @@ export function SearchInput({
 				<X className="size-3.5" />
 			</button>
 		) : undefined;
+	const rootTokens: string[] = [];
+	const fieldTokens: string[] = [];
+	const inputTokens: string[] = [];
+	for (const token of (className ?? "").split(/\s+/).filter(Boolean)) {
+		if (
+			/^(?:(?:sm|md|lg|xl|2xl):)?(?:h-|min-h-|rounded|bg-|border)/.test(token)
+		) {
+			fieldTokens.push(token);
+		} else if (/^(?:(?:sm|md|lg|xl|2xl):)?(?:text-|font-)/.test(token)) {
+			inputTokens.push(token);
+		} else {
+			rootTokens.push(token);
+		}
+	}
 	return (
 		<MotionInput
 			type="search"
+			aria-label={ariaLabel ?? label}
 			{...props}
 			onKeyDown={(e) => {
 				onKeyDown?.(e);
@@ -217,9 +235,14 @@ export function SearchInput({
 					onClear();
 				}
 			}}
-			leftIcon={<Search className="size-4 text-muted-foreground" />}
+			leftIcon={<Search className="size-3.5 text-muted-foreground" />}
 			rightIcon={clearButton}
-			className={cn("max-w-xs", className)}
+			classNames={{
+				...classNames,
+				root: cn("max-w-xs", rootTokens.join(" "), classNames?.root),
+				field: cn("h-9 rounded-xl", fieldTokens.join(" "), classNames?.field),
+				input: cn("text-sm", inputTokens.join(" "), classNames?.input),
+			}}
 		/>
 	);
 }
@@ -266,6 +289,7 @@ export const Textarea = forwardRef<
 const STATUS_MAP: Record<string, AnimatedBadgeStatus> = {
 	success: "success",
 	danger: "danger",
+	error: "danger",
 	warning: "warning",
 	info: "info",
 	neutral: "neutral",
@@ -276,22 +300,23 @@ export function StatusBadge({
 	tone = "neutral",
 	label,
 	children,
-	dot,
+	dot = false,
 	className,
 }: {
 	tone?: string;
 	/** Shorthand text content. */
 	label?: string;
 	children?: ReactNode;
-	/** Legacy compat: show a leading dot indicator. */
+	/** Legacy compat: show a leading status icon / pulse indicator. */
 	dot?: boolean;
 	className?: string;
 }) {
 	return (
 		<AnimatedBadge
+			size="sm"
 			status={STATUS_MAP[tone] ?? "neutral"}
-			showIcon={dot}
-			pulse={dot}
+			showIcon={Boolean(dot)}
+			pulse={Boolean(dot) && tone === "loading"}
 			className={className}
 		>
 			{children ?? label}

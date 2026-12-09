@@ -54,8 +54,8 @@ const STATUS_CLASS: Record<AnimatedBadgeStatus, string> = {
 };
 
 const SIZE_CLASS: Record<AnimatedBadgeSize, string> = {
-  sm: "h-6 gap-1.5 px-2 text-[11px]",
-  md: "h-8 gap-2 px-3 text-xs",
+  sm: "h-6 gap-1.5 px-2 text-[11px] leading-normal",
+  md: "h-7 gap-1.5 px-2.5 text-xs leading-normal",
 };
 
 const ICON_CLASS: Record<AnimatedBadgeSize, string> = {
@@ -208,8 +208,8 @@ export function AnimatedBadge({
         <motion.span
           layout={slotLayout}
           transition={SPRING_LAYOUT}
-          className="relative z-10 inline-flex"
-          style={{ clipPath: "inset(0 -999px)" }}
+          className="relative z-10 inline-flex items-center"
+          style={{ clipPath: "inset(-2px -999px)" }}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span

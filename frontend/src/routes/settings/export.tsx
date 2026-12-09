@@ -96,7 +96,7 @@ function ExportSettingsPage() {
 				</p>
 				<div className="flex flex-wrap items-center gap-2">
 					<Select value={subId} onValueChange={(v) => v && setSubId(v)}>
-						<SelectTrigger className="w-44">
+						<SelectTrigger className="w-auto min-w-[11rem]">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -112,7 +112,7 @@ function ExportSettingsPage() {
 						value={format}
 						onValueChange={(v) => v && setFormat(v as ExportFormat)}
 					>
-						<SelectTrigger className="w-44">
+						<SelectTrigger className="w-auto min-w-[13rem]">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>

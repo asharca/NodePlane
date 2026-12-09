@@ -54,7 +54,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -105,9 +111,9 @@ function substringComboboxFilter(
 }
 
 function targetBadgeTone(proxy: string) {
-	if (proxy === "Claude") return "success" as const;
-	if (proxy === "DIRECT") return "warning" as const;
-	if (proxy === "REJECT" || proxy === "Block") return "error" as const;
+	if (proxy === "Claude" || proxy.includes("Claude")) return "success" as const;
+	if (proxy === "DIRECT") return "info" as const;
+	if (proxy === "REJECT" || proxy === "Block") return "danger" as const;
 	return "neutral" as const;
 }
 
@@ -550,33 +556,22 @@ export function RulesWorkbench({
 						placeholder="搜索域名、CIDR、RULE-SET 或策略组..."
 						className="w-full min-w-[220px] max-w-sm"
 					/>
-					<div className="w-48">
-						<Combobox
-							value={targetFilter}
-							onValueChange={setTargetFilter}
-							filter={substringComboboxFilter}
-						>
-							<ComboboxTrigger className="h-10 min-w-0 rounded-xl px-3 text-xs">
-								<ComboboxInput
-									aria-label="按目标策略组筛选"
-									placeholder="筛选策略组..."
-								/>
-							</ComboboxTrigger>
-							<ComboboxContent>
-								<ComboboxList>
-									{targetFilterOptions.map((t) => (
-										<ComboboxItem
-											key={t}
-											value={t}
-											textValue={t === "__all__" ? "全部策略组" : t}
-										>
-											{t === "__all__" ? "全部策略组" : t}
-										</ComboboxItem>
-									))}
-									<ComboboxEmpty>无匹配策略组</ComboboxEmpty>
-								</ComboboxList>
-							</ComboboxContent>
-						</Combobox>
+					<div className="w-44 shrink-0">
+						<Select value={targetFilter} onValueChange={setTargetFilter}>
+							<SelectTrigger
+								aria-label="按目标策略组筛选"
+								className="h-9 rounded-xl text-xs"
+							>
+								<SelectValue placeholder="全部策略组" />
+							</SelectTrigger>
+							<SelectContent>
+								{targetFilterOptions.map((t) => (
+									<SelectItem key={t} value={t}>
+										{t === "__all__" ? "全部策略组" : t}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</div>
 				</Toolbar>
 
@@ -784,7 +779,7 @@ export function RulesWorkbench({
 											<Tooltip
 												content={
 													rule.hit_at && !rule.hit_at.startsWith("1970")
-														? `最近命中: ${new Date(rule.hit_at).toLocaleString()}`
+														? `最近命中：${new Date(rule.hit_at).toLocaleString("zh-CN")}`
 														: "尚无命中记录"
 												}
 											>

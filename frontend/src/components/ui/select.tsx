@@ -5,11 +5,11 @@
 import type { ComponentProps, ReactNode } from "react";
 import {
 	Select as MotionSelect,
-	SelectTrigger as MotionSelectTrigger,
-	SelectValue as MotionSelectValue,
 	SelectContent as MotionSelectContent,
 	SelectItem as MotionSelectItem,
 	type SelectProps as MotionSelectProps,
+	SelectTrigger as MotionSelectTrigger,
+	SelectValue as MotionSelectValue,
 	type SelectItemProps,
 } from "@/components/motion/select";
 import { cn } from "@/lib/utils";
@@ -36,9 +36,14 @@ function Select(props: SelectProps) {
 	if (items) {
 		// Shorthand mode: render the full compound structure
 		return (
-			<div className={cn("flex flex-col gap-1.5", (props as SelectShorthandProps).className)}>
+			<div
+				className={cn(
+					"flex flex-col gap-1.5",
+					(props as SelectShorthandProps).className,
+				)}
+			>
 				{label && (
-					<span className="select-none text-sm font-medium leading-none">
+					<span className="select-none font-medium text-sm leading-none">
 						{label}
 					</span>
 				)}
@@ -84,10 +89,9 @@ function SelectTrigger({
 	return (
 		<MotionSelectTrigger
 			{...props}
-			className={cn(
-				size === "sm" && "h-8 text-xs",
-				className,
-			)}
+			id={id}
+			aria-label={ariaLabel}
+			className={cn(size === "sm" && "h-8 text-xs", className)}
 		>
 			{children}
 		</MotionSelectTrigger>
@@ -112,14 +116,13 @@ function SelectContent({
 	);
 }
 
+export { SelectGroup, SelectLabel, SelectSeparator } from "./select-compat";
 export {
 	Select,
 	SelectContent,
 	SelectItem,
+	type SelectItemProps,
+	type SelectProps,
 	SelectTrigger,
 	SelectValue,
-	type SelectProps,
-	type SelectItemProps,
 };
-
-export { SelectGroup, SelectLabel, SelectSeparator } from "./select-compat";

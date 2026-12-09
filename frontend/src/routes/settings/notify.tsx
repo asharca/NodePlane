@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { BellOff, Plus, Send } from "lucide-react";
+import { BellOff, Pencil, Plus, Send } from "lucide-react";
 import { useState } from "react";
 import { NotifyChannelDialog } from "@/components/notify-channel-dialog";
 import { RequestError } from "@/components/request-state";
@@ -102,7 +102,7 @@ function NotifySettingsPage() {
 					通知渠道用于接收检测完成报告、平台失效告警与定时解锁摘要。
 				</p>
 				<Button
-					variant="success"
+					variant="default"
 					size="sm"
 					onClick={() => {
 						setEditing(null);
@@ -132,7 +132,7 @@ function NotifySettingsPage() {
 						title="暂未配置通知渠道"
 						description="添加 Webhook、Telegram 机器人或邮件收件人，即可在检测完成后自动接收通知。"
 						action={
-							<Button variant="success" onClick={() => setDialogOpen(true)}>
+							<Button variant="default" onClick={() => setDialogOpen(true)}>
 								添加渠道
 							</Button>
 						}
@@ -181,6 +181,16 @@ function NotifySettingsPage() {
 											? "Webhook"
 											: ch.type}
 							</Badge>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									setEditing(ch);
+									setDialogOpen(true);
+								}}
+							>
+								<Pencil size={12} /> 编辑
+							</Button>
 							<Button
 								variant="outline"
 								size="sm"

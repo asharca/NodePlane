@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "@/lib/toast";
 import { CheckOptionsFields } from "@/components/check-options-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +16,7 @@ import {
 	saveCheckOptions,
 } from "@/lib/checkOptions";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { queryKeys, useRules, useTriggerCheck } from "@/queries";
 
 // Split button: primary click re-runs with the last-used options
@@ -66,7 +66,12 @@ export function RunCheckButton({
 				onError: (e) => {
 					// 409/412 = a check is already running (manual or scheduled).
 					// Refresh latest-jobs so the workbench effect attaches to it.
-					if (isApiError(e) && (e.code === "failed_precondition" || e.status === 409 || e.status === 412)) {
+					if (
+						isApiError(e) &&
+						(e.code === "failed_precondition" ||
+							e.status === 409 ||
+							e.status === 412)
+					) {
 						toast.error("该节点分组已有检测任务正在运行");
 						qc.invalidateQueries({ queryKey: queryKeys.latestJobs() });
 						return;
@@ -80,7 +85,7 @@ export function RunCheckButton({
 	return (
 		<div className="flex">
 			<Button
-				variant="success"
+				variant="default"
 				className="rounded-r-none"
 				loading={triggerMut.isPending}
 				disabled={disabled}
@@ -91,7 +96,7 @@ export function RunCheckButton({
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger>
 					<Button
-						variant="success"
+						variant="default"
 						size="icon"
 						aria-label="检测选项"
 						className="rounded-l-none border-white/20 border-l"
@@ -108,7 +113,7 @@ export function RunCheckButton({
 						showDebug
 					/>
 					<Button
-						variant="success"
+						variant="default"
 						className="mt-3 w-full"
 						loading={triggerMut.isPending}
 						onClick={() => start(opts)}

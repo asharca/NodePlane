@@ -265,9 +265,16 @@ export function Select({
 export interface SelectTriggerProps {
   className?: string;
   children: ReactNode;
+  id?: string;
+  "aria-label"?: string;
 }
 
-export function SelectTrigger({ className, children }: SelectTriggerProps) {
+export function SelectTrigger({
+  className,
+  children,
+  id,
+  "aria-label": ariaLabel,
+}: SelectTriggerProps) {
   const ctx = useSelectContext("SelectTrigger");
   const isTop = ctx.placement === "top";
   // The edge facing the panel flattens while the panel is attached to it and
@@ -284,7 +291,8 @@ export function SelectTrigger({ className, children }: SelectTriggerProps) {
   return (
     <motion.button
       type="button"
-      id={ctx.triggerId}
+      id={id ?? ctx.triggerId}
+      aria-label={ariaLabel}
       disabled={ctx.disabled}
       aria-haspopup="listbox"
       aria-expanded={ctx.open}
@@ -306,8 +314,8 @@ export function SelectTrigger({ className, children }: SelectTriggerProps) {
         borderBottomRightRadius: ctx.reduce || isTop ? RADIUS : nearRadius,
       }}
       className={cn(
-        "relative z-10 flex w-full items-center justify-between gap-2 border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors",
-        "hover:border-(--color-border-strong) focus-visible:ring-2 focus-visible:ring-foreground/20",
+        "relative z-10 flex h-9 w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap border border-border-strong/75 bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-colors",
+        "hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring/30",
         "disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
@@ -316,7 +324,7 @@ export function SelectTrigger({ className, children }: SelectTriggerProps) {
       <motion.span
         aria-hidden
         style={{ rotate }}
-        className="text-muted-foreground"
+        className="shrink-0 text-muted-foreground"
       >
         <ChevronDown className="h-4 w-4" />
       </motion.span>
@@ -334,7 +342,11 @@ export function SelectValue({ placeholder, className }: SelectValueProps) {
   const label = ctx.labelFor(ctx.value);
   return (
     <span
-      className={cn(label ? "text-foreground" : "text-muted-foreground", className)}
+      className={cn(
+        "min-w-0 truncate whitespace-nowrap",
+        label ? "text-foreground" : "text-muted-foreground",
+        className,
+      )}
     >
       {label ?? placeholder ?? "请选择"}
     </span>

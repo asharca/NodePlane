@@ -40,6 +40,41 @@ function Row({
 	);
 }
 
+const PLATFORM_FALLBACK_LABELS: Record<string, string> = {
+	netflix: "Netflix",
+	youtube: "YouTube",
+	youtube_premium: "YouTube Premium",
+	openai: "OpenAI / ChatGPT",
+	claude: "Anthropic Claude",
+	chatgpt_ios: "ChatGPT iOS",
+	gemini: "Google Gemini",
+	grok: "xAI Grok",
+	disney: "Disney+",
+	tiktok: "TikTok",
+	bilibili_cn: "Bilibili 大陆",
+	bilibili_hkmctw: "Bilibili 港澳台",
+	bahamut: "巴哈姆特动画疯",
+	prime_video: "Prime Video",
+	spotify: "Spotify",
+};
+
+const PLATFORM_STATUS_LABELS: Record<string, string> = {
+	unlocked: "已解锁",
+	blocked: "受限",
+	originals_only: "仅自制剧",
+	web_only: "仅网页端",
+	app_only: "仅客户端",
+	dns: "DNS 解锁",
+	failed: "检测失败",
+	timeout: "超时",
+	unsupported: "不支持",
+};
+
+function formatPlatformStatus(status: string, unlocked: boolean): string {
+	if (!status) return unlocked ? "已解锁" : "不支持";
+	return PLATFORM_STATUS_LABELS[status.toLowerCase()] ?? status;
+}
+
 function platformRows(
 	r: NodeResult,
 	rules: PlatformRule[],
@@ -59,7 +94,7 @@ function platformRows(
 		const o = platforms[key];
 		return {
 			key,
-			label: ruleByKey[key]?.name ?? key,
+			label: ruleByKey[key]?.name ?? PLATFORM_FALLBACK_LABELS[key] ?? key,
 			icon: ruleByKey[key]?.icon ?? "",
 			unlocked: o?.unlocked === true,
 			status: o?.status ?? "",
@@ -70,7 +105,7 @@ function platformRows(
 		.filter(([key]) => !seen.has(key))
 		.map(([key, o]) => ({
 			key,
-			label: ruleByKey[key]?.name ?? key,
+			label: ruleByKey[key]?.name ?? PLATFORM_FALLBACK_LABELS[key] ?? key,
 			icon: ruleByKey[key]?.icon ?? "",
 			unlocked: o?.unlocked === true,
 			status: o?.status ?? "",
@@ -193,7 +228,7 @@ export function NodeDetailDialog({
 															: "border-border text-muted-foreground",
 													)}
 												>
-													{p.status || (p.unlocked ? "已解锁" : "不支持")}
+													{formatPlatformStatus(p.status, p.unlocked)}
 												</span>
 											</span>
 										</div>

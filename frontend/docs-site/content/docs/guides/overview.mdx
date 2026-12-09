@@ -4,7 +4,6 @@ description: 面向人和智源办公网的自助准入审批、全网网站访�
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
-import { Card, Cards } from "fumadocs-ui/components/card";
 
 <Callout title="文档范围与角色边界" type="info">
 本站无需登录即可浏览。普通员工可直接查看「员工使用指南」完成公司海外节点与遵义服务器的自助申请和开关切换；管理员可查阅「管理员与运维指南」中的审批、SmartDNS 流量分析与精细分流规则。
@@ -47,28 +46,4 @@ NodePlane 将办公网准入控制、RouterOS 地址列表联动、Mihomo 代理
 
 - 默认原则：公司网络仅按需管控「公司海外节点」和「遵义内部服务器资源」，不会拦截员工自备的个人代理节点。
 - 安全原则：门户 Web（80/443）与公司 SSO/DNS 通道始终放行，即使处于受限状态也能正常登录并提交申请。
-- 行为以当前运行代码与路由器策略为准；使用右上方「复制 Markdown」可随时导出本页内容。
-
-<Cards>
-  <Card title="自助门户快速开始" href="/guides/portal-quickstart/">
-    通过 人和 SSO 登录、自动识别办公网 IP、多选申请权限
-  </Card>
-  <Card title="权限开关与日常使用" href="/guides/portal-toggle/">
-    已批权限的独立开关、补充申请、到期处理
-  </Card>
-  <Card title="准入审批与设备授权" href="/admin/admin-approval/">
-    审批队列、直接授权测试机、收回与过期回收
-  </Card>
-  <Card title="流量查看与全网分析" href="/admin/traffic-analytics/">
-    Mihomo + SmartDNS 全网 DNS 访问审计
-  </Card>
-  <Card title="节点分组与自定义分流" href="/admin/routing-rules/">
-    多站点测速、Claude 熔断、主机级分流规则
-  </Card>
-  <Card title="网络架构与权限边界" href="/architecture/architecture/">
-    RouterOS + SmartDNS + Mihomo + RBAC 完整流向
-  </Card>
-  <Card title="常见问题与排查" href="/architecture/faq/">
-    IP 偏差、DNS 缓存、个人代理、SSH 断连
-  </Card>
-</Cards>
+- 行为以当前运行代码与路由器策略为准；使用上方「复制 Markdown」可随时导出本页内容。

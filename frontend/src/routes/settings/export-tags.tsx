@@ -169,29 +169,36 @@ function ExportTagsPage() {
 
 			<section className="rounded-lg border border-border bg-card p-4">
 				<p className="mb-3 font-medium text-foreground text-sm">平台解锁标签</p>
-				<div className="space-y-2">
+				<div className="space-y-2.5">
 					{tagKeys.map((key) => {
 						const t = tags[key];
 						return (
-							<div key={key} className="flex items-center gap-3">
-								<Switch
-									aria-label={`导出时包含 ${labelFor(key)} 标签`}
-									checked={t?.enabled ?? true}
-									onCheckedChange={(v) => setTag(key, { enabled: v === true })}
-								/>
+							<div
+								key={key}
+								className="flex flex-wrap items-center justify-between gap-3"
+							>
 								<Label
 									htmlFor={`export-tag-${key}`}
-									className="w-28 shrink-0 truncate text-xs"
+									className="w-32 shrink-0 truncate text-xs"
 								>
 									{labelFor(key)}
 								</Label>
-								<Input
-									id={`export-tag-${key}`}
-									value={t?.label ?? ""}
-									placeholder={key}
-									onChange={(e) => setTag(key, { label: e.target.value })}
-									className="h-7 max-w-40 text-xs"
-								/>
+								<div className="flex items-center gap-3">
+									<Input
+										id={`export-tag-${key}`}
+										value={t?.label ?? ""}
+										placeholder={key}
+										onChange={(e) => setTag(key, { label: e.target.value })}
+										className="h-8 w-36 text-xs"
+									/>
+									<Switch
+										aria-label={`导出时包含 ${labelFor(key)} 标签`}
+										checked={t?.enabled ?? true}
+										onCheckedChange={(v) =>
+											setTag(key, { enabled: v === true })
+										}
+									/>
+								</div>
 							</div>
 						);
 					})}
@@ -209,7 +216,7 @@ function ExportTagsPage() {
 			{!isDirty && (
 				<div className="flex justify-end">
 					<Button
-						variant="success"
+						variant="default"
 						loading={updateMut.isPending}
 						disabled={!isDirty}
 						onClick={save}

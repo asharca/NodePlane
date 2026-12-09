@@ -146,7 +146,13 @@ function GatewaySettingsPage() {
 	};
 
 	return (
-		<div className="space-y-5">
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				handleSave();
+			}}
+			className="space-y-5"
+		>
 			<Alert variant={cfg?.config_editable ? "success" : "info"}>
 				<AlertIcon>
 					{cfg?.config_editable ? (
@@ -185,17 +191,25 @@ function GatewaySettingsPage() {
 					</div>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<Field>
-							<FieldLabel>API URL</FieldLabel>
+							<FieldLabel htmlFor="gw-mihomo-url">API URL</FieldLabel>
 							<Input
+								id="gw-mihomo-url"
+								name="mihomo_api_url"
+								className="font-mono text-xs"
 								value={mihomoURL}
 								onChange={(e) => setMihomoURL(e.target.value)}
 								placeholder="http://host.docker.internal:9090"
 							/>
 						</Field>
 						<Field>
-							<FieldLabel>API Secret（留空表示保持原值）</FieldLabel>
+							<FieldLabel htmlFor="gw-mihomo-secret">
+								API Secret（留空表示保持原值）
+							</FieldLabel>
 							<Input
+								id="gw-mihomo-secret"
+								name="mihomo_secret"
 								type="password"
+								autoComplete="new-password"
 								value={mihomoSecret}
 								onChange={(e) => setMihomoSecret(e.target.value)}
 								placeholder="••••••••"
@@ -221,8 +235,12 @@ function GatewaySettingsPage() {
 						<Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
 					</div>
 					<Field>
-						<FieldLabel>自动刷新的 Provider 名称（逗号分隔）</FieldLabel>
+						<FieldLabel htmlFor="gw-providers-csv">
+							自动刷新的 Provider 名称（逗号分隔）
+						</FieldLabel>
 						<Input
+							id="gw-providers-csv"
+							name="auto_refresh_providers"
 							value={providersCSV}
 							onChange={(e) => setProvidersCSV(e.target.value)}
 							placeholder="Pool-Relay, Pool-AI, Pool-Fast, Pool-General, Rhzy"
@@ -245,23 +263,33 @@ function GatewaySettingsPage() {
 					</div>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<Field>
-							<FieldLabel>Claude 策略组名称</FieldLabel>
+							<FieldLabel htmlFor="gw-claude-group">
+								Claude 策略组名称
+							</FieldLabel>
 							<Input
+								id="gw-claude-group"
+								name="claude_group_name"
 								value={claudeGroup}
 								onChange={(e) => setClaudeGroup(e.target.value)}
 							/>
 						</Field>
 						<Field>
-							<FieldLabel>住宅出口组名称</FieldLabel>
+							<FieldLabel htmlFor="gw-res-group">住宅出口组名称</FieldLabel>
 							<Input
+								id="gw-res-group"
+								name="residential_group_name"
 								value={resGroup}
 								onChange={(e) => setResGroup(e.target.value)}
 							/>
 						</Field>
 					</div>
 					<Field>
-						<FieldLabel>受保护的住宅节点/组名称（逗号分隔）</FieldLabel>
+						<FieldLabel htmlFor="gw-res-names">
+							受保护的住宅节点/组名称（逗号分隔）
+						</FieldLabel>
 						<Input
+							id="gw-res-names"
+							name="residential_proxy_names"
 							value={resNamesCSV}
 							onChange={(e) => setResNamesCSV(e.target.value)}
 						/>
@@ -272,8 +300,12 @@ function GatewaySettingsPage() {
 			<Panel title="流量采集与关联平台">
 				<div className="grid gap-3 sm:grid-cols-2">
 					<Field>
-						<FieldLabel>流量日志保留天数</FieldLabel>
+						<FieldLabel htmlFor="gw-retention-days">
+							流量日志保留天数
+						</FieldLabel>
 						<Input
+							id="gw-retention-days"
+							name="traffic_retention_days"
 							type="number"
 							min={1}
 							max={365}
@@ -282,8 +314,13 @@ function GatewaySettingsPage() {
 						/>
 					</Field>
 					<Field>
-						<FieldLabel>CELERITY Panel 快捷入口 URL</FieldLabel>
+						<FieldLabel htmlFor="gw-celerity-url">
+							CELERITY Panel 快捷入口 URL
+						</FieldLabel>
 						<Input
+							id="gw-celerity-url"
+							name="celerity_panel_url"
+							className="font-mono text-xs"
 							value={celerityURL}
 							onChange={(e) => setCelerityURL(e.target.value)}
 							placeholder="https://oversea.rhzy.ai"
@@ -296,21 +333,21 @@ function GatewaySettingsPage() {
 				dirty={isDirty}
 				saving={updateMut.isPending}
 				saveLabel="保存网关配置"
+				submitButton
 				onReset={resetToSaved}
-				onSave={handleSave}
 			/>
 
 			{!isDirty && (
 				<div className="flex justify-end">
 					<Button
+						type="submit"
 						loading={updateMut.isPending}
 						disabled={!isDirty}
-						onClick={handleSave}
 					>
 						保存网关配置
 					</Button>
 				</div>
 			)}
-		</div>
+		</form>
 	);
 }

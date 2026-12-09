@@ -64,23 +64,23 @@ export function Switch({
           initial={false}
           data-state={checked ? "checked" : "unchecked"}
           className={cn(
-            "group peer inline-flex h-7 w-12 shrink-0 cursor-pointer items-center px-1 rounded-full outline-none transition-colors duration-200",
+            "group peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center px-0.5 rounded-full outline-none transition-colors duration-200",
             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
             "disabled:cursor-not-allowed disabled:opacity-60",
-            checked ? "justify-end bg-primary" : "justify-start bg-muted-foreground/60",
+            checked ? "justify-end bg-primary" : "justify-start bg-muted-foreground/45",
           )}
         >
           <motion.div
             ref={thumbRef}
             layout
             animate={{ scale: squish ? 0.9 : 1 }}
-            className="pointer-events-none block h-5 w-5 rounded-full bg-background shadow-md"
+            className="pointer-events-none block h-4 w-4 rounded-full bg-background shadow-sm"
           >
             {/* Stretch toward the destination while active. */}
             <div
               className={cn(
-                "size-5",
-                squish && (checked ? "ml-1" : "mr-1"),
+                "size-4",
+                squish && (checked ? "ml-0.5" : "mr-0.5"),
               )}
             />
           </motion.div>

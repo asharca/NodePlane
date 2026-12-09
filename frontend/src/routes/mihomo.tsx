@@ -56,6 +56,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -128,9 +129,16 @@ const SYNC_TRIGGER_LABELS: Record<string, string> = {
 
 const SYNC_STATUS_LABELS: Record<string, string> = {
 	succeeded: "成功",
+	success: "成功",
+	ok: "成功",
 	partial: "部分成功",
 	failed: "失败",
 };
+
+function isSyncSuccess(raw: string): boolean {
+	const s = raw.toLowerCase();
+	return s === "succeeded" || s === "success" || s === "ok";
+}
 
 const GROUP_TYPE_META: Record<string, { label: string; hint: string }> = {
 	selector: { label: "手动选择", hint: "手动指定该策略组使用的出站节点" },
@@ -213,7 +221,9 @@ function MihomoPage() {
 	useEffect(() => {
 		const bps = status?.collector.down_speed_bps;
 		if (bps === undefined) return;
-		setSpeedHistory((prev) => [...prev.slice(-23), bps]);
+		setSpeedHistory((prev) =>
+			prev.length === 0 ? [bps, bps] : [...prev.slice(-23), bps],
+		);
 	}, [status?.collector.down_speed_bps]);
 
 	const filteredGroups = useMemo(() => {
@@ -485,8 +495,8 @@ function MihomoPage() {
 				sortable: true,
 				width: "170px",
 				cell: (log) => (
-					<span className="whitespace-nowrap text-xs">
-						{new Date(log.created_at).toLocaleString()}
+					<span className="whitespace-nowrap text-xs tabular-nums">
+						{new Date(log.created_at).toLocaleString("zh-CN")}
 					</span>
 				),
 			},
@@ -506,7 +516,7 @@ function MihomoPage() {
 					<AnimatedBadge
 						size="sm"
 						status={
-							log.status === "succeeded"
+							isSyncSuccess(log.status)
 								? "success"
 								: log.status === "partial"
 									? "warning"
@@ -579,7 +589,7 @@ function MihomoPage() {
 
 				{/* Top KPI Strip */}
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-muted-foreground text-xs">Mihomo 状态</span>
 							<AnimatedBadge
@@ -590,15 +600,15 @@ function MihomoPage() {
 								{status?.mihomo_reachable ? "在线" : "不可达"}
 							</AnimatedBadge>
 						</div>
-						<p className="mt-2 truncate font-semibold text-sm">
+						<p className="mt-1 truncate font-semibold text-sm">
 							{status?.mihomo_version || status?.mihomo_error || "检测中..."}
 						</p>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="text-muted-foreground text-xs">
 							采集器：{status?.collector.connected ? "WS 实时在线" : "离线"}
 						</p>
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-muted-foreground text-xs">
 								实时速率 ·{" "}
@@ -609,7 +619,7 @@ function MihomoPage() {
 								连接
 							</span>
 						</div>
-						<div className="mt-2 flex items-center justify-between gap-3">
+						<div className="mt-1 flex items-center justify-between gap-3">
 							<div className="min-w-0 space-y-0.5 font-semibold text-sm tabular-nums">
 								<div className="flex items-center gap-1 text-primary">
 									<ArrowDown className="size-3.5" />
@@ -633,7 +643,7 @@ function MihomoPage() {
 						</div>
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-muted-foreground text-xs">
 								Claude 住宅双向隔离
@@ -662,15 +672,15 @@ function MihomoPage() {
 										: "存在越界"}
 							</AnimatedBadge>
 						</div>
-						<p className="mt-2 truncate font-semibold text-sm">
+						<p className="mt-1 truncate font-semibold text-sm">
 							Claude → {audit?.claude_exit || "未找到"}
 						</p>
-						<p className="mt-1 truncate text-muted-foreground text-xs">
+						<p className="truncate text-muted-foreground text-xs">
 							住宅前置：{audit?.relay_group_now || "—"}
 						</p>
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-muted-foreground text-xs">
 								最近下发同步
@@ -679,7 +689,7 @@ function MihomoPage() {
 								<AnimatedBadge
 									size="sm"
 									status={
-										status.last_sync.status === "succeeded"
+										isSyncSuccess(status.last_sync.status)
 											? "success"
 											: status.last_sync.status === "partial"
 												? "warning"
@@ -691,14 +701,14 @@ function MihomoPage() {
 								</AnimatedBadge>
 							)}
 						</div>
-						<p className="mt-2 truncate font-semibold text-sm">
+						<p className="mt-1 truncate font-semibold text-sm">
 							{status?.last_sync
 								? `${status.last_sync.providers.join(", ") || "全部"}`
 								: "暂无同步记录"}
 						</p>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="text-muted-foreground text-xs tabular-nums">
 							{status?.last_sync
-								? new Date(status.last_sync.created_at).toLocaleString()
+								? new Date(status.last_sync.created_at).toLocaleString("zh-CN")
 								: "巡检完成后自动触发刷新"}
 						</p>
 					</Card>
@@ -909,6 +919,7 @@ function MihomoPage() {
 									actions={
 										<Button
 											size="sm"
+											variant="outline"
 											loading={refreshMut.isPending}
 											onClick={() => handleRefreshAll([])}
 										>
@@ -938,7 +949,7 @@ function MihomoPage() {
 														<p className="mt-1 text-muted-foreground text-xs">
 															存活 {p.alive_count} / {p.proxy_count} · 更新于{" "}
 															{p.updated_at
-																? new Date(p.updated_at).toLocaleString()
+																? new Date(p.updated_at).toLocaleString("zh-CN")
 																: "—"}
 														</p>
 													</div>
@@ -982,7 +993,7 @@ function MihomoPage() {
 											value={ruleProviderSearch}
 											onClear={() => setRuleProviderSearch("")}
 											onChange={(v) => setRuleProviderSearch(v)}
-											placeholder="筛选规则集名称或 behavior..."
+											placeholder="筛选规则集名称或类型（domain / ipcidr）…"
 											className="max-w-sm"
 										/>
 										{ruleProvidersQuery.isLoading ? (
@@ -1211,8 +1222,8 @@ function ProxyGroupCard({
 		hint: `策略组类型：${group.type}`,
 	};
 	return (
-		<Card className="p-4">
-			<CardHeader className="mb-3">
+		<Card size="compact" className="gap-3 p-4">
+			<CardHeader className="px-0">
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
 						<CardTitle>{group.name}</CardTitle>
@@ -1229,25 +1240,27 @@ function ProxyGroupCard({
 							</AnimatedBadge>
 						)}
 					</div>
-					<CardDescription className="truncate">
+					<CardDescription className="mt-1 truncate text-xs">
 						当前出站：
 						<span className="font-medium text-foreground">
 							{group.now || "—"}
 						</span>
 					</CardDescription>
 				</div>
-				<Button
-					size="sm"
-					variant="ghost"
-					loading={testingDelay}
-					onClick={() => onTestDelay(group.now || group.name)}
-				>
-					<Gauge className="size-3.5" />
-					测延迟
-				</Button>
+				<CardAction>
+					<Button
+						size="sm"
+						variant="outline"
+						loading={testingDelay}
+						onClick={() => onTestDelay(group.now || group.name)}
+					>
+						<Gauge className="size-3.5" />
+						测延迟
+					</Button>
+				</CardAction>
 			</CardHeader>
 
-			<CardContent className="grid max-h-64 gap-1.5 overflow-y-auto pr-1">
+			<CardContent className="grid max-h-64 gap-1.5 overflow-y-auto px-0 pr-1">
 				{group.candidates.map((item) => {
 					const active = group.now === item.name;
 					const blocked = Boolean(item.blocked_reason);

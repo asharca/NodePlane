@@ -175,7 +175,7 @@ function GeneralSettingsPage() {
 				<Field label="延迟测速 URL" error={errors.latency_test_url?.message}>
 					<Input
 						{...form.register("latency_test_url")}
-						className="font-mono"
+						className="font-mono text-xs"
 						placeholder="https://www.gstatic.com/generate_204"
 					/>
 				</Field>
@@ -184,7 +184,7 @@ function GeneralSettingsPage() {
 						<Field label="下载测速 URL" error={errors.speed_test_url?.message}>
 							<Input
 								{...form.register("speed_test_url")}
-								className="font-mono"
+								className="font-mono text-xs"
 								placeholder="留空即启用内置 3 CDN 测速（Cloudflare / Google / GitHub）"
 							/>
 						</Field>
@@ -199,7 +199,7 @@ function GeneralSettingsPage() {
 					>
 						<Input
 							{...form.register("upload_test_url")}
-							className="font-mono"
+							className="font-mono text-xs"
 						/>
 					</Field>
 				</div>
@@ -264,7 +264,7 @@ function GeneralSettingsPage() {
 				<div className="flex justify-end">
 					<Button
 						type="submit"
-						variant="success"
+						variant="default"
 						loading={updateMut.isPending}
 						disabled={!form.formState.isDirty}
 					>

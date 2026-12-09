@@ -6,6 +6,7 @@ import {
 	ExternalLink,
 	LogOut,
 	Menu,
+	Network,
 	Search,
 	Settings2,
 	UserRound,
@@ -19,8 +20,8 @@ import {
 	useState,
 } from "react";
 import { CommandPalette } from "@/components/command-palette";
+import { useAnimatedSidebar } from "@/components/motion/animated-sidebar";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
-import { NodePlaneBrand } from "@/components/nodeplane-brand";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -57,6 +58,61 @@ const SETTINGS_SUB_LABELS: Record<string, string> = {
 	"/settings/export-tags": "导出标签",
 	"/settings/account": "账号安全",
 };
+
+function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
+	const { open, isMobile } = useAnimatedSidebar();
+	const compact = !open && !isMobile;
+
+	if (compact) {
+		return (
+			<div className="flex flex-col items-center gap-1.5">
+				<a
+					href="/docs/"
+					title="使用文档"
+					aria-label="使用文档"
+					className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+				>
+					<BookOpen className="size-4" />
+				</a>
+				{celerityUrl && (
+					<a
+						href={celerityUrl}
+						target="_blank"
+						rel="noreferrer"
+						title="Celerity 面板"
+						aria-label="Celerity 面板"
+						className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+					>
+						<ExternalLink className="size-4" />
+					</a>
+				)}
+			</div>
+		);
+	}
+
+	return (
+		<div className="space-y-1.5">
+			<a
+				href="/docs/"
+				className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
+			>
+				<span className="truncate">使用文档</span>
+				<BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
+			</a>
+			{celerityUrl && (
+				<a
+					href={celerityUrl}
+					target="_blank"
+					rel="noreferrer"
+					className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
+				>
+					<span className="truncate">Celerity 面板</span>
+					<ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
+				</a>
+			)}
+		</div>
+	);
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
 	const location = useRouterState({
@@ -127,7 +183,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 				title: "工作区",
 				items: WORKSPACE_NAV.map(({ id, label, icon: Icon }) => {
 					let badge: ReactNode;
+					let compactDotClass = "";
 					if (id === "oversea-access" && pendingOverseaCount > 0) {
+						compactDotClass = "bg-warning";
 						badge = (
 							<span
 								className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 font-mono font-semibold text-[10px] text-black tabular-nums"
@@ -137,6 +195,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 							</span>
 						);
 					} else if (id === "groups" && runningChecksCount > 0) {
+						compactDotClass = "bg-primary";
 						badge = (
 							<span
 								className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary/15 px-1 font-mono font-semibold text-[10px] text-primary tabular-nums"
@@ -146,6 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 							</span>
 						);
 					} else if (id === "mihomo" && mihomoAlert) {
+						compactDotClass = "bg-danger";
 						badge = (
 							<span
 								className="inline-block size-2 rounded-full bg-danger"
@@ -156,13 +216,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 					return {
 						id,
 						label,
-						icon: <Icon />,
+						icon: (
+							<span className="relative inline-flex items-center justify-center">
+								<Icon />
+								{collapsed && compactDotClass ? (
+									<span
+										aria-hidden="true"
+										className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-muted ${compactDotClass}`}
+									/>
+								) : null}
+							</span>
+						),
 						badge,
 					};
 				}),
 			},
 		],
-		[pendingOverseaCount, runningChecksCount, mihomoAlert],
+		[pendingOverseaCount, runningChecksCount, mihomoAlert, collapsed],
 	);
 
 	useEffect(() => {
@@ -246,128 +316,102 @@ export function AppShell({ children }: { children: ReactNode }) {
 				sidebar={
 					<WorkspaceSidebar
 						title="NodePlane"
+						logo={
+							<span
+								aria-hidden="true"
+								className="grid size-7 shrink-0 place-items-center rounded-lg border border-primary/20 bg-primary/10 text-primary"
+							>
+								<Network className="size-4" strokeWidth={1.9} />
+							</span>
+						}
 						groups={navigationGroups}
 						activeId={page.id}
 						onSelect={(id) => {
 							const target = WORKSPACE_NAV.find((item) => item.id === id);
 							if (target) void navigate({ to: target.to });
 						}}
-						footer={
-							<div className="space-y-2">
-								<a
-									href="/docs/"
-									className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
-								>
-									<span>使用文档</span>
-									<BookOpen className="size-3.5 text-muted-foreground" />
-								</a>
-								{celerityUrl && (
-									<a
-										href={celerityUrl}
-										target="_blank"
-										rel="noreferrer"
-										className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
-									>
-										<span>Celerity 面板</span>
-										<ExternalLink className="size-3.5 text-muted-foreground" />
-									</a>
-								)}
-								<button
-									type="button"
-									onClick={() => setPaletteOpen(true)}
-									className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-left text-muted-foreground text-xs transition-colors hover:bg-background hover:text-foreground"
-								>
-									<span className="flex items-center gap-1.5">
-										<Search className="size-3.5" />
-										<span>指令面板</span>
-									</span>
-									<Kbd>{modKey}K</Kbd>
-								</button>
-							</div>
-						}
+						footer={<SidebarFooterLinks celerityUrl={celerityUrl} />}
 					/>
 				}
-				mobileHeader={
-					<>
-						<Button
-							variant="ghost"
-							size="icon"
-							aria-label="打开导航菜单"
-							aria-expanded={mobileOpen}
-							onClick={() => setMobileOpen(true)}
-						>
-							<Menu />
-						</Button>
-						<NodePlaneBrand />
-					</>
-				}
 				header={
-					<header className="flex h-14 min-w-0 items-center justify-between gap-3 border-border/70 border-b px-4 sm:px-5">
-						<nav
-							aria-label="面包屑导航"
-							className="flex min-w-0 items-center gap-1.5 text-xs"
-						>
-							<Link
-								to="/"
-								className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground sm:inline"
+					<header className="flex h-13 min-w-0 items-center justify-between gap-2 border-border/70 border-b px-3 sm:h-14 sm:gap-3 sm:px-5">
+						<div className="flex min-w-0 items-center gap-2">
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="打开导航菜单"
+								aria-expanded={mobileOpen}
+								onClick={() => setMobileOpen(true)}
+								className="shrink-0 md:hidden"
 							>
-								工作区
-							</Link>
-							<ChevronRight
-								aria-hidden="true"
-								className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block"
-							/>
-							{activeSub ? (
-								<>
-									<Link
-										to="/"
-										className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-									>
+								<Menu className="size-4" />
+							</Button>
+							<nav
+								aria-label="面包屑导航"
+								className="flex min-w-0 items-center gap-1.5 text-xs"
+							>
+								<Link
+									to="/"
+									className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground sm:inline"
+								>
+									工作区
+								</Link>
+								<ChevronRight
+									aria-hidden="true"
+									className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block"
+								/>
+								{activeSub ? (
+									<>
+										<Link
+											to="/"
+											className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+										>
+											{page.label}
+										</Link>
+										<ChevronRight
+											aria-hidden="true"
+											className="size-3.5 shrink-0 text-muted-foreground/60"
+										/>
+										<span
+											aria-current="page"
+											className="truncate font-medium text-foreground"
+										>
+											{groupDisplayName(activeSub)}
+										</span>
+									</>
+								) : settingsSubLabel ? (
+									<>
+										<Link
+											to="/settings/general"
+											className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+										>
+											{page.label}
+										</Link>
+										<ChevronRight
+											aria-hidden="true"
+											className="size-3.5 shrink-0 text-muted-foreground/60"
+										/>
+										<span
+											aria-current="page"
+											className="truncate font-medium text-foreground"
+										>
+											{settingsSubLabel}
+										</span>
+									</>
+								) : (
+									<span aria-current="page" className="truncate font-medium">
 										{page.label}
-									</Link>
-									<ChevronRight
-										aria-hidden="true"
-										className="size-3.5 shrink-0 text-muted-foreground/60"
-									/>
-									<span
-										aria-current="page"
-										className="truncate font-medium text-foreground"
-									>
-										{groupDisplayName(activeSub)}
 									</span>
-								</>
-							) : settingsSubLabel ? (
-								<>
-									<Link
-										to="/settings/general"
-										className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-									>
-										{page.label}
-									</Link>
-									<ChevronRight
-										aria-hidden="true"
-										className="size-3.5 shrink-0 text-muted-foreground/60"
-									/>
-									<span
-										aria-current="page"
-										className="truncate font-medium text-foreground"
-									>
-										{settingsSubLabel}
-									</span>
-								</>
-							) : (
-								<span aria-current="page" className="truncate font-medium">
-									{page.label}
-								</span>
-							)}
-						</nav>
+								)}
+							</nav>
+						</div>
 
 						<div className="flex shrink-0 items-center gap-1.5">
 							<button
 								type="button"
 								onClick={() => setPaletteOpen(true)}
 								aria-label="打开指令面板"
-								className="inline-flex h-9 items-center gap-2 rounded-xl border border-border bg-muted/50 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:w-52 sm:justify-between sm:px-3"
+								className="inline-flex h-8 items-center gap-2 rounded-xl border border-border bg-muted/50 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:h-9 sm:w-52 sm:justify-between sm:px-3"
 							>
 								<span className="inline-flex items-center gap-1.5 truncate">
 									<Search className="size-3.5 shrink-0" />
@@ -375,7 +419,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 										搜索或执行指令…
 									</span>
 								</span>
-								<Kbd className="hidden sm:inline-flex">{modKey}K</Kbd>
+								<span className="hidden shrink-0 items-center gap-0.5 sm:inline-flex">
+									<Kbd>{modKey}</Kbd>
+									<Kbd>K</Kbd>
+								</span>
 							</button>
 
 							<ThemeToggle variant="rectangle" />

@@ -111,8 +111,9 @@ function SchedulerPage() {
 	);
 	return (
 		<div className="h-full overflow-y-auto">
-			<Page as="div" className="max-w-6xl pb-10">
+			<Page as="div" className="max-w-6xl gap-5 overflow-visible pb-10">
 				<PageHeader
+					className="mb-0"
 					title="定时检测"
 					description="为节点分组配置周期性自动测速与解锁检测，无需人工重复触发。"
 					actions={
@@ -158,9 +159,13 @@ function SchedulerPage() {
 									value: jobs.filter((job) => !job.enabled).length,
 								},
 							].map((item) => (
-								<Card key={item.label} className="p-4 sm:p-5">
+								<Card
+									key={item.label}
+									size="compact"
+									className="gap-1.5 p-4 sm:p-5"
+								>
 									<p className="text-muted-foreground text-xs">{item.label}</p>
-									<p className="mt-3 font-semibold text-2xl tabular-nums tracking-tight">
+									<p className="mt-1 font-semibold text-2xl tabular-nums tracking-tight">
 										{item.value}
 									</p>
 								</Card>

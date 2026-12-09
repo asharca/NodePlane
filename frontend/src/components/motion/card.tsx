@@ -19,8 +19,8 @@ const VARIANT_CLASS: Record<CardVariant, string> = {
 // Each part pads itself on the inline axis, so a part can be left out without
 // the others losing their edges. The root owns the block padding and the gap.
 const ROOT_SIZE_CLASS: Record<CardSize, string> = {
-  default: "gap-6 py-6",
-  compact: "gap-4 py-4",
+  default: "gap-4 py-5",
+  compact: "gap-2 py-4",
 };
 const INSET_CLASS: Record<CardSize, string> = {
   default: "px-6",

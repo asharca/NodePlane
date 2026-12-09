@@ -1,21 +1,22 @@
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "@/lib/toast";
 import {
 	Field,
 	FieldDescription,
 	FieldLabel,
+	IconButton,
+	SearchInput,
 } from "@/components/layout-primitives";
-import { IconButton } from "@/components/layout-primitives";
-import { Select } from "@/components/ui/select";
 import { Drawer } from "@/components/motion/drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/client";
 import type { gateway, subscription } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import {
 	useCreateUserShare,
 	useGatewayAvailableNodes,
@@ -172,8 +173,7 @@ export function ShareEditorDrawer({
 		setRemark(share?.remark ?? "");
 	}, [open, share]);
 
-	const availableNodes =
-		nodesQuery.data?.nodes ?? EMPTY_AVAILABLE_NODES;
+	const availableNodes = nodesQuery.data?.nodes ?? EMPTY_AVAILABLE_NODES;
 
 	const filteredNodes = useMemo(() => {
 		const q = nodeSearch.trim().toLowerCase();
@@ -220,13 +220,9 @@ export function ShareEditorDrawer({
 			include_subs: assignMode === "rules" ? includeSubs : [],
 			exclude_subs: share?.exclude_subs ?? [],
 			countries:
-				assignMode === "rules"
-					? countries.map((c) => c.toUpperCase())
-					: [],
+				assignMode === "rules" ? countries.map((c) => c.toUpperCase()) : [],
 			platforms:
-				assignMode === "rules"
-					? platforms.map((p) => p.toLowerCase())
-					: [],
+				assignMode === "rules" ? platforms.map((p) => p.toLowerCase()) : [],
 			selected_nodes: finalSelectedNodes,
 			allow_all_nodes: assignMode === "rules" ? allowAllNodes : false,
 			min_speed_kbps: Math.max(0, Number.parseInt(minSpeed || "0", 10) || 0),
@@ -284,12 +280,12 @@ export function ShareEditorDrawer({
 			ariaLabel={isEdit ? "分配用户节点" : "新建用户订阅"}
 			className="w-[540px] max-w-[95vw]"
 		>
-			<div className="flex items-center justify-between border-b border-border px-5 py-4">
+			<div className="flex items-center justify-between border-border border-b px-5 py-4">
 				<div>
-					<h2 className="text-base font-semibold">
+					<h2 className="font-semibold text-base">
 						{isEdit ? `分配节点 · ${share?.name}` : "新建用户与节点分配"}
 					</h2>
-					<p className="mt-0.5 text-xs text-muted-foreground">
+					<p className="mt-0.5 text-muted-foreground text-xs">
 						勾选要下发给该用户的海外节点；用户原有订阅链接保持不变
 					</p>
 				</div>
@@ -328,7 +324,7 @@ export function ShareEditorDrawer({
 
 				<div className="space-y-3 rounded-xl border border-border/70 p-3.5">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<span className="text-xs font-medium">海外节点分配</span>
+						<span className="font-medium text-xs">海外节点分配</span>
 						<div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
 							<button
 								type="button"
@@ -368,13 +364,14 @@ export function ShareEditorDrawer({
 					</div>
 
 					{assignMode === "none" ? (
-						<div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+						<div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-muted-foreground text-xs">
 							当前仅保留该用户原有的 Celerity 遵义 Hysteria2 入口，不会下发任何
-							NodePlane 海外节点。如需分配节点，请切换到「勾选具体节点」或「按订阅/地区」。
+							NodePlane
+							海外节点。如需分配节点，请切换到「勾选具体节点」或「按订阅/地区」。
 						</div>
 					) : assignMode === "rules" ? (
 						<div className="space-y-3 pt-1">
-							<label className="flex cursor-pointer items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+							<div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
 								<div>
 									<p className="font-medium text-foreground">
 										允许下发全部可用海外节点
@@ -384,10 +381,11 @@ export function ShareEditorDrawer({
 									</p>
 								</div>
 								<Checkbox
+									aria-label="允许下发全部可用海外节点"
 									checked={allowAllNodes}
 									onCheckedChange={(v) => setAllowAllNodes(Boolean(v))}
 								/>
-							</label>
+							</div>
 							{subscriptions.length > 0 && (
 								<div className="space-y-1.5">
 									<p className="text-[11px] text-muted-foreground">
@@ -397,9 +395,9 @@ export function ShareEditorDrawer({
 										{subscriptions.map((sub) => {
 											const active = includeSubs.includes(sub.name);
 											return (
-												<label
+												<div
 													key={sub.id}
-													className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+													className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
 														active
 															? "border-primary bg-primary/10 text-foreground"
 															: "border-border/70 hover:bg-muted/40"
@@ -407,14 +405,14 @@ export function ShareEditorDrawer({
 												>
 													<Checkbox
 														checked={active}
+														label={sub.name}
 														onCheckedChange={(v) =>
 															setIncludeSubs((prev) =>
 																toggleItem(prev, sub.name, Boolean(v)),
 															)
 														}
 													/>
-													<span>{sub.name}</span>
-												</label>
+												</div>
 											);
 										})}
 									</div>
@@ -482,15 +480,14 @@ export function ShareEditorDrawer({
 					) : (
 						<div className="space-y-2.5 pt-1">
 							<div className="flex items-center gap-2">
-								<div className="relative flex-1">
-									<Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
-									<Input
-										className="h-8 pl-8 text-xs"
-										value={nodeSearch}
-										onChange={(e) => setNodeSearch(e.target.value)}
-										placeholder="搜索节点名、订阅或国家代码 (如 HK / JP / youyun)"
-									/>
-								</div>
+								<SearchInput
+									label="搜索可用节点"
+									className="h-8 max-w-none flex-1 text-xs"
+									value={nodeSearch}
+									onChange={(v) => setNodeSearch(v)}
+									onClear={() => setNodeSearch("")}
+									placeholder="搜索节点名、订阅或地区代码 (如 HK / JP)"
+								/>
 								<Button
 									type="button"
 									size="sm"
@@ -515,11 +512,11 @@ export function ShareEditorDrawer({
 
 							<div className="max-h-60 space-y-1 overflow-y-auto rounded-lg border border-border/60 bg-background p-1.5">
 								{nodesQuery.isLoading ? (
-									<p className="p-3 text-center text-xs text-muted-foreground">
+									<p className="p-3 text-center text-muted-foreground text-xs">
 										正在加载已测活节点...
 									</p>
 								) : filteredNodes.length === 0 ? (
-									<p className="p-3 text-center text-xs text-muted-foreground">
+									<p className="p-3 text-center text-muted-foreground text-xs">
 										未匹配到可用节点
 									</p>
 								) : (
@@ -527,23 +524,20 @@ export function ShareEditorDrawer({
 										const checked = selectedNodes.includes(n.name);
 										const spd = formatSpeedKbps(n.speed_kbps);
 										return (
-											<label
+											<div
 												key={n.name}
-												className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/50"
+												className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/50"
 											>
-												<span className="flex min-w-0 items-center gap-2">
-													<Checkbox
-														checked={checked}
-														onCheckedChange={(v) =>
-															setSelectedNodes((prev) =>
-																toggleItem(prev, n.name, Boolean(v)),
-															)
-														}
-													/>
-													<span className="truncate font-medium" title={n.name}>
-														{n.name}
-													</span>
-												</span>
+												<Checkbox
+													className="min-w-0 flex-1"
+													checked={checked}
+													label={n.name}
+													onCheckedChange={(v) =>
+														setSelectedNodes((prev) =>
+															toggleItem(prev, n.name, Boolean(v)),
+														)
+													}
+												/>
 												<span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
 													{n.country && (
 														<Badge tone="neutral" className="text-[10px]">
@@ -553,7 +547,7 @@ export function ShareEditorDrawer({
 													{n.latency_ms > 0 && <span>{n.latency_ms}ms</span>}
 													{spd && <span>{spd}</span>}
 												</span>
-											</label>
+											</div>
 										);
 									})
 								)}
@@ -577,7 +571,7 @@ export function ShareEditorDrawer({
 					</div>
 
 					{useRelay && (
-						<div className="flex items-center justify-between border-t border-border/50 pt-2.5">
+						<div className="flex items-center justify-between border-border/50 border-t pt-2.5">
 							<div>
 								<p className="font-medium">允许访问公司内网</p>
 								<p className="text-[11px] text-muted-foreground">
@@ -596,7 +590,7 @@ export function ShareEditorDrawer({
 					<button
 						type="button"
 						onClick={() => setAdvancedOpen((v) => !v)}
-						className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+						className="flex w-full items-center justify-between px-3.5 py-2.5 font-medium text-muted-foreground text-xs hover:text-foreground"
 					>
 						<span>高级设置（中转入口微调 / 限速过滤 / 绑定统计）</span>
 						{advancedOpen ? (
@@ -607,33 +601,31 @@ export function ShareEditorDrawer({
 					</button>
 
 					{advancedOpen && (
-						<div className="space-y-3 border-t border-border/60 p-3.5">
+						<div className="space-y-3 border-border/60 border-t p-3.5">
 							{useRelay && relays.length > 0 && (
 								<div className="space-y-1.5">
-									<p className="text-[11px] font-medium text-muted-foreground">
+									<p className="font-medium text-[11px] text-muted-foreground">
 										指定中转入口（留空自动使用全部已启用入口）
 									</p>
 									<div className="grid grid-cols-1 gap-1.5">
 										{relays.map((r) => (
-											<label
+											<div
 												key={r.id}
 												className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-1.5 text-xs"
 											>
-												<span className="flex items-center gap-2">
-													<Checkbox
-														checked={relayEntryIDs.includes(r.id)}
-														onCheckedChange={(v) =>
-															setRelayEntryIDs((prev) =>
-																toggleItem(prev, r.id, Boolean(v)),
-															)
-														}
-													/>
-													<span>{r.name}</span>
-												</span>
+												<Checkbox
+													checked={relayEntryIDs.includes(r.id)}
+													label={r.name}
+													onCheckedChange={(v) =>
+														setRelayEntryIDs((prev) =>
+															toggleItem(prev, r.id, Boolean(v)),
+														)
+													}
+												/>
 												<span className="font-mono text-[11px] text-muted-foreground">
 													{r.server}:{r.port}
 												</span>
-											</label>
+											</div>
 										))}
 									</div>
 								</div>
@@ -656,13 +648,12 @@ export function ShareEditorDrawer({
 									disabled={clearAuthOverride}
 								/>
 								{share?.has_relay_auth_override && (
-									<label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-										<Checkbox
-											checked={clearAuthOverride}
-											onCheckedChange={(v) => setClearAuthOverride(Boolean(v))}
-										/>
-										清除专属凭据并回退默认凭据
-									</label>
+									<Checkbox
+										className="mt-1 text-muted-foreground text-xs"
+										checked={clearAuthOverride}
+										label="清除专属凭据并回退默认凭据"
+										onCheckedChange={(v) => setClearAuthOverride(Boolean(v))}
+									/>
 								)}
 							</Field>
 
@@ -703,9 +694,7 @@ export function ShareEditorDrawer({
 									/>
 								</Field>
 								<Field>
-									<FieldLabel htmlFor="share-max-lat">
-										最大延迟 ms
-									</FieldLabel>
+									<FieldLabel htmlFor="share-max-lat">最大延迟 ms</FieldLabel>
 									<Input
 										id="share-max-lat"
 										type="number"
@@ -764,7 +753,7 @@ export function ShareEditorDrawer({
 					)}
 				</div>
 
-				<div className="mt-auto flex items-center justify-end gap-2 border-t border-border pt-4">
+				<div className="mt-auto flex items-center justify-end gap-2 border-border border-t pt-4">
 					<Button
 						type="button"
 						variant="outline"

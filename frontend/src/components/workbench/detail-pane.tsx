@@ -346,7 +346,7 @@ export function DetailPane({
 						action={
 							sub.enabled ? (
 								<Button
-									variant="success"
+									variant="default"
 									loading={triggerMut.isPending}
 									onClick={() => handleCheckNodes([])}
 								>

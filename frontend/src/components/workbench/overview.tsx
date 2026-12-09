@@ -94,9 +94,10 @@ export function WorkbenchOverview({
 
 	return (
 		<div className="h-full overflow-y-auto">
-			<Page as="div" className="max-w-6xl lg:p-8">
+			<Page as="div" className="max-w-6xl gap-5 lg:p-8">
 				<PageHeader
 					headingLevel={2}
+					className="mb-0"
 					title="网络概览"
 					description="集中管理节点订阅、质量检测与自动化调度。"
 					actions={
@@ -135,28 +136,28 @@ export function WorkbenchOverview({
 					</div>
 				) : (
 					<div className="grid gap-4 sm:grid-cols-3">
-						<Card>
+						<Card size="compact" className="gap-1.5 p-5">
 							<p className="text-muted-foreground text-xs">节点分组</p>
-							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
+							<p className="mt-1 font-semibold text-3xl tabular-nums tracking-tight">
 								{stats.total}
 							</p>
-							<p className="mt-2 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								{stats.enabled} 个已启用 · {stats.total - stats.enabled}{" "}
 								个已暂停
 							</p>
 						</Card>
-						<Card>
+						<Card size="compact" className="gap-1.5 p-5">
 							<p className="text-muted-foreground text-xs">进行中的检测</p>
-							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
+							<p className="mt-1 font-semibold text-3xl tabular-nums tracking-tight">
 								{summaryError ? "—" : stats.running}
 							</p>
-							<p className="mt-2 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								当前运行或排队中的检测任务
 							</p>
 						</Card>
-						<Card>
+						<Card size="compact" className="gap-1.5 p-5">
 							<p className="text-muted-foreground text-xs">最近检测可用节点</p>
-							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
+							<p className="mt-1 font-semibold text-3xl tabular-nums tracking-tight">
 								{summaryError || !stats.completed ? "—" : stats.available}
 								<span className="ml-1 font-normal text-base text-muted-foreground">
 									{!summaryError && stats.completed > 0
@@ -164,7 +165,7 @@ export function WorkbenchOverview({
 										: ""}
 								</span>
 							</p>
-							<p className="mt-2 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								基于最近一次完整检测快照，非实时状态
 							</p>
 						</Card>
@@ -304,13 +305,27 @@ export function WorkbenchOverview({
 					)
 				)}
 				<div className="grid gap-4 xl:grid-cols-3">
+					<Card size="compact" muted className="gap-1.5 border-transparent p-5">
+						<ShieldCheck
+							aria-hidden="true"
+							className="mb-1 size-5 text-muted-foreground"
+						/>
+						<h3 className="font-medium text-sm">检测连通性与解锁</h3>
+						<p className="flex-1 text-muted-foreground text-xs leading-6">
+							选择任意节点分组发起测速，逐一查看延迟、带宽与流媒体解锁情况。
+						</p>
+						<button
+							type="button"
+							onClick={() =>
+								prioritizedSubs[0] ? onSelect(prioritizedSubs[0].id) : onAdd()
+							}
+							className="mt-2 inline-flex w-fit items-center gap-1 font-medium text-primary text-xs hover:underline"
+						>
+							{prioritizedSubs[0] ? "进入节点分组" : "新建节点分组"}
+							<ArrowRight className="size-3" />
+						</button>
+					</Card>
 					{[
-						{
-							icon: ShieldCheck,
-							title: "检测连通性与解锁",
-							description:
-								"选择任意节点分组发起测速，逐一查看延迟、带宽与流媒体解锁情况。",
-						},
 						{
 							icon: CalendarClock,
 							title: "定时自动检测",
@@ -326,24 +341,27 @@ export function WorkbenchOverview({
 							to: "/rules" as const,
 						},
 					].map(({ icon: Icon, title, description, to }) => (
-						<Card key={title} muted className="border-transparent">
+						<Card
+							key={title}
+							size="compact"
+							muted
+							className="gap-1.5 border-transparent p-5"
+						>
 							<Icon
 								aria-hidden="true"
-								className="mb-3 size-5 text-muted-foreground"
+								className="mb-1 size-5 text-muted-foreground"
 							/>
 							<h3 className="font-medium text-sm">{title}</h3>
-							<p className="mt-2 text-muted-foreground text-xs leading-6">
+							<p className="flex-1 text-muted-foreground text-xs leading-6">
 								{description}
 							</p>
-							{to && (
-								<Link
-									to={to}
-									className="mt-3 inline-flex items-center gap-1 font-medium text-primary text-xs"
-								>
-									立即前往
-									<ArrowRight className="size-3" />
-								</Link>
-							)}
+							<Link
+								to={to}
+								className="mt-2 inline-flex w-fit items-center gap-1 font-medium text-primary text-xs hover:underline"
+							>
+								立即前往
+								<ArrowRight className="size-3" />
+							</Link>
 						</Card>
 					))}
 				</div>

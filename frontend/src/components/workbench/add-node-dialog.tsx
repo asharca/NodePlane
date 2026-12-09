@@ -1,6 +1,5 @@
 import { Cable, Link2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { isApiError } from "@/lib/client";
 import type { subscription } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import { useImportNodes } from "@/queries";
 
 type Subscription = subscription.Subscription;
@@ -115,8 +115,7 @@ export function AddNodeDialog({
 					toast.success("节点已添加");
 					onOpenChange(false);
 				},
-				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "添加节点失败"),
+				onError: (e) => toast.error(isApiError(e) ? e.message : "添加节点失败"),
 			},
 		);
 	};
@@ -157,10 +156,7 @@ export function AddNodeDialog({
 								value={targetSubscriptionId}
 								onValueChange={(value) => setSubscriptionId(value ?? "")}
 							>
-								<SelectTrigger
-									className="w-full"
-									aria-label="目标节点分组"
-								>
+								<SelectTrigger className="w-full" aria-label="目标节点分组">
 									<SelectValue placeholder="选择一个节点分组" />
 								</SelectTrigger>
 								<SelectContent align="start">
@@ -175,7 +171,7 @@ export function AddNodeDialog({
 							<div className="flex items-center justify-between gap-3 rounded-lg border border-border border-dashed px-3 py-2.5">
 								<div>
 									<p className="font-medium text-foreground text-sm">
-									暂无远程分组
+										暂无远程分组
 									</p>
 									<p className="text-muted-foreground text-xs">
 										请先创建一个远程订阅分组后再追加节点。
@@ -219,11 +215,11 @@ export function AddNodeDialog({
 				</div>
 
 				<DialogFooter className="mt-6">
-					<DialogClose><Button variant="outline">
-						取消
-					</Button></DialogClose>
+					<DialogClose>
+						<Button variant="outline">取消</Button>
+					</DialogClose>
 					<Button
-						variant="success"
+						variant="default"
 						onClick={handleAdd}
 						loading={importMut.isPending}
 						disabled={!content.trim()}

@@ -2,9 +2,9 @@ import { ChevronDown, Play, RotateCcw, SearchX, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { SearchInput } from "@/components/layout-primitives";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
 import {
 	Popover,
 	PopoverContent,
@@ -42,7 +42,7 @@ function Chip({
 		return (
 			<span
 				title={title}
-				className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-3 py-1 text-xs tabular-nums"
+				className="inline-flex items-center gap-1 rounded-lg bg-muted/55 px-2.5 py-1 text-muted-foreground text-xs tabular-nums"
 			>
 				{children}
 			</span>
@@ -239,11 +239,13 @@ export function ResultsSection({
 
 			{/* Filter bar */}
 			<div className="flex flex-wrap items-center gap-2">
-				<Input
+				<SearchInput
+					label="筛选节点"
 					value={text}
-					onChange={(e) => setText(e.target.value)}
+					onChange={(v) => setText(v)}
+					onClear={() => setText("")}
 					placeholder="筛选节点名称、地区或 IP…"
-					className="h-8 w-52 text-xs"
+					className="h-8 w-56 text-xs"
 				/>
 				<button
 					type="button"
@@ -351,7 +353,7 @@ export function ResultsSection({
 						<div className="flex items-center gap-2">
 							<Button
 								size="sm"
-								variant="success"
+								variant="default"
 								disabled={checkDisabled}
 								onClick={() => onCheck([...selected])}
 							>

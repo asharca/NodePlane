@@ -39,13 +39,16 @@ export function isApiError(
 	);
 }
 
+let redirectingToLogin = false;
+
 export function handleUnauthorized(err: unknown): boolean {
 	if (isAPIError(err) && err.status === 401) {
 		if (typeof window !== "undefined" && window.location.pathname === "/login")
 			return false;
 		clearToken();
-		if (typeof window !== "undefined") {
-			window.location.href = "/login";
+		if (typeof window !== "undefined" && !redirectingToLogin) {
+			redirectingToLogin = true;
+			window.location.replace("/login");
 		}
 		return true;
 	}

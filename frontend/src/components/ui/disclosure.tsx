@@ -65,7 +65,7 @@ export function Disclosure({
 				</span>
 				<span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
 					{!isOpen && summary ? (
-						<span className="hidden max-w-60 truncate sm:inline">
+						<span className="hidden max-w-md truncate sm:inline">
 							{summary}
 						</span>
 					) : null}

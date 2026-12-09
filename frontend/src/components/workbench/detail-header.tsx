@@ -92,7 +92,7 @@ export function DetailHeader({
 				</div>
 			</div>
 
-			<div className="flex items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				{jobs.length > 0 ? (
 					<Select
 						value={selectedJobId ?? "latest"}
@@ -103,7 +103,7 @@ export function DetailHeader({
 						<SelectTrigger
 							size="sm"
 							aria-label="历史检测记录"
-							className="max-w-52 text-xs"
+							className="w-auto min-w-[6.75rem] max-w-52 text-xs"
 						>
 							<SelectValue />
 						</SelectTrigger>
@@ -125,7 +125,7 @@ export function DetailHeader({
 				{sub.kind === "subscription" ? (
 					<>
 						<Button
-							variant="success"
+							variant="outline"
 							size="sm"
 							onClick={() => setAddNodeOpen(true)}
 							aria-label="添加节点"
@@ -146,7 +146,10 @@ export function DetailHeader({
 				<ExportPopover subscriptionId={sub.id} />
 
 				<DropdownMenu>
-					<DropdownMenuTrigger aria-label="分组操作" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
+					<DropdownMenuTrigger
+						aria-label="分组操作"
+						className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted"
+					>
 						<MoreHorizontal size={14} />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">

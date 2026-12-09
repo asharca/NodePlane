@@ -71,10 +71,23 @@ const GRANT_ORDER: Record<string, number> = {
 
 const DURATION_LABELS: Record<string, string> = {
 	"2h": "2 小时",
+	"24h": "24 小时",
 	today: "当天有效",
+	timed: "限时权限",
 	"7d": "7 天",
 	permanent: "长期权限",
 };
+
+const SITE_LABELS: Record<string, string> = {
+	guiyang: "贵阳",
+	zhuhailu: "遵义",
+	zunyi: "遵义",
+};
+
+function labelSite(site: string): string {
+	if (!site) return "未知站点";
+	return SITE_LABELS[site.toLowerCase()] ?? site;
+}
 
 const REQUEST_STATUS_MAP: Record<
 	string,
@@ -399,7 +412,7 @@ export function PortalScreen() {
 														: "当前访问设备")}
 											</h1>
 											{detected?.site && (
-												<Badge tone="info">{detected.site}</Badge>
+												<Badge tone="info">{labelSite(detected.site)}</Badge>
 											)}
 										</div>
 										<p className="mt-1 font-mono text-muted-foreground text-xs">
@@ -937,7 +950,11 @@ export function PortalScreen() {
 															<span className="font-medium font-mono text-sm">
 																{g.device_ip}
 															</span>
-															{g.site && <Badge tone="neutral">{g.site}</Badge>}
+															{g.site && (
+																<Badge tone="neutral">
+																	{labelSite(g.site)}
+																</Badge>
+															)}
 															{g.revoked ? (
 																<Badge tone="danger">已收回</Badge>
 															) : gExpired ? (
@@ -980,7 +997,7 @@ export function PortalScreen() {
 														</p>
 													</div>
 													{!g.revoked && (
-														<div className="flex flex-wrap items-center gap-1.5">
+														<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
 															{g.allow_oversea && (
 																<Button
 																	size="sm"
@@ -989,6 +1006,7 @@ export function PortalScreen() {
 																			? "outline"
 																			: "default"
 																	}
+																	className="h-8 border border-border-strong/75 px-3 text-xs"
 																	loading={isToggling(g.device_ip, "oversea")}
 																	disabled={!canToggleRow}
 																	onClick={() =>
@@ -1017,6 +1035,7 @@ export function PortalScreen() {
 																			? "outline"
 																			: "default"
 																	}
+																	className="h-8 border border-border-strong/75 px-3 text-xs"
 																	loading={isToggling(
 																		g.device_ip,
 																		"zunyi_server",
@@ -1073,7 +1092,7 @@ export function PortalScreen() {
 												>
 													<div className="flex items-center justify-between gap-2">
 														<span className="font-medium font-mono">
-															{r.device_ip} ({r.site || "未知站点"})
+															{r.device_ip} ({labelSite(r.site)})
 														</span>
 														<Badge tone={st.tone}>{st.label}</Badge>
 													</div>

@@ -380,7 +380,7 @@ export function NodeGroupDialog({
 						</Button>
 						<Button
 							type="submit"
-							variant="success"
+							variant="default"
 							loading={pending}
 							disabled={submitDisabled}
 						>

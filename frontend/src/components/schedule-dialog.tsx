@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "@/lib/toast";
 import { CheckOptionsFields } from "@/components/check-options-fields";
 import { CronPicker } from "@/components/cron-picker";
 import { Button } from "@/components/ui/button";
@@ -26,6 +25,7 @@ import {
 import { isApiError } from "@/lib/client";
 import type { scheduler, subscription } from "@/lib/client.gen";
 import { describeCron, nextRun } from "@/lib/cron";
+import { toast } from "@/lib/toast";
 import { useCreateScheduledJob, useRules } from "@/queries";
 
 type ScheduledJob = scheduler.ScheduledJob;
@@ -153,13 +153,15 @@ export function ScheduleDialog({
 								</button>
 							))}
 						</div>
-						<CronPicker value={cron} onChange={setCron} />
+						<CronPicker value={cron} onChange={setCron} hideDescription />
 						<p className="text-muted-foreground text-xs">
 							{describeCron(cron)}
 							{next ? (
 								<>
 									{" · 下次运行："}
-									<span className="tabular-nums">{next.toLocaleString("zh-CN")}</span>
+									<span className="tabular-nums">
+										{next.toLocaleString("zh-CN")}
+									</span>
 								</>
 							) : (
 								<span className="text-danger"> · Cron 表达式无效</span>
@@ -179,7 +181,7 @@ export function ScheduleDialog({
 						取消
 					</Button>
 					<Button
-						variant="success"
+						variant="default"
 						loading={createMut.isPending}
 						disabled={!subId || !next}
 						onClick={submit}

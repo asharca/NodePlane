@@ -374,7 +374,7 @@ function SharesPage() {
 		{
 			key: "assignment",
 			header: "已分配海外节点",
-			width: "280px",
+			width: "230px",
 			cell: (s) => {
 				const summary = summarizeAssignment(s);
 				return (
@@ -401,14 +401,13 @@ function SharesPage() {
 		{
 			key: "link",
 			header: "订阅链接",
-			width: "290px",
 			cell: (s) => {
 				const url = resolveShareURL(s);
 				return (
 					<div className="min-w-0 space-y-1">
-						<div className="flex items-center gap-1.5">
+						<div className="flex min-w-0 items-center gap-1.5">
 							<span
-								className="truncate font-mono text-muted-foreground text-xs"
+								className="min-w-0 flex-1 truncate font-mono text-muted-foreground text-xs"
 								title={url}
 							>
 								{url}
@@ -416,6 +415,7 @@ function SharesPage() {
 							<IconButton
 								label={`复制 ${s.name} 订阅链接`}
 								icon={<Copy className="size-3.5" />}
+								className="shrink-0"
 								onClick={() => void copyShareURL(s)}
 							/>
 						</div>
@@ -744,6 +744,7 @@ function SharesPage() {
 								{relays.map((r) => (
 									<Card
 										key={r.id}
+										size="compact"
 										className="flex flex-col justify-between gap-2.5 p-3.5"
 									>
 										<div className="flex items-start justify-between gap-2">

@@ -26,4 +26,17 @@
   .prose :is(h1, h2, h3, h4) {
     letter-spacing: -0.01em;
   }
+
+  .prose table th {
+    white-space: nowrap;
+  }
+
+  .prose table td:nth-child(2):not(:last-child) {
+    white-space: nowrap;
+  }
+
+  [data-theme-toggle] {
+    width: fit-content;
+    flex: 0 0 auto;
+  }
 }

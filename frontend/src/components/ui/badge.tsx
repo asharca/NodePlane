@@ -7,7 +7,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-	"inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium leading-none",
+	"inline-flex shrink-0 items-center gap-1 rounded-full border px-2 font-medium text-[11px] leading-normal",
 	{
 		variants: {
 			tone: {
@@ -40,6 +40,7 @@ function Badge({
 }: ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
 	return (
 		<AnimatedBadge
+			size="sm"
 			status={TONE_TO_STATUS[tone ?? "neutral"] ?? "neutral"}
 			showIcon={false}
 			className={cn(badgeVariants({ tone }), className)}

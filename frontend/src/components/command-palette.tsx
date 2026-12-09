@@ -456,7 +456,8 @@ export function CommandPalette({
 								</span>
 							</div>
 							<span className="inline-flex items-center gap-1">
-								<Kbd>{mod}K</Kbd> 随时唤起
+								<Kbd>{mod}</Kbd>
+								<Kbd>K</Kbd> 随时唤起
 							</span>
 						</div>
 					</motion.div>

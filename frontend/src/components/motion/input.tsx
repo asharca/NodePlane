@@ -8,6 +8,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import {
+  type ChangeEvent,
   forwardRef,
   useEffect,
   useId,
@@ -36,7 +37,7 @@ export interface InputProps extends Omit<
   label?: string;
   value?: string;
   defaultValue?: string;
-  onChange?: (value: string) => void;
+  onChange?: (value: string, event: ChangeEvent<HTMLInputElement>) => void;
   /** Truthy error triggers a shake, red border and (if a string) a message. */
   error?: string | boolean;
   /** Reserve one message line so validation does not shift nearby content. */
@@ -75,8 +76,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const reduce = useReducedMotion();
 
   const controlled = valueProp !== undefined;
-  const [internal, setInternal] = useState(defaultValue ?? "");
-  const value = controlled ? (valueProp ?? "") : internal;
 
   const [focused, setFocused] = useState(false);
 
@@ -98,9 +97,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     );
   }, [hasError, reduce]);
 
-  const handleChange = (next: string) => {
-    if (!controlled) setInternal(next);
-    onChange?.(next);
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    onChange?.(event.target.value, event);
   };
 
   return (
@@ -131,9 +129,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
                 : "idle"
         }
         className={cn(
-          "relative h-11 overflow-hidden rounded-full border transition-colors duration-200",
-          "border-border",
-          focused && !hasError && "border-foreground/40 ring-2 ring-ring/40",
+          "relative h-9 overflow-hidden rounded-xl border bg-background transition-colors duration-200",
+          "border-border-strong/75",
+          focused && !hasError && "border-primary/60 ring-2 ring-ring/30",
           hasError && "border-destructive ring-2 ring-destructive/25",
           disabled && "opacity-60",
           classNames?.field,
@@ -154,12 +152,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           ref={ref}
           id={id}
           type={type}
-          value={value}
+          {...(controlled
+            ? { value: valueProp ?? "" }
+            : defaultValue !== undefined
+              ? { defaultValue }
+              : {})}
           disabled={disabled}
           aria-invalid={hasError || undefined}
           aria-describedby={errorMessage ? `${id}-error` : undefined}
           {...rest}
-          onChange={(e) => handleChange(e.target.value)}
+          onChange={handleChange}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -169,10 +171,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             onBlur?.(event);
           }}
           className={cn(
-            "peer h-full w-full bg-transparent text-base leading-6 text-foreground caret-foreground outline-none",
-            "placeholder:text-muted-foreground/60",
-            leftIcon ? "pl-10" : "pl-3.5",
-            rightSlot || success ? "pr-10" : "pr-3.5",
+            "peer h-full w-full bg-transparent text-sm leading-5 text-foreground caret-foreground outline-none",
+            "placeholder:text-muted-foreground/65",
+            leftIcon ? "pl-9" : "pl-3",
+            rightSlot || success ? "pr-9" : "pr-3",
             disabled && "cursor-not-allowed",
             classNames?.input,
           )}
@@ -201,7 +203,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ) : rightSlot ? (
           <span
             className={cn(
-              "absolute right-0 top-0 flex h-full items-center text-muted-foreground [&_button]:grid [&_button]:size-11 [&_button]:place-items-center [&_svg]:h-4 [&_svg]:w-4",
+              "absolute right-1 top-1/2 flex -translate-y-1/2 items-center text-muted-foreground [&_button]:grid [&_button]:size-7 [&_button]:place-items-center [&_button]:rounded-lg [&_svg]:h-4 [&_svg]:w-4",
               classNames?.rightIcon,
             )}
           >

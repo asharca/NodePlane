@@ -81,7 +81,7 @@ export function SubList({
 					value={search}
 					onChange={(v) => setSearch(v)}
 					onClear={() => setSearch("")}
-					className="h-9"
+					className="h-9 max-w-none"
 				/>
 				<fieldset
 					aria-label="筛选节点分组"
@@ -243,13 +243,12 @@ export function SubList({
 					})
 				)}
 			</div>
-			<footer className="flex shrink-0 items-center justify-between border-border/60 border-t px-4 py-3 text-[11px] text-muted-foreground">
+			<footer className="flex shrink-0 items-center justify-between border-border/60 border-t px-4 py-2.5 text-[11px] text-muted-foreground">
 				<span>
 					{loading
 						? "正在加载分组…"
 						: `共 ${subs.length} 个分组（当前显示 ${visible.length} 个）`}
 				</span>
-				<span>NodePlane</span>
 			</footer>
 		</section>
 	);

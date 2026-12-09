@@ -65,7 +65,7 @@ export function UnsavedChangesBar({
 						) : null}
 						<Button
 							type={submitButton ? "submit" : "button"}
-							variant="success"
+							variant="default"
 							size="sm"
 							loading={saving}
 							onClick={submitButton ? undefined : onSave}

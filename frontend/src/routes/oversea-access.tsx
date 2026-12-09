@@ -62,10 +62,23 @@ export const Route = createFileRoute("/oversea-access")({
 
 const DURATION_LABELS: Record<string, string> = {
 	"2h": "2 小时",
+	"24h": "24 小时",
 	today: "当天有效",
+	timed: "限时权限",
 	"7d": "7 天",
 	permanent: "长期权限",
 };
+
+const SITE_LABELS: Record<string, string> = {
+	guiyang: "贵阳",
+	zhuhailu: "遵义",
+	zunyi: "遵义",
+};
+
+function labelSite(site: string): string {
+	if (!site) return "—";
+	return SITE_LABELS[site.toLowerCase()] ?? site;
+}
 
 const DURATION_OPTIONS = [
 	{ value: "", label: "按申请时长" },
@@ -403,12 +416,15 @@ export function OverseaAccessScreen() {
 						onClick={() => setTab("pending")}
 						className="text-left"
 					>
-						<Card className="h-full p-4 transition-colors hover:border-border-strong">
+						<Card
+							size="compact"
+							className="h-full gap-1.5 p-4 transition-colors hover:border-border-strong"
+						>
 							<span className="text-muted-foreground text-xs">待审批申请</span>
-							<p className="mt-2 font-semibold text-2xl tabular-nums">
+							<p className="mt-1 font-semibold text-2xl tabular-nums">
 								{stats?.pending_count ?? 0}
 							</p>
-							<p className="mt-1 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								历史已处理 {recent.length} 条 · 点击查看
 							</p>
 						</Card>
@@ -418,14 +434,17 @@ export function OverseaAccessScreen() {
 						onClick={() => setTab("grants")}
 						className="text-left"
 					>
-						<Card className="h-full p-4 transition-colors hover:border-border-strong">
+						<Card
+							size="compact"
+							className="h-full gap-1.5 p-4 transition-colors hover:border-border-strong"
+						>
 							<span className="text-muted-foreground text-xs">
 								当前开启加速中
 							</span>
-							<p className="mt-2 font-semibold text-2xl text-primary tabular-nums">
+							<p className="mt-1 font-semibold text-2xl text-primary tabular-nums">
 								{stats?.active_count ?? 0}
 							</p>
-							<p className="mt-1 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								仅未过期且处于开启状态的设备
 							</p>
 						</Card>
@@ -435,41 +454,51 @@ export function OverseaAccessScreen() {
 						onClick={() => setTab("grants")}
 						className="text-left"
 					>
-						<Card className="h-full p-4 transition-colors hover:border-border-strong">
+						<Card
+							size="compact"
+							className="h-full gap-1.5 p-4 transition-colors hover:border-border-strong"
+						>
 							<span className="text-muted-foreground text-xs">
 								累计授权设备
 							</span>
-							<p className="mt-2 font-semibold text-2xl tabular-nums">
+							<p className="mt-1 font-semibold text-2xl tabular-nums">
 								{stats?.total_grants ?? 0}
 							</p>
-							<p className="mt-1 text-muted-foreground text-xs">
+							<p className="text-muted-foreground text-xs">
 								到期后系统自动从 ROS 列表摘除
 							</p>
 						</Card>
 					</button>
-					<Card className="p-4">
-						<span className="text-muted-foreground text-xs">
-							RouterOS 联动状态
-						</span>
-						<div className="mt-2 flex items-center gap-2">
+					<Card size="compact" className="gap-1.5 p-4">
+						<div className="flex items-center justify-between gap-2">
+							<span className="text-muted-foreground text-xs">
+								RouterOS 联动状态
+							</span>
 							<StatusBadge
 								tone={
 									!stats?.ros_ready
 										? "warning"
 										: (stats?.failed_syncs ?? 0) > 0
-											? "error"
+											? "danger"
 											: "success"
 								}
 								label={
 									!stats?.ros_ready
-										? "未配置 MCP"
+										? "未配置"
 										: (stats?.failed_syncs ?? 0) > 0
-											? `${stats?.failed_syncs} 条待重试`
-											: "MCP 已就绪"
+											? "存在异常"
+											: "运行正常"
 								}
 							/>
 						</div>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="mt-1 font-semibold text-2xl tabular-nums">
+							{!stats?.ros_ready
+								? "—"
+								: (stats?.failed_syncs ?? 0) > 0
+									? `${stats?.failed_syncs} 条待重试`
+									: "已就绪"}
+						</p>
+						<p className="text-muted-foreground text-xs">
 							每分钟自动巡检回收到期会话
 						</p>
 					</Card>
@@ -554,7 +583,7 @@ export function OverseaAccessScreen() {
 																		{r.user_email}
 																	</span>
 																)}
-																<Badge tone="info">{r.site}</Badge>
+																<Badge tone="info">{labelSite(r.site)}</Badge>
 																<span className="font-mono text-muted-foreground text-xs">
 																	{r.device_ip}
 																</span>
@@ -633,6 +662,9 @@ export function OverseaAccessScreen() {
 																	</SelectContent>
 																</Select>
 																<input
+																	id={`review-note-${r.id}`}
+																	name={`review-note-${r.id}`}
+																	aria-label={`审批 ${r.user_display_name || r.username} 备注`}
 																	type="text"
 																	placeholder="可选审批备注"
 																	value={reviewNotes[r.id] ?? ""}
@@ -642,7 +674,7 @@ export function OverseaAccessScreen() {
 																			[r.id]: e.target.value,
 																		}))
 																	}
-																	className="h-8 w-44 rounded-lg border border-border bg-background px-2.5 text-xs"
+																	className="h-8 w-44 rounded-lg border border-border-strong/75 bg-background px-2.5 text-xs outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/30"
 																/>
 															</div>
 															<div className="flex items-center gap-2">
@@ -711,7 +743,9 @@ export function OverseaAccessScreen() {
 															<td className="px-3 py-2 font-mono">
 																{r.device_ip}
 															</td>
-															<td className="px-3 py-2">{r.site}</td>
+															<td className="whitespace-nowrap px-3 py-2">
+																{labelSite(r.site)}
+															</td>
 															<td className="px-3 py-2">
 																<div className="flex flex-wrap gap-1">
 																	{r.request_oversea && (
@@ -802,19 +836,31 @@ export function OverseaAccessScreen() {
 										/>
 									) : (
 										<div className="overflow-x-auto rounded-xl border border-border">
-											<table className="w-full text-xs">
+											<table className="w-full min-w-[820px] text-xs">
 												<thead>
 													<tr className="border-border border-b bg-muted/20 text-left text-muted-foreground">
-														<th className="px-3 py-2 font-medium">归属人</th>
-														<th className="px-3 py-2 font-medium">设备 IP</th>
-														<th className="px-3 py-2 font-medium">
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															归属人
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															设备 IP
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
 															站点 / 路由
 														</th>
-														<th className="px-3 py-2 font-medium">授权上限</th>
-														<th className="px-3 py-2 font-medium">状态</th>
-														<th className="px-3 py-2 font-medium">ROS 同步</th>
-														<th className="px-3 py-2 font-medium">会话到期</th>
-														<th className="px-3 py-2 text-right font-medium">
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															授权上限
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															状态
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															ROS 同步
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
+															会话到期
+														</th>
+														<th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">
 															操作
 														</th>
 													</tr>
@@ -831,21 +877,31 @@ export function OverseaAccessScreen() {
 															toggleMut.isPending &&
 															toggleMut.variables?.device_ip === g.device_ip &&
 															toggleMut.variables?.scope === "zunyi_server";
+														const siteLabel = labelSite(g.site);
+														const showRouter =
+															g.router_device &&
+															g.router_device.toLowerCase() !==
+																g.site.toLowerCase();
 														return (
 															<tr key={g.id} className="hover:bg-muted/10">
-																<td className="px-3 py-2 font-medium">
+																<td className="whitespace-nowrap px-3 py-2.5 font-medium">
 																	{g.user_display_name || g.username || "—"}
 																</td>
-																<td className="px-3 py-2 font-mono">
+																<td className="whitespace-nowrap px-3 py-2.5 font-mono">
 																	{g.device_ip}
 																</td>
-																<td className="px-3 py-2">
-																	{g.site} ·{" "}
-																	<span className="font-mono">
-																		{g.router_device}
-																	</span>
+																<td className="whitespace-nowrap px-3 py-2.5">
+																	{siteLabel}
+																	{showRouter ? (
+																		<>
+																			{" · "}
+																			<span className="font-mono text-muted-foreground">
+																				{g.router_device}
+																			</span>
+																		</>
+																	) : null}
 																</td>
-																<td className="px-3 py-2">
+																<td className="whitespace-nowrap px-3 py-2.5">
 																	{DURATION_LABELS[g.grant_mode] ??
 																		g.grant_mode}
 																</td>
@@ -899,15 +955,15 @@ export function OverseaAccessScreen() {
 																		</span>
 																	)}
 																</td>
-																<td className="px-3 py-2 text-muted-foreground tabular-nums">
+																<td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground tabular-nums">
 																	{fmtDateTime(
 																		g.session_expires_at ||
 																			g.zunyi_session_expires_at ||
 																			g.expires_at,
 																	)}
 																</td>
-																<td className="px-3 py-2 text-right">
-																	<div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+																<td className="whitespace-nowrap px-3 py-2.5 text-right">
+																	<div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
 																		{!isRevoked && (
 																			<>
 																				{g.allow_oversea && (

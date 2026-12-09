@@ -38,7 +38,7 @@ function SettingsLayout() {
 
 	return (
 		<div className="h-full overflow-y-auto">
-			<Page as="div" className="max-w-6xl pb-10">
+			<Page as="div" className="max-w-6xl overflow-visible pb-10">
 				<PageHeader
 					title="系统设置"
 					description="管理默认测速参数、通知推送渠道、订阅导出格式及网关与账号配置。"
@@ -46,7 +46,7 @@ function SettingsLayout() {
 				<div className="grid min-w-0 items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
 					<nav
 						aria-label="设置分类"
-						className="flex gap-1 overflow-x-auto rounded-2xl bg-muted/50 p-2 lg:sticky lg:top-0 lg:flex-col"
+						className="scrollbar-hide flex gap-1 overflow-x-auto rounded-2xl bg-muted/50 p-1.5 lg:sticky lg:top-4 lg:flex-col lg:p-2"
 					>
 						{TABS.map(({ to, label, icon: Icon }) => {
 							const active = pathname === to;

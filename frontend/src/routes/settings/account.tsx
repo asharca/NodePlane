@@ -175,7 +175,7 @@ function AccountSettingsPage() {
 						)}
 						<Button
 							type="submit"
-							variant="success"
+							variant="default"
 							loading={updateMut.isPending}
 							disabled={!profileForm.formState.isDirty}
 						>
@@ -186,6 +186,16 @@ function AccountSettingsPage() {
 			</form>
 
 			<form onSubmit={passwordForm.handleSubmit(onPassword)}>
+				<input
+					type="text"
+					name="username"
+					autoComplete="username"
+					value={me?.username ?? ""}
+					readOnly
+					tabIndex={-1}
+					aria-hidden="true"
+					className="sr-only"
+				/>
 				<Section
 					title="修改密码"
 					description="更新用于本地登录控制面板的密码。"
@@ -216,8 +226,9 @@ function AccountSettingsPage() {
 					<div className="flex justify-end pt-1">
 						<Button
 							type="submit"
-							variant="success"
+							variant="default"
 							loading={passwordMut.isPending}
+							disabled={!passwordForm.formState.isDirty}
 						>
 							修改密码
 						</Button>

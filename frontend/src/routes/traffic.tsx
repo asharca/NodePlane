@@ -789,9 +789,9 @@ function TrafficPage() {
 				)}
 
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<span className="text-muted-foreground text-xs">区间下载总量</span>
-						<div className="mt-2 flex items-center justify-between gap-2">
+						<div className="mt-1 flex items-center justify-between gap-2">
 							<p className="flex items-center gap-1.5 font-semibold text-2xl tabular-nums">
 								<ArrowDown className="size-4 text-primary" />
 								{formatBytes(summary?.download_bytes ?? 0)}
@@ -809,15 +809,15 @@ function TrafficPage() {
 								</div>
 							)}
 						</div>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="text-muted-foreground text-xs">
 							采样命中{" "}
 							<NumberTicker value={summary?.conn_hits ?? 0} duration={0.5} /> 次
 						</p>
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<span className="text-muted-foreground text-xs">区间上传总量</span>
-						<div className="mt-2 flex items-center justify-between gap-2">
+						<div className="mt-1 flex items-center justify-between gap-2">
 							<p className="flex items-center gap-1.5 font-semibold text-2xl tabular-nums">
 								<ArrowUp className="size-4 text-muted-foreground" />
 								{formatBytes(summary?.upload_bytes ?? 0)}
@@ -835,7 +835,7 @@ function TrafficPage() {
 								</div>
 							)}
 						</div>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="text-muted-foreground text-xs">
 							独立域名{" "}
 							<NumberTicker
 								value={summary?.distinct_hosts ?? 0}
@@ -845,7 +845,7 @@ function TrafficPage() {
 						</p>
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<span className="text-muted-foreground text-xs">
 							Top 业务组 / 出站
 						</span>
@@ -862,12 +862,12 @@ function TrafficPage() {
 												: summary.top_rule_group,
 									}))
 								}
-								className="mt-2 block max-w-full truncate text-left font-semibold text-sm hover:text-primary hover:underline"
+								className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-left font-semibold text-primary text-sm decoration-primary/40 underline-offset-4 hover:underline"
 							>
-								{summary.top_rule_group}
+								<span className="truncate">{summary.top_rule_group}</span>
 							</button>
 						) : (
-							<p className="mt-2 truncate font-semibold text-sm">—</p>
+							<p className="mt-1 truncate font-semibold text-sm">—</p>
 						)}
 						{summary?.top_outbound ? (
 							<button
@@ -882,25 +882,25 @@ function TrafficPage() {
 												: summary.top_outbound,
 									}))
 								}
-								className="mt-1 block max-w-full truncate text-left text-muted-foreground text-xs hover:text-primary hover:underline"
+								className="block max-w-full truncate text-left text-muted-foreground text-xs underline-offset-4 hover:text-primary hover:underline"
 							>
 								主出站：{summary.top_outbound}
 							</button>
 						) : (
-							<p className="mt-1 truncate text-muted-foreground text-xs">
+							<p className="truncate text-muted-foreground text-xs">
 								主出站：—
 							</p>
 						)}
 					</Card>
 
-					<Card className="p-4">
+					<Card size="compact" className="gap-1.5 p-4">
 						<span className="text-muted-foreground text-xs">
 							存储占用与保留
 						</span>
-						<p className="mt-2 font-semibold text-2xl tabular-nums">
+						<p className="mt-1 font-semibold text-2xl tabular-nums">
 							{(summary?.approx_table_mb ?? 0).toFixed(2)} MB
 						</p>
-						<p className="mt-1 text-muted-foreground text-xs">
+						<p className="text-muted-foreground text-xs">
 							保留策略：最近 {summary?.retention_days ?? 14} 天
 						</p>
 					</Card>

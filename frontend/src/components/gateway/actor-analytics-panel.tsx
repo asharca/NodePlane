@@ -456,10 +456,10 @@ function ActorDetail({
 									>
 										{c.category}
 									</Badge>
-									<div className="relative h-4 flex-1 overflow-hidden rounded bg-muted/40">
+									<div className="relative h-3.5 flex-1 overflow-hidden rounded-full bg-muted/60">
 										<div
-											className="absolute inset-y-0 left-0 rounded bg-primary/20"
-											style={{ width: `${Math.max(2, c.pct ?? 0)}%` }}
+											className="absolute inset-y-0 left-0 rounded-full bg-primary/75 transition-all"
+											style={{ width: `${Math.max(4, c.pct ?? 0)}%` }}
 										/>
 									</div>
 									<span className="w-12 text-right text-muted-foreground text-xs tabular-nums">

@@ -67,8 +67,13 @@ export function RuleInspector({
 	const [ruleKey, setRuleKey] = useState(rule?.key ?? "");
 	const [icon, setIcon] = useState(rule?.icon ?? "");
 	const [enabled, setEnabled] = useState(rule?.enabled ?? true);
+	const initialRuleType: RuleType = RULE_TYPES.includes(
+		rule?.rule_type as RuleType,
+	)
+		? (rule?.rule_type as RuleType)
+		: "condition";
 	const [ruleType, setRuleType] = useState<RuleType>(
-		(rule?.rule_type as RuleType) ?? "js",
+		rule ? initialRuleType : "js",
 	);
 	const [def, setDef] = useState<Record<string, unknown>>(
 		(rule?.definition as Record<string, unknown>) ?? defaultDef("js"),
@@ -456,7 +461,7 @@ export function RuleInspector({
 						</Button>
 					) : null}
 					<Button
-						variant="success"
+						variant="default"
 						size="sm"
 						onClick={save}
 						disabled={saving || !canSave || (isEdit && !isDirty)}

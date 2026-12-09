@@ -100,9 +100,15 @@ interface CronPickerProps {
 	value: string;
 	onChange: (v: string) => void;
 	allowDisable?: boolean;
+	hideDescription?: boolean;
 }
 
-export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
+export function CronPicker({
+	value,
+	onChange,
+	allowDisable,
+	hideDescription = false,
+}: CronPickerProps) {
 	const enabled = value !== "";
 	const parsed = parseCron(value || DEFAULT_CRON);
 	const [activePeriod, setActivePeriod] = useState<Period>(parsed.period);
@@ -160,7 +166,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 						value={activePeriod}
 						onValueChange={(v) => handlePeriodChange(v as Period)}
 					>
-						<SelectTrigger size="sm">
+						<SelectTrigger size="sm" className="w-auto min-w-[5.75rem]">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -279,7 +285,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 					)}
 				</div>
 
-				{description && (
+				{!hideDescription && description && (
 					<p className="text-[11px] text-muted-foreground/70">{description}</p>
 				)}
 			</div>
@@ -291,13 +297,12 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 
 	return (
 		<div className="space-y-2">
-			<label className="flex cursor-pointer select-none items-center gap-2">
-				<Checkbox
-					checked={enabled}
-					onCheckedChange={(v) => handleEnable(v === true)}
-				/>
-				<span className="text-muted-foreground text-sm">启用</span>
-			</label>
+			<Checkbox
+				checked={enabled}
+				onCheckedChange={(v) => handleEnable(v === true)}
+				label="启用"
+				className="text-muted-foreground"
+			/>
 			{enabled && builder}
 		</div>
 	);

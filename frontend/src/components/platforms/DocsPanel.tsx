@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ENGINE_DOCS, RULE_TYPE_LABELS, type RuleType } from "./engine";
 
 export function DocsPanel({ ruleType }: { ruleType: RuleType }) {
-	const docs = ENGINE_DOCS[ruleType];
+	const docs = ENGINE_DOCS[ruleType] ?? ENGINE_DOCS.js;
 	const [open, setOpen] = useState<Record<string, boolean>>({});
 	const toggle = (h: string) =>
 		setOpen((p) => ({ ...p, [h]: !(p[h] ?? true) }));
@@ -11,7 +11,7 @@ export function DocsPanel({ ruleType }: { ruleType: RuleType }) {
 	return (
 		<div className="space-y-1 p-3">
 			<p className="mb-2 font-semibold text-foreground text-xs">
-				{RULE_TYPE_LABELS[ruleType]} — API 参考
+				{RULE_TYPE_LABELS[ruleType] ?? ruleType} — API 参考
 			</p>
 			{docs.sections.map((s) => {
 				const isOpen = open[s.h] ?? true; // sections expanded by default

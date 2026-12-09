@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
 import { CronPicker } from "@/components/cron-picker";
 import { RulePlatformIcon } from "@/components/rule-icon";
 import { Button } from "@/components/ui/button";
@@ -23,6 +22,7 @@ import {
 import { MEDIA_APPS } from "@/lib/checkOptions";
 import { isApiError } from "@/lib/client";
 import type { JSONValue, notify } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useCreateNotifyChannel, useUpdateNotifyChannel } from "@/queries";
 
@@ -244,13 +244,11 @@ export function NotifyChannelDialog({
 						</div>
 					) : null}
 
-					<label className="flex cursor-pointer items-center gap-2 text-sm">
-						<Checkbox
-							checked={onCheckComplete}
-							onCheckedChange={(v) => setOnCheckComplete(v === true)}
-						/>
-						节点检测完成时发送通知
-					</label>
+					<Checkbox
+						checked={onCheckComplete}
+						onCheckedChange={(v) => setOnCheckComplete(v === true)}
+						label="节点检测完成时发送通知"
+					/>
 
 					<div className="space-y-1.5">
 						<Label className="text-xs">
@@ -300,7 +298,7 @@ export function NotifyChannelDialog({
 						取消
 					</Button>
 					<Button
-						variant="success"
+						variant="default"
 						loading={pending}
 						disabled={!name || !configValid}
 						onClick={submit}
