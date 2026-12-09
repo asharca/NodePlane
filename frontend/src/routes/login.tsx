@@ -1,6 +1,7 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
 	ArrowRight,
+	BookOpen,
 	CalendarClock,
 	Eye,
 	EyeOff,
@@ -153,16 +154,24 @@ function LoginPage() {
 		<main className="flex min-h-dvh w-full flex-col bg-[var(--workspace-shell-background)]">
 			<header className="flex items-center justify-between px-6 py-5 sm:px-10">
 				<NodePlaneBrand />
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={
-						theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
-					}
-					onClick={toggle}
-				>
-					{theme === "dark" ? <Sun /> : <Moon />}
-				</Button>
+				<div className="flex items-center gap-2">
+					<Link to="/docs" search={{ topic: "overview" }}>
+						<Button variant="ghost" size="sm">
+							<BookOpen className="size-4" />
+							使用文档
+						</Button>
+					</Link>
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label={
+							theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+						}
+						onClick={toggle}
+					>
+						{theme === "dark" ? <Sun /> : <Moon />}
+					</Button>
+				</div>
 			</header>
 			<div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-5 py-8 sm:px-10 lg:grid-cols-2 lg:gap-20">
 				<section className="hidden py-10 lg:block">

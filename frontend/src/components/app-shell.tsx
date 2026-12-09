@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+	BookOpen,
 	ChevronRight,
 	ExternalLink,
 	LogOut,
@@ -121,6 +122,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 						}}
 						footer={
 							<div className="space-y-2">
+								<Link
+									to="/docs"
+									search={{ topic: "overview" }}
+									className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-background"
+								>
+									<span>使用文档</span>
+									<BookOpen className="size-3.5 text-muted-foreground" />
+								</Link>
 								{celerityUrl && (
 									<a
 										href={celerityUrl}

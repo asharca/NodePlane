@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+	BookOpen,
 	CheckCircle2,
 	Clock,
 	Globe,
@@ -306,6 +307,12 @@ export function PortalScreen() {
 								{data.user.email ? ` (${data.user.email})` : ""}
 							</span>
 						)}
+						<Link to="/docs" search={{ topic: "portal-quickstart" }}>
+							<Button variant="ghost" size="sm">
+								<BookOpen className="size-3.5" />
+								使用文档
+							</Button>
+						</Link>
 						{data?.user.role === "admin" && (
 							<Link to="/">
 								<Button variant="outline" size="sm">
