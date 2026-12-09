@@ -1,11 +1,12 @@
 import { Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Panel } from "@/components/layout-primitives";
-import { SearchInput } from "@/components/layout-primitives";
+import { Panel, SearchInput } from "@/components/layout-primitives";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
 import { useTrafficLiveActivity } from "@/queries";
@@ -27,7 +28,10 @@ function relativeTime(iso: string): string {
 	return `${Math.round(diff / 86_400)}天前`;
 }
 
-const CATEGORY_TONE: Record<string, "info" | "neutral" | "warning" | "success"> = {
+const CATEGORY_TONE: Record<
+	string,
+	"info" | "neutral" | "warning" | "success"
+> = {
 	AI: "info",
 	办公: "info",
 	开发: "neutral",
@@ -62,7 +66,8 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 		HideNoise: hideNoise,
 	};
 
-	const { data, isLoading } = useTrafficLiveActivity(params, !paused);
+	const { data, isLoading, isError, isFetching, refetch } =
+		useTrafficLiveActivity(params, !paused);
 
 	const items = Array.isArray(data?.items) ? data.items : EMPTY_ITEMS;
 	const sources = Array.isArray(data?.sources_status)
@@ -112,7 +117,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						{r.brand ? (
 							<>
 								<span className="font-medium">{r.brand}</span>{" "}
-								<span className="font-mono text-xs text-muted-foreground">
+								<span className="font-mono text-muted-foreground text-xs">
 									{r.host}
 								</span>
 							</>
@@ -143,12 +148,9 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 				header: "出站 / 入口",
 				width: "160px",
 				cell: (r) => {
-					const primary =
-						r.outbound || (r.instances ?? []).join(", ") || "—";
+					const primary = r.outbound || (r.instances ?? []).join(", ") || "—";
 					const sub =
-						r.rule_group && r.rule_group !== primary
-							? r.rule_group
-							: null;
+						r.rule_group && r.rule_group !== primary ? r.rule_group : null;
 					return (
 						<div className="min-w-0">
 							<p className="truncate text-xs">{primary}</p>
@@ -169,7 +171,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 				cell: (r) => {
 					if (r.download + r.upload > 0) {
 						return (
-							<span className="tabular-nums text-xs">
+							<span className="text-xs tabular-nums">
 								↓ {formatBytes(r.download)} / ↑ {formatBytes(r.upload)}
 							</span>
 						);
@@ -178,7 +180,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						.filter(Boolean)
 						.join(":");
 					return (
-						<span className="tabular-nums text-xs text-muted-foreground">
+						<span className="text-muted-foreground text-xs tabular-nums">
 							{r.hits} 次请求
 							{proto ? ` · ${proto}` : ""}
 						</span>
@@ -191,7 +193,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 				width: "80px",
 				align: "right" as const,
 				cell: (r) => (
-					<span className="text-xs text-muted-foreground">
+					<span className="text-muted-foreground text-xs">
 						{relativeTime(r.started_at || r.last_seen_at)}
 					</span>
 				),
@@ -247,26 +249,40 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
 						</TabsList>
 					</Tabs>
-					<Button
-						variant={hideNoise ? "default" : "outline"}
-						size="sm"
-						onClick={() => setHideNoise((v) => !v)}
-					>
-						隐藏系统背景流量
-					</Button>
+					<Tooltip content="自动过滤系统遥测、心跳包、证书检查与背景更新等噪音域名">
+						<Button
+							variant={hideNoise ? "default" : "outline"}
+							size="sm"
+							aria-pressed={hideNoise}
+							onClick={() => setHideNoise((v) => !v)}
+						>
+							隐藏系统背景流量
+						</Button>
+					</Tooltip>
 				</div>
 
-				<Table
-					data={items}
-					columns={columns}
-					getRowId={(r) =>
-						`${r.actor_kind}:${r.actor_key}:${r.host}`
-					}
-					loading={isLoading}
-					height={340}
-					rowHeight={52}
-					emptyState="暂无实时活动数据"
-				/>
+				{isError && items.length === 0 ? (
+					<RequestError
+						compact
+						title="实时活动数据加载失败"
+						onRetry={() => void refetch()}
+						retrying={isFetching}
+					/>
+				) : (
+					<Table
+						data={items}
+						columns={columns}
+						getRowId={(r) => `${r.actor_kind}:${r.actor_key}:${r.host}`}
+						loading={isLoading}
+						height={340}
+						rowHeight={52}
+						emptyState={
+							search.trim() || kind
+								? "当前筛选下暂无实时活动"
+								: "暂无实时活动数据"
+						}
+					/>
+				)}
 			</div>
 		</Panel>
 	);

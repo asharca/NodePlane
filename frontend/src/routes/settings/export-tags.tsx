@@ -1,13 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
+import { useEffect, useMemo, useState } from "react";
+import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-bar";
 import { isApiError } from "@/lib/client";
 import type { settings } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import { useRules, useSettings, useUpdateSettings } from "@/queries";
 
 export const Route = createFileRoute("/settings/export-tags")({
@@ -87,8 +89,54 @@ function ExportTagsPage() {
 		});
 	}
 
+	const resetToLoaded = () => {
+		if (!loaded) return;
+		const cfg = loaded.export_tags;
+		setShowCountry(cfg?.show_country ?? false);
+		setShowSpeed(cfg?.show_speed ?? true);
+		const byKey: Record<string, PlatformTag> = {};
+		for (const p of cfg?.platforms ?? []) byKey[p.key] = { ...p };
+		for (const r of rules) {
+			if (!byKey[r.key]) {
+				byKey[r.key] = { key: r.key, label: r.name || r.key, enabled: true };
+			}
+		}
+		setTags(byKey);
+	};
+
+	const isDirty = useMemo(() => {
+		if (!loaded) return false;
+		const cfg = loaded.export_tags;
+		if (showCountry !== (cfg?.show_country ?? false)) return true;
+		if (showSpeed !== (cfg?.show_speed ?? true)) return true;
+		const savedByKey = new Map(
+			(cfg?.platforms ?? []).map((p) => [p.key, p] as const),
+		);
+		for (const k of tagKeys) {
+			const cur = tags[k];
+			if (!cur) continue;
+			const saved = savedByKey.get(k);
+			const defaultLabel = rules.find((r) => r.key === k)?.name || k;
+			const savedEnabled = saved?.enabled ?? true;
+			const savedLabel = saved?.label ?? defaultLabel;
+			if (cur.enabled !== savedEnabled || cur.label !== savedLabel) return true;
+		}
+		return false;
+	}, [loaded, showCountry, showSpeed, tagKeys, tags, rules]);
+
 	if (settingsQuery.isLoading) {
-		return <Skeleton className="h-64 w-full" />;
+		return <Skeleton className="h-64 w-full rounded-xl" />;
+	}
+
+	if (settingsQuery.isError && !loaded) {
+		return (
+			<RequestError
+				compact
+				title="导出标签设置加载失败"
+				onRetry={() => void settingsQuery.refetch()}
+				retrying={settingsQuery.isFetching}
+			/>
+		);
 	}
 
 	return (
@@ -150,11 +198,26 @@ function ExportTagsPage() {
 				</div>
 			</section>
 
-			<div className="flex justify-end">
-				<Button variant="success" loading={updateMut.isPending} onClick={save}>
-					保存导出标签
-				</Button>
-			</div>
+			<UnsavedChangesBar
+				dirty={isDirty}
+				saving={updateMut.isPending}
+				saveLabel="保存导出标签"
+				onReset={resetToLoaded}
+				onSave={save}
+			/>
+
+			{!isDirty && (
+				<div className="flex justify-end">
+					<Button
+						variant="success"
+						loading={updateMut.isPending}
+						disabled={!isDirty}
+						onClick={save}
+					>
+						保存导出标签
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }

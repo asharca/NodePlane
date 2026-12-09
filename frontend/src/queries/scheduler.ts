@@ -22,7 +22,23 @@ export function useDeleteScheduledJob() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (id: string) => client.scheduler.Delete(id),
-		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.scheduler() }),
+		onMutate: async (id) => {
+			await qc.cancelQueries({ queryKey: queryKeys.scheduler() });
+			const prev = qc.getQueryData<scheduler.ListResponse>(
+				queryKeys.scheduler(),
+			);
+			if (prev) {
+				qc.setQueryData<scheduler.ListResponse>(queryKeys.scheduler(), {
+					...prev,
+					jobs: prev.jobs.filter((job) => job.id !== id),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _id, ctx) => {
+			if (ctx?.prev) qc.setQueryData(queryKeys.scheduler(), ctx.prev);
+		},
+		onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.scheduler() }),
 	});
 }
 
@@ -31,6 +47,24 @@ export function useSetScheduleEnabled() {
 	return useMutation({
 		mutationFn: (args: { id: string; enabled: boolean }) =>
 			client.scheduler.SetEnabled(args.id, { enabled: args.enabled }),
-		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.scheduler() }),
+		onMutate: async (args) => {
+			await qc.cancelQueries({ queryKey: queryKeys.scheduler() });
+			const prev = qc.getQueryData<scheduler.ListResponse>(
+				queryKeys.scheduler(),
+			);
+			if (prev) {
+				qc.setQueryData<scheduler.ListResponse>(queryKeys.scheduler(), {
+					...prev,
+					jobs: prev.jobs.map((job) =>
+						job.id === args.id ? { ...job, enabled: args.enabled } : job,
+					),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _args, ctx) => {
+			if (ctx?.prev) qc.setQueryData(queryKeys.scheduler(), ctx.prev);
+		},
+		onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.scheduler() }),
 	});
 }

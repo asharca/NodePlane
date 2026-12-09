@@ -17,8 +17,10 @@ import {
 import { ThemeProvider } from "next-themes";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { NodePlaneBrand } from "@/components/nodeplane-brand";
 import { PlatformRulesProvider } from "@/components/platform-rules-context";
 import { Toaster } from "@/components/toaster";
+import { Spinner } from "@/components/ui/spinner";
 import { isAuthenticated } from "@/lib/auth";
 import { handleUnauthorized, isApiError } from "@/lib/client";
 import { useMe } from "@/queries";
@@ -59,8 +61,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 			{ title: "NodePlane · 网络控制面板" },
 			{
 				name: "description",
-				content:
-					"集中管理节点分组、测速分流、流量分析与准入审批的统一工作台。",
+				content: "集中管理节点分组、测速分流、流量分析与准入审批的统一工作台。",
 			},
 		],
 		links: [
@@ -107,8 +108,12 @@ function AuthenticatedLayout({ pathname }: { pathname: string }) {
 
 	if (isLoading || !me || !isAdmin) {
 		return (
-			<div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">
-				正在校验访问权限...
+			<div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--workspace-shell-background)] p-6">
+				<NodePlaneBrand />
+				<div className="flex items-center gap-2 text-muted-foreground text-xs">
+					<Spinner className="size-3.5" />
+					<span>正在校验工作区访问权限…</span>
+				</div>
 			</div>
 		);
 	}

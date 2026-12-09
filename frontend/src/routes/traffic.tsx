@@ -9,22 +9,21 @@ import {
 	X,
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { toast } from "@/lib/toast";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/layout-primitives";
-import { Page, PageHeader } from "@/components/layout-primitives";
-import { Panel } from "@/components/layout-primitives";
-import { Progress } from "@/components/ui/progress";
-import { StatusBadge } from "@/components/layout-primitives";
 import { LineChart } from "@/components/charts/line-chart";
 import { Sparkline } from "@/components/charts/sparkline";
+import { ActorAnalyticsPanel } from "@/components/gateway/actor-analytics-panel";
 import {
 	DeviceAliasDrawer,
 	type DeviceAliasTarget,
 } from "@/components/gateway/device-alias-drawer";
-import { ActorAnalyticsPanel } from "@/components/gateway/actor-analytics-panel";
 import { LiveActivityPanel } from "@/components/gateway/live-activity-panel";
+import {
+	IconButton,
+	Page,
+	PageHeader,
+	Panel,
+	StatusBadge,
+} from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertAction,
@@ -36,13 +35,19 @@ import {
 import { NumberTicker } from "@/components/motion/number-ticker";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
+import { usePageCommands } from "@/lib/shortcuts";
+import { toast } from "@/lib/toast";
 import {
 	useClearTraffic,
 	useGatewayDevices,
@@ -58,7 +63,14 @@ export const Route = createFileRoute("/traffic")({
 	component: TrafficPage,
 });
 
-const RANGES = ["1h", "6h", "24h", "7d", "14d"] as const;
+const RANGES = [
+	{ value: "1h", label: "1小时" },
+	{ value: "6h", label: "6小时" },
+	{ value: "24h", label: "24小时" },
+	{ value: "7d", label: "7天" },
+	{ value: "14d", label: "14天" },
+] as const;
+type RangeValue = (typeof RANGES)[number]["value"];
 const DIMENSIONS = [
 	{ id: "outbound", label: "出站节点" },
 	{ id: "rule_group", label: "业务策略组" },
@@ -111,7 +123,7 @@ function formatBucketLabel(iso: string, longRange: boolean) {
 }
 
 function TrafficPage() {
-	const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
+	const [range, setRange] = useState<RangeValue>("24h");
 	const [groupBy, setGroupBy] = useState<DimensionId>("outbound");
 	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(
 		null,
@@ -132,13 +144,10 @@ function TrafficPage() {
 	} | null>(null);
 	const actorSectionRef = useRef<HTMLDivElement>(null);
 
-	const handleSelectActorFromLive = useCallback(
-		(kind: string, key: string) => {
-			setSelectedActor({ kind, key });
-			actorSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-		},
-		[],
-	);
+	const handleSelectActorFromLive = useCallback((kind: string, key: string) => {
+		setSelectedActor({ kind, key });
+		actorSectionRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, []);
 
 	const rangeParams: gateway.TrafficRangeParams = {
 		Range: range,
@@ -233,6 +242,70 @@ function TrafficPage() {
 	].filter(([, , val]) => Boolean(val)) as Array<
 		[keyof typeof filters, string, string]
 	>;
+
+	const resetAllFilters = useCallback(() => {
+		setFilters({
+			SourceIP: "",
+			Host: "",
+			Outbound: "",
+			RuleGroup: "",
+			Process: "",
+		});
+	}, []);
+
+	usePageCommands(
+		"traffic",
+		useMemo(
+			() => [
+				{
+					id: "traffic:sync-dhcp",
+					label: "同步路由器 DHCP 设备名称",
+					description: "刷新内网 IP 对应的设备主机名与备注",
+					keywords: ["dhcp", "device", "sync", "同步"],
+					icon: <RefreshCw className="size-4" />,
+					run: () =>
+						syncDHCPMut.mutate(undefined, {
+							onSuccess: (res) =>
+								toast.success(
+									`已从路由器同步 ${res.total_synced} 条 DHCP 设备记录`,
+								),
+							onError: (err) =>
+								toast.error(isApiError(err) ? err.message : "DHCP 同步失败"),
+						}),
+				},
+				{
+					id: "traffic:range-1h",
+					label: "流量时间范围：切换为最近 1 小时",
+					keywords: ["1h", "range", "时间"],
+					run: () => setRange("1h"),
+				},
+				{
+					id: "traffic:range-24h",
+					label: "流量时间范围：切换为最近 24 小时",
+					keywords: ["24h", "range", "时间"],
+					run: () => setRange("24h"),
+				},
+				{
+					id: "traffic:range-7d",
+					label: "流量时间范围：切换为最近 7 天",
+					keywords: ["7d", "range", "时间"],
+					run: () => setRange("7d"),
+				},
+				...(activeFilterEntries.length > 0
+					? [
+							{
+								id: "traffic:reset-filters",
+								label: "重置流量下钻筛选",
+								keywords: ["reset", "filter", "筛选"],
+								icon: <Filter className="size-4" />,
+								run: resetAllFilters,
+							},
+						]
+					: []),
+			],
+			[activeFilterEntries.length, resetAllFilters, syncDHCPMut],
+		),
+	);
 
 	const chartData = useMemo(() => {
 		const longRange = range === "7d" || range === "14d";
@@ -342,9 +415,7 @@ function TrafficPage() {
 						2,
 						Math.round((r.total_bytes / maxRowTotal) * 100),
 					);
-					return (
-						<Progress label={`${r.label} 占比`} value={pct} />
-					);
+					return <Progress label={`${r.label} 占比`} value={pct} />;
 				},
 			},
 			{
@@ -443,12 +514,7 @@ function TrafficPage() {
 				cell: (a) => {
 					const val = a.range_total_bytes || a.cumulative_total_bytes;
 					const pct = Math.max(2, Math.round((val / maxAccountTotal) * 100));
-					return (
-						<Progress
-							label={`${a.account} 占比`}
-							value={pct}
-						/>
-					);
+					return <Progress label={`${a.account} 占比`} value={pct} />;
 				},
 			},
 			{
@@ -661,17 +727,17 @@ function TrafficPage() {
 						<div className="flex flex-wrap items-center gap-2">
 							<Tabs
 								value={range}
-								onValueChange={(v) => setRange(v as (typeof RANGES)[number])}
+								onValueChange={(v) => setRange(v as RangeValue)}
 								variant="segment"
 							>
 								<TabsList aria-label="时间范围" wrapperClassName="w-auto">
 									{RANGES.map((r) => (
 										<TabsTrigger
-											key={r}
-											value={r}
+											key={r.value}
+											value={r.value}
 											className="px-2.5 py-1 text-xs"
 										>
-											{r}
+											{r.label}
 										</TabsTrigger>
 									))}
 								</TabsList>
@@ -702,7 +768,7 @@ function TrafficPage() {
 										{label}: {val}
 										<button
 											type="button"
-											aria-label={`Remove ${label} filter`}
+											aria-label={`移除 ${label} 筛选`}
 											onClick={() =>
 												setFilters((prev) => ({ ...prev, [key]: "" }))
 											}
@@ -714,19 +780,7 @@ function TrafficPage() {
 								))}
 							</AlertDescription>
 							<AlertAction>
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() =>
-										setFilters({
-											SourceIP: "",
-											Host: "",
-											Outbound: "",
-											RuleGroup: "",
-											Process: "",
-										})
-									}
-								>
+								<Button size="sm" variant="outline" onClick={resetAllFilters}>
 									重置筛选
 								</Button>
 							</AlertAction>
@@ -795,12 +849,48 @@ function TrafficPage() {
 						<span className="text-muted-foreground text-xs">
 							Top 业务组 / 出站
 						</span>
-						<p className="mt-2 truncate font-semibold text-sm">
-							{summary?.top_rule_group || "—"}
-						</p>
-						<p className="mt-1 truncate text-muted-foreground text-xs">
-							主出站：{summary?.top_outbound || "—"}
-						</p>
+						{summary?.top_rule_group ? (
+							<button
+								type="button"
+								title="点击按此业务组下钻筛选"
+								onClick={() =>
+									setFilters((prev) => ({
+										...prev,
+										RuleGroup:
+											prev.RuleGroup === summary.top_rule_group
+												? ""
+												: summary.top_rule_group,
+									}))
+								}
+								className="mt-2 block max-w-full truncate text-left font-semibold text-sm hover:text-primary hover:underline"
+							>
+								{summary.top_rule_group}
+							</button>
+						) : (
+							<p className="mt-2 truncate font-semibold text-sm">—</p>
+						)}
+						{summary?.top_outbound ? (
+							<button
+								type="button"
+								title="点击按此主出站节点下钻筛选"
+								onClick={() =>
+									setFilters((prev) => ({
+										...prev,
+										Outbound:
+											prev.Outbound === summary.top_outbound
+												? ""
+												: summary.top_outbound,
+									}))
+								}
+								className="mt-1 block max-w-full truncate text-left text-muted-foreground text-xs hover:text-primary hover:underline"
+							>
+								主出站：{summary.top_outbound}
+							</button>
+						) : (
+							<p className="mt-1 truncate text-muted-foreground text-xs">
+								主出站：—
+							</p>
+						)}
 					</Card>
 
 					<Card className="p-4">
@@ -823,8 +913,28 @@ function TrafficPage() {
 				>
 					{tsQuery.isLoading && points.length === 0 ? (
 						<Skeleton className="h-64 w-full rounded-xl" />
+					) : tsQuery.isError && points.length === 0 ? (
+						<RequestError
+							compact
+							title="流量趋势加载失败"
+							onRetry={() => void tsQuery.refetch()}
+							retrying={tsQuery.isFetching}
+						/>
 					) : points.length === 0 ? (
-						<EmptyState title="当前时间窗口内暂无流量采样数据" />
+						<EmptyState
+							title={
+								activeFilterEntries.length > 0
+									? "当前筛选条件下暂无流量数据"
+									: "当前时间窗口内暂无流量采样数据"
+							}
+							action={
+								activeFilterEntries.length > 0 ? (
+									<Button size="sm" variant="outline" onClick={resetAllFilters}>
+										重置下钻筛选
+									</Button>
+								) : undefined
+							}
+						/>
 					) : (
 						<LineChart
 							series={chartData.series}
@@ -840,9 +950,7 @@ function TrafficPage() {
 				</Panel>
 
 				<div className="mb-6">
-					<LiveActivityPanel
-						onSelectActor={handleSelectActorFromLive}
-					/>
+					<LiveActivityPanel onSelectActor={handleSelectActorFromLive} />
 				</div>
 
 				<div ref={actorSectionRef} className="mb-6">
@@ -918,15 +1026,24 @@ function TrafficPage() {
 										))}
 									</div>
 								)}
-								<Table
-									data={accounts}
-									columns={accountColumns}
-									getRowId={(a) => `${a.source}:${a.instance}:${a.account}`}
-									loading={proxyAccountsQuery.isLoading}
-									height={460}
-									rowHeight={56}
-									emptyState={<EmptyState title="暂无远程代理账号统计数据" />}
-								/>
+								{proxyAccountsQuery.isError ? (
+									<RequestError
+										compact
+										title="远程代理账号统计加载失败"
+										onRetry={() => void proxyAccountsQuery.refetch()}
+										retrying={proxyAccountsQuery.isFetching}
+									/>
+								) : (
+									<Table
+										data={accounts}
+										columns={accountColumns}
+										getRowId={(a) => `${a.source}:${a.instance}:${a.account}`}
+										loading={proxyAccountsQuery.isLoading}
+										height={460}
+										rowHeight={56}
+										emptyState={<EmptyState title="暂无远程代理账号统计数据" />}
+									/>
+								)}
 							</>
 						) : groupBy === "public_ips" ? (
 							<>
@@ -946,16 +1063,32 @@ function TrafficPage() {
 										仅看公网 IP
 									</Button>
 								</div>
-								<Table
-									data={clientIPRecords}
-									columns={clientIPColumns}
-									getRowId={(r) => `${r.source}:${r.account}:${r.client_ip}`}
-									loading={proxyClientIPsQuery.isLoading}
-									height={460}
-									rowHeight={60}
-									emptyState={<EmptyState title="暂无公网来源 IP 数据" />}
-								/>
+								{proxyClientIPsQuery.isError ? (
+									<RequestError
+										compact
+										title="公网来源 IP 加载失败"
+										onRetry={() => void proxyClientIPsQuery.refetch()}
+										retrying={proxyClientIPsQuery.isFetching}
+									/>
+								) : (
+									<Table
+										data={clientIPRecords}
+										columns={clientIPColumns}
+										getRowId={(r) => `${r.source}:${r.account}:${r.client_ip}`}
+										loading={proxyClientIPsQuery.isLoading}
+										height={460}
+										rowHeight={60}
+										emptyState={<EmptyState title="暂无公网来源 IP 数据" />}
+									/>
+								)}
 							</>
+						) : breakdownQuery.isError ? (
+							<RequestError
+								compact
+								title="流量排行加载失败"
+								onRetry={() => void breakdownQuery.refetch()}
+								retrying={breakdownQuery.isFetching}
+							/>
 						) : (
 							<Table
 								data={rows}
@@ -965,7 +1098,24 @@ function TrafficPage() {
 								height={460}
 								rowHeight={groupBy === "source_ip" ? 64 : 48}
 								emptyState={
-									<EmptyState title="当前时间窗口内暂无采集到的流量数据" />
+									<EmptyState
+										title={
+											activeFilterEntries.length > 0
+												? "当前筛选条件下暂无流量数据"
+												: "当前时间窗口内暂无采集到的流量数据"
+										}
+										action={
+											activeFilterEntries.length > 0 ? (
+												<Button
+													size="sm"
+													variant="outline"
+													onClick={resetAllFilters}
+												>
+													重置下钻筛选
+												</Button>
+											) : undefined
+										}
+									/>
 								}
 							/>
 						)}

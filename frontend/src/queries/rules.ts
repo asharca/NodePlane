@@ -31,7 +31,37 @@ export function useUpdateRule() {
 	return useMutation({
 		mutationFn: (args: { id: string; params: checker.UpdateRuleParams }) =>
 			client.checker.UpdateRule(args.id, args.params),
-		onSuccess: () =>
+		onMutate: async (args) => {
+			await qc.cancelQueries({ queryKey: queryKeys.platformRules() });
+			const prev = qc.getQueryData<checker.ListRulesResponse>(
+				queryKeys.platformRules(),
+			);
+			if (prev) {
+				qc.setQueryData<checker.ListRulesResponse>(queryKeys.platformRules(), {
+					...prev,
+					rules: prev.rules
+						.map((r) =>
+							r.id === args.id
+								? {
+										...r,
+										name: args.params.name,
+										icon: args.params.icon,
+										enabled: args.params.enabled,
+										rule_type: args.params.rule_type,
+										definition: args.params.definition,
+										sort_order: args.params.sort_order,
+									}
+								: r,
+						)
+						.sort((a, b) => a.sort_order - b.sort_order),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _args, ctx) => {
+			if (ctx?.prev) qc.setQueryData(queryKeys.platformRules(), ctx.prev);
+		},
+		onSettled: () =>
 			qc.invalidateQueries({ queryKey: queryKeys.platformRules() }),
 	});
 }
@@ -40,7 +70,23 @@ export function useDeleteRule() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (id: string) => client.checker.DeleteRule(id),
-		onSuccess: () =>
+		onMutate: async (id) => {
+			await qc.cancelQueries({ queryKey: queryKeys.platformRules() });
+			const prev = qc.getQueryData<checker.ListRulesResponse>(
+				queryKeys.platformRules(),
+			);
+			if (prev) {
+				qc.setQueryData<checker.ListRulesResponse>(queryKeys.platformRules(), {
+					...prev,
+					rules: prev.rules.filter((r) => r.id !== id),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _id, ctx) => {
+			if (ctx?.prev) qc.setQueryData(queryKeys.platformRules(), ctx.prev);
+		},
+		onSettled: () =>
 			qc.invalidateQueries({ queryKey: queryKeys.platformRules() }),
 	});
 }

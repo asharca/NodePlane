@@ -29,7 +29,9 @@ export function Toaster() {
 	return (
 		<AnimatedToastStack
 			toasts={toasts}
-			onDismiss={toast.dismiss}
+			onDismiss={(id) => toast.dismiss(id)}
+			onPause={toast.pause}
+			onResume={toast.resume}
 			position="top-center"
 			fixed
 		/>

@@ -1,4 +1,5 @@
 import { Inbox, Plus, SearchX } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { SearchInput } from "@/components/layout-primitives";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type DotTone, StatusDot } from "@/components/ui/status-dot";
 import type { checker, subscription } from "@/lib/client.gen";
+import { SPRING_LAYOUT } from "@/lib/ease";
 import {
 	filterGroups,
 	type GroupFilter,
@@ -19,11 +21,13 @@ import { cn } from "@/lib/utils";
 
 type Subscription = subscription.Subscription;
 type LatestJobSummary = checker.LatestJobSummary;
+
 function dotTone(group: Subscription, latest?: LatestJobSummary): DotTone {
 	if (!group.enabled || !latest) return "neutral";
 	if (latest.status === "running" || latest.status === "queued") return "info";
 	return latest.status === "failed" ? "danger" : "success";
 }
+
 export function SubList({
 	subs,
 	latestJobs,
@@ -43,12 +47,14 @@ export function SubList({
 }) {
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState<GroupFilter>("all");
+	const reduce = useReducedMotion();
 	const visible = filterGroups(subs, search, filter);
 	const filters = [
 		{ id: "all", label: "全部" },
 		{ id: "enabled", label: "已启用" },
 		{ id: "paused", label: "已暂停" },
 	] as const;
+
 	return (
 		<section
 			aria-label="节点分组"
@@ -57,7 +63,7 @@ export function SubList({
 			<div className="shrink-0 space-y-4 p-4">
 				<div className="flex items-center justify-between gap-2">
 					<div className="flex items-center gap-2">
-						<h1 className="text-sm font-semibold">节点分组</h1>
+						<h1 className="font-semibold text-sm">节点分组</h1>
 						<Badge>{loading ? "…" : subs.length}</Badge>
 					</div>
 					<Button
@@ -77,28 +83,38 @@ export function SubList({
 					onClear={() => setSearch("")}
 					className="h-9"
 				/>
-				<div
-					role="group"
+				<fieldset
 					aria-label="筛选节点分组"
 					className="flex gap-1 rounded-xl border border-border/60 bg-muted/60 p-1"
 				>
-					{filters.map(({ id, label }) => (
-						<button
-							key={id}
-							type="button"
-							aria-pressed={filter === id}
-							onClick={() => setFilter(id)}
-							className={cn(
-								"min-h-8 min-w-0 flex-1 rounded-lg px-2 text-xs font-medium transition-colors",
-								filter === id
-									? "bg-background text-foreground shadow-xs"
-									: "text-muted-foreground hover:text-foreground",
-							)}
-						>
-							{label}
-						</button>
-					))}
-				</div>
+					{filters.map(({ id, label }) => {
+						const active = filter === id;
+						return (
+							<button
+								key={id}
+								type="button"
+								aria-pressed={active}
+								onClick={() => setFilter(id)}
+								className={cn(
+									"relative min-h-8 min-w-0 flex-1 rounded-lg px-2 font-medium text-xs transition-colors",
+									active
+										? "text-foreground"
+										: "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								{active ? (
+									<motion.span
+										layoutId="sublist-filter-pill"
+										transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+										aria-hidden="true"
+										className="absolute inset-0 rounded-lg bg-background shadow-xs"
+									/>
+								) : null}
+								<span className="relative z-10">{label}</span>
+							</button>
+						);
+					})}
+				</fieldset>
 			</div>
 			<div
 				aria-busy={loading}
@@ -162,7 +178,7 @@ export function SubList({
 								aria-pressed={selected}
 								onClick={() => onSelect(sub.id)}
 								className={cn(
-									"group w-full rounded-xl border p-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+									"group relative w-full rounded-xl border p-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
 									selected
 										? "border-primary/25 bg-background shadow-xs"
 										: "border-transparent hover:border-border hover:bg-background/75",
@@ -170,7 +186,7 @@ export function SubList({
 							>
 								<div className="flex items-center gap-2">
 									<StatusDot tone={dotTone(sub, latest)} pulse={running} />
-									<span className="min-w-0 flex-1 truncate text-sm font-semibold">
+									<span className="min-w-0 flex-1 truncate font-semibold text-sm">
 										{groupDisplayName(sub)}
 									</span>
 									{!sub.enabled && (
@@ -179,7 +195,7 @@ export function SubList({
 										</span>
 									)}
 								</div>
-								<p className="mt-1.5 truncate pl-4 text-xs text-muted-foreground">
+								<p className="mt-1.5 truncate pl-4 text-muted-foreground text-xs">
 									{groupSourceLabel(sub)}
 								</p>
 								<div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-4">
@@ -191,7 +207,11 @@ export function SubList({
 											"text-[11px] tabular-nums",
 											latest?.status === "failed"
 												? "text-danger"
-												: "text-muted-foreground",
+												: latest?.status === "completed" &&
+														latest.available === 0 &&
+														latest.total > 0
+													? "text-warning"
+													: "text-muted-foreground",
 										)}
 									>
 										{running
@@ -223,7 +243,7 @@ export function SubList({
 					})
 				)}
 			</div>
-			<footer className="flex shrink-0 items-center justify-between border-t border-border/60 px-4 py-3 text-[11px] text-muted-foreground">
+			<footer className="flex shrink-0 items-center justify-between border-border/60 border-t px-4 py-3 text-[11px] text-muted-foreground">
 				<span>
 					{loading
 						? "正在加载分组…"

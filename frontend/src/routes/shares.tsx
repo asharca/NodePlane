@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
 	Copy,
@@ -7,22 +8,25 @@ import {
 	Pencil,
 	Plus,
 	RefreshCw,
+	RotateCcw,
 	Route as RouteIcon,
+	SearchX,
 	SlidersHorizontal,
 	Trash2,
 	Users,
 	X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/layout-primitives";
-import { Page, PageHeader } from "@/components/layout-primitives";
-import { Panel } from "@/components/layout-primitives";
-import { StatusBadge } from "@/components/layout-primitives";
+import { useEffect, useMemo, useState } from "react";
 import { RelayEntryDrawer } from "@/components/gateway/relay-entry-drawer";
 import { ShareEditorDrawer } from "@/components/gateway/share-editor-drawer";
+import {
+	IconButton,
+	Page,
+	PageHeader,
+	Panel,
+	SearchInput,
+	StatusBadge,
+} from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -32,20 +36,32 @@ import {
 } from "@/components/motion/alert";
 import { Drawer } from "@/components/motion/drawer";
 import { Table, type TableColumn } from "@/components/motion/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "@/components/motion/tabs";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Card } from "@/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
 import type { gateway, subscription } from "@/lib/client.gen";
+import { usePageCommands } from "@/lib/shortcuts";
+import { toast } from "@/lib/toast";
+import { scheduleUndoableAction } from "@/lib/undo";
+import { cn } from "@/lib/utils";
 import {
+	queryKeys,
 	useDeleteRelayEntry,
 	useDeleteUserShare,
 	useGatewayRelayEntries,
@@ -64,6 +80,8 @@ const EMPTY_RELAYS: gateway.RelayEntryItem[] = [];
 const EMPTY_SHARES: gateway.UserShareItem[] = [];
 const EMPTY_SUBS: subscription.Subscription[] = [];
 const EMPTY_LOGS: gateway.SharePullLogItem[] = [];
+
+type ShareFilter = "all" | "enabled" | "unassigned" | "disabled";
 
 function formatTime(iso: string) {
 	if (!iso) return "尚未拉取";
@@ -107,20 +125,21 @@ function summarizeAssignment(s: gateway.UserShareItem): {
 }
 
 function SharesPage() {
+	const qc = useQueryClient();
 	const [tab, setTab] = useState<"users" | "relays">("users");
 	const [origin, setOrigin] = useState("");
+	const [shareSearch, setShareSearch] = useState("");
+	const [shareFilter, setShareFilter] = useState<ShareFilter>("all");
 	const [relayDrawerOpen, setRelayDrawerOpen] = useState(false);
 	const [editingRelay, setEditingRelay] =
-		useState<gateway.RelayEntryItem | null>(null);
-	const [deletingRelay, setDeletingRelay] =
 		useState<gateway.RelayEntryItem | null>(null);
 
 	const [shareDrawerOpen, setShareDrawerOpen] = useState(false);
 	const [editingShare, setEditingShare] =
 		useState<gateway.UserShareItem | null>(null);
-	const [deletingShare, setDeletingShare] =
-		useState<gateway.UserShareItem | null>(null);
-	const [logsShare, setLogsShare] = useState<gateway.UserShareItem | null>(null);
+	const [logsShare, setLogsShare] = useState<gateway.UserShareItem | null>(
+		null,
+	);
 
 	useEffect(() => {
 		setOrigin(window.location.origin);
@@ -142,6 +161,28 @@ function SharesPage() {
 	const celeritySubBase = sharesQuery.data?.celerity_sub_base_url ?? "";
 	const subscriptions = subsQuery.data?.subscriptions ?? EMPTY_SUBS;
 	const shareLogs = logsQuery.data?.logs ?? EMPTY_LOGS;
+
+	const filteredShares = useMemo(() => {
+		const q = shareSearch.trim().toLowerCase();
+		return shares.filter((s) => {
+			if (shareFilter === "enabled" && !s.enabled) return false;
+			if (shareFilter === "disabled" && s.enabled) return false;
+			if (shareFilter === "unassigned" && !summarizeAssignment(s).unassigned)
+				return false;
+			if (!q) return true;
+			const assignment = summarizeAssignment(s).text;
+			return (
+				s.name.toLowerCase().includes(q) ||
+				(s.remark ?? "").toLowerCase().includes(q) ||
+				assignment.toLowerCase().includes(q)
+			);
+		});
+	}, [shares, shareSearch, shareFilter]);
+
+	const unassignedCount = useMemo(
+		() => shares.filter((s) => summarizeAssignment(s).unassigned).length,
+		[shares],
+	);
 
 	const resolveShareURL = (
 		share: gateway.UserShareItem,
@@ -182,16 +223,121 @@ function SharesPage() {
 		});
 	};
 
+	// Undo-first guard for token rotation: 5.5s window to cancel before old URLs invalidate
 	const handleRotateToken = (share: gateway.UserShareItem) => {
-		rotateTokenMut.mutate(share.id, {
-			onSuccess: () => {
-				toast.success(`已重置「${share.name}」的订阅令牌，旧链接已失效`);
-			},
-			onError: (err) => {
-				toast.error(isApiError(err) ? err.message : "重置令牌失败");
-			},
+		scheduleUndoableAction({
+			title: `即将重置「${share.name}」的订阅令牌`,
+			description: "5 秒后生效，旧订阅链接将立即失效 · 可点击撤销取消",
+			undoLabel: "取消重置",
+			undoneTitle: "已取消重置订阅令牌",
+			errorTitle: "重置令牌失败",
+			durationMs: 5500,
+			onOptimistic: () => {},
+			onUndo: () => {},
+			onCommit: () => rotateTokenMut.mutateAsync(share.id),
+			onCommitted: () =>
+				toast.success(`已重置「${share.name}」的订阅令牌，旧链接已失效`),
 		});
 	};
+
+	// Undo-first optimistic deletion for user share
+	const handleDeleteShare = (target: gateway.UserShareItem) => {
+		const prev = qc.getQueryData<gateway.UserSharesResponse>(
+			queryKeys.gatewayShares(),
+		);
+		scheduleUndoableAction({
+			title: `已移除用户「${target.name}」`,
+			description: "仅从 NodePlane 移除，不影响 Celerity 原账号 · 5 秒内可撤销",
+			undoneTitle: `已恢复用户「${target.name}」`,
+			errorTitle: "删除用户失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prev) {
+					qc.setQueryData<gateway.UserSharesResponse>(
+						queryKeys.gatewayShares(),
+						{
+							...prev,
+							shares: prev.shares.filter((s) => s.id !== target.id),
+						},
+					);
+				}
+			},
+			onUndo: () => {
+				if (prev) qc.setQueryData(queryKeys.gatewayShares(), prev);
+			},
+			onCommit: () => deleteShareMut.mutateAsync(target.id),
+		});
+	};
+
+	// Undo-first optimistic deletion for relay entry
+	const handleDeleteRelay = (target: gateway.RelayEntryItem) => {
+		const prev = qc.getQueryData<gateway.RelayEntriesResponse>(
+			queryKeys.gatewayRelayEntries(),
+		);
+		scheduleUndoableAction({
+			title: `已删除中转入口「${target.name}」`,
+			description: "5 秒内可点击撤销恢复该入口",
+			undoneTitle: `已恢复中转入口「${target.name}」`,
+			errorTitle: "删除入口失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prev) {
+					qc.setQueryData<gateway.RelayEntriesResponse>(
+						queryKeys.gatewayRelayEntries(),
+						{
+							...prev,
+							entries: prev.entries.filter((e) => e.id !== target.id),
+						},
+					);
+				}
+			},
+			onUndo: () => {
+				if (prev) qc.setQueryData(queryKeys.gatewayRelayEntries(), prev);
+			},
+			onCommit: () => deleteRelayMut.mutateAsync(target.id),
+		});
+	};
+
+	usePageCommands(
+		"shares",
+		useMemo(() => {
+			const cmds = [
+				{
+					id: "shares:new-user",
+					label: "新建用户与节点分配",
+					description: "创建独立用户订阅并分配海外节点",
+					keywords: ["create", "user", "share", "新建"],
+					icon: <Plus className="size-4" />,
+					run: () => {
+						setEditingShare(null);
+						setShareDrawerOpen(true);
+					},
+				},
+				{
+					id: "shares:new-relay",
+					label: "新增中转入口",
+					keywords: ["relay", "中转", "入口"],
+					icon: <RouteIcon className="size-4" />,
+					run: () => {
+						setTab("relays");
+						setEditingRelay(null);
+						setRelayDrawerOpen(true);
+					},
+				},
+			];
+			if (celerityConfigured) {
+				cmds.unshift({
+					id: "shares:sync-celerity",
+					label: "从 Celerity 同步用户与入口",
+					description: "拉取 oversea.rhzy.ai/panel 现有用户",
+					keywords: ["celerity", "sync", "同步"],
+					icon: <RefreshCw className="size-4" />,
+					run: handleSyncCelerity,
+				});
+			}
+			return cmds;
+		}, [celerityConfigured]),
+	);
 
 	const shareColumns: TableColumn<gateway.UserShareItem>[] = [
 		{
@@ -200,7 +346,8 @@ function SharesPage() {
 			width: "210px",
 			cell: (s) => {
 				const expired =
-					Boolean(s.expires_at) && new Date(s.expires_at).getTime() < Date.now();
+					Boolean(s.expires_at) &&
+					new Date(s.expires_at).getTime() < Date.now();
 				return (
 					<div className="min-w-0 space-y-1">
 						<div className="flex flex-wrap items-center gap-1.5">
@@ -245,9 +392,7 @@ function SharesPage() {
 							<Badge tone={s.relay_mode === "relay" ? "info" : "neutral"}>
 								{s.relay_mode === "relay" ? "遵义中转" : "直连出海"}
 							</Badge>
-							{s.route_lan_via_relay && (
-								<Badge tone="neutral">公司内网</Badge>
-							)}
+							{s.route_lan_via_relay && <Badge tone="neutral">公司内网</Badge>}
 						</div>
 					</div>
 				);
@@ -263,7 +408,7 @@ function SharesPage() {
 					<div className="min-w-0 space-y-1">
 						<div className="flex items-center gap-1.5">
 							<span
-								className="truncate font-mono text-xs text-muted-foreground"
+								className="truncate font-mono text-muted-foreground text-xs"
 								title={url}
 							>
 								{url}
@@ -334,7 +479,7 @@ function SharesPage() {
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								className="text-destructive focus:text-destructive"
-								onClick={() => setDeletingShare(s)}
+								onClick={() => handleDeleteShare(s)}
 							>
 								<Trash2 className="mr-2 size-3.5" />
 								删除用户
@@ -345,6 +490,8 @@ function SharesPage() {
 			),
 		},
 	];
+
+	const hasShareFilters = Boolean(shareSearch.trim() || shareFilter !== "all");
 
 	return (
 		<Page>
@@ -359,8 +506,7 @@ function SharesPage() {
 								loading={syncCelerityMut.isPending}
 								onClick={handleSyncCelerity}
 							>
-								<RefreshCw className="mr-1.5 size-3.5" />
-								从 Celerity 同步
+								<RefreshCw className="mr-1.5 size-3.5" />从 Celerity 同步
 							</Button>
 						)}
 						<Button
@@ -389,7 +535,7 @@ function SharesPage() {
 				</TabsList>
 
 				<TabsContent value="users" className="space-y-4">
-					{!celerityConfigured && (
+					{!celerityConfigured && !sharesQuery.isLoading && (
 						<Alert variant="info">
 							<AlertIcon>
 								<Users className="size-4" />
@@ -397,7 +543,9 @@ function SharesPage() {
 							<AlertContent>
 								<AlertTitle>未检测到 Celerity 同步配置</AlertTitle>
 								<AlertDescription>
-									配置环境变量 `CELERITY_API_URL` 与 `CELERITY_API_KEY` 后，可一键同步 `oversea.rhzy.ai/panel` 现有用户并沿用原订阅链接。
+									配置环境变量 `CELERITY_API_URL` 与 `CELERITY_API_KEY`
+									后，可一键同步 `oversea.rhzy.ai/panel`
+									现有用户并沿用原订阅链接。
 								</AlertDescription>
 							</AlertContent>
 						</Alert>
@@ -408,21 +556,124 @@ function SharesPage() {
 						description="Clash / Mihomo 与 Shadowrocket 客户端会自动识别各自适配格式；用户原 oversea 订阅链接无需修改。"
 					>
 						{sharesQuery.isLoading ? (
-							<Skeleton className="h-56 w-full" />
+							<div className="space-y-2">
+								<Skeleton className="h-10 w-64 rounded-xl" />
+								<Skeleton className="h-56 w-full rounded-xl" />
+							</div>
+						) : sharesQuery.isError ? (
+							<RequestError
+								compact
+								title="无法加载用户列表"
+								onRetry={() => void sharesQuery.refetch()}
+								retrying={sharesQuery.isFetching}
+							/>
 						) : shares.length === 0 ? (
 							<EmptyState
 								icon={<Users className="size-6" />}
 								title="暂无用户记录"
-								description="点击右上角「从 Celerity 同步」导入现有用户，或点击「新建用户」手动创建。"
+								description="同步现有 Celerity 用户，或手动新建用户并按需勾选下发的海外节点。"
+								action={
+									<div className="flex flex-wrap items-center justify-center gap-2">
+										{celerityConfigured && (
+											<Button
+												variant="outline"
+												size="sm"
+												loading={syncCelerityMut.isPending}
+												onClick={handleSyncCelerity}
+											>
+												<RefreshCw className="size-3.5" />从 Celerity 同步
+											</Button>
+										)}
+										<Button
+											size="sm"
+											onClick={() => {
+												setEditingShare(null);
+												setShareDrawerOpen(true);
+											}}
+										>
+											<Plus className="size-3.5" />
+											新建用户
+										</Button>
+									</div>
+								}
 							/>
 						) : (
-							<Table
-								columns={shareColumns}
-								data={shares}
-								getRowId={(row) => row.id}
-								height={520}
-								rowHeight={68}
-							/>
+							<div className="space-y-3">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="flex flex-wrap items-center gap-2">
+										<SearchInput
+											label="搜索用户"
+											value={shareSearch}
+											onChange={(v) => setShareSearch(v)}
+											onClear={() => setShareSearch("")}
+											placeholder="搜索用户名、备注或已分配节点…"
+											className="w-60"
+										/>
+										<div className="flex flex-wrap items-center gap-1">
+											{(
+												[
+													{ id: "all", label: `全部 (${shares.length})` },
+													{ id: "enabled", label: "启用中" },
+													{
+														id: "unassigned",
+														label: `待分配 (${unassignedCount})`,
+													},
+													{ id: "disabled", label: "已停用" },
+												] as const
+											).map((f) => (
+												<button
+													key={f.id}
+													type="button"
+													aria-pressed={shareFilter === f.id}
+													onClick={() => setShareFilter(f.id)}
+													className={cn(
+														"rounded-full border px-2.5 py-1 font-medium text-xs transition-colors",
+														shareFilter === f.id
+															? "border-primary/40 bg-primary/10 text-primary"
+															: "border-border text-muted-foreground hover:bg-muted",
+													)}
+												>
+													{f.label}
+												</button>
+											))}
+										</div>
+									</div>
+									<span className="text-muted-foreground text-xs tabular-nums">
+										显示 {filteredShares.length} / {shares.length}
+									</span>
+								</div>
+
+								{filteredShares.length === 0 ? (
+									<EmptyState
+										icon={SearchX}
+										title="没有匹配的用户"
+										description="尝试更换关键词或重置上方状态筛选。"
+										action={
+											hasShareFilters ? (
+												<Button
+													size="sm"
+													variant="outline"
+													onClick={() => {
+														setShareSearch("");
+														setShareFilter("all");
+													}}
+												>
+													<RotateCcw className="size-3.5" />
+													重置筛选
+												</Button>
+											) : undefined
+										}
+									/>
+								) : (
+									<Table
+										columns={shareColumns}
+										data={filteredShares}
+										getRowId={(row) => row.id}
+										height={520}
+										rowHeight={68}
+									/>
+								)}
+							</div>
 						)}
 					</Panel>
 				</TabsContent>
@@ -446,12 +697,47 @@ function SharesPage() {
 						}
 					>
 						{relaysQuery.isLoading ? (
-							<Skeleton className="h-32 w-full" />
+							<div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+								{[0, 1, 2].map((k) => (
+									<Skeleton key={k} className="h-28 w-full rounded-xl" />
+								))}
+							</div>
+						) : relaysQuery.isError ? (
+							<RequestError
+								compact
+								title="无法加载中转入口"
+								onRetry={() => void relaysQuery.refetch()}
+								retrying={relaysQuery.isFetching}
+							/>
 						) : relays.length === 0 ? (
 							<EmptyState
 								icon={<RouteIcon className="size-6" />}
 								title="暂无中转入口"
-								description="可点击「从 Celerity 同步」自动导入 10.0.10.2 节点，或手动添加。"
+								description="可从 Celerity 自动导入入口，或手动添加自定义中转节点。"
+								action={
+									<div className="flex flex-wrap items-center justify-center gap-2">
+										{celerityConfigured && (
+											<Button
+												variant="outline"
+												size="sm"
+												loading={syncCelerityMut.isPending}
+												onClick={handleSyncCelerity}
+											>
+												<RefreshCw className="size-3.5" />从 Celerity 同步
+											</Button>
+										)}
+										<Button
+											size="sm"
+											onClick={() => {
+												setEditingRelay(null);
+												setRelayDrawerOpen(true);
+											}}
+										>
+											<Plus className="size-3.5" />
+											新增入口
+										</Button>
+									</div>
+								}
 							/>
 						) : (
 							<div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -466,7 +752,7 @@ function SharesPage() {
 													<span className="truncate font-medium">{r.name}</span>
 													<Badge tone="neutral">{r.protocol}</Badge>
 												</div>
-												<p className="mt-1 truncate font-mono text-xs text-muted-foreground">
+												<p className="mt-1 truncate font-mono text-muted-foreground text-xs">
 													{r.server}:{r.port}
 												</p>
 												{r.sni && (
@@ -480,7 +766,7 @@ function SharesPage() {
 												label={r.enabled ? "启用" : "停用"}
 											/>
 										</div>
-										<div className="flex items-center justify-end gap-1 border-t border-border/60 pt-2">
+										<div className="flex items-center justify-end gap-1 border-border/60 border-t pt-2">
 											<IconButton
 												label={`编辑 ${r.name}`}
 												icon={<Pencil className="size-3.5" />}
@@ -492,7 +778,7 @@ function SharesPage() {
 											<IconButton
 												label={`删除 ${r.name}`}
 												icon={<Trash2 className="size-3.5 text-destructive" />}
-												onClick={() => setDeletingRelay(r)}
+												onClick={() => handleDeleteRelay(r)}
 											/>
 										</div>
 									</Card>
@@ -525,12 +811,12 @@ function SharesPage() {
 				ariaLabel="订阅拉取审计日志"
 				className="w-[460px] max-w-[94vw]"
 			>
-				<div className="flex items-center justify-between border-b border-border px-5 py-4">
+				<div className="flex items-center justify-between border-border border-b px-5 py-4">
 					<div>
-						<h2 className="text-base font-semibold">
+						<h2 className="font-semibold text-base">
 							拉取记录 · {logsShare?.name}
 						</h2>
-						<p className="mt-0.5 text-xs text-muted-foreground">
+						<p className="mt-0.5 text-muted-foreground text-xs">
 							最近 50 次客户端刷新订阅历史
 						</p>
 					</div>
@@ -542,7 +828,17 @@ function SharesPage() {
 				</div>
 				<div className="flex-1 overflow-y-auto p-4">
 					{logsQuery.isLoading ? (
-						<Skeleton className="h-32 w-full" />
+						<div className="space-y-2">
+							<Skeleton className="h-16 w-full rounded-lg" />
+							<Skeleton className="h-16 w-full rounded-lg" />
+						</div>
+					) : logsQuery.isError ? (
+						<RequestError
+							compact
+							title="拉取记录加载失败"
+							onRetry={() => void logsQuery.refetch()}
+							retrying={logsQuery.isFetching}
+						/>
 					) : shareLogs.length === 0 ? (
 						<EmptyState
 							title="暂无拉取记录"
@@ -556,7 +852,7 @@ function SharesPage() {
 									className="rounded-lg border border-border/70 p-2.5 text-xs"
 								>
 									<div className="flex items-center justify-between">
-										<span className="font-mono font-medium">
+										<span className="font-medium font-mono">
 											{log.client_ip || "unknown"}
 										</span>
 										<span className="text-muted-foreground">
@@ -577,52 +873,6 @@ function SharesPage() {
 					)}
 				</div>
 			</Drawer>
-
-			<ConfirmDialog
-				open={Boolean(deletingRelay)}
-				onOpenChange={(v) => {
-					if (!v) setDeletingRelay(null);
-				}}
-				title="删除中转入口"
-				description={`确定要删除中转入口「${deletingRelay?.name ?? ""}」吗？`}
-				confirmLabel="删除"
-				pending={deleteRelayMut.isPending}
-				onConfirm={() => {
-					if (!deletingRelay) return;
-					deleteRelayMut.mutate(deletingRelay.id, {
-						onSuccess: () => {
-							toast.success(`已删除入口「${deletingRelay.name}」`);
-							setDeletingRelay(null);
-						},
-						onError: (err) => {
-							toast.error(isApiError(err) ? err.message : "删除入口失败");
-						},
-					});
-				}}
-			/>
-
-			<ConfirmDialog
-				open={Boolean(deletingShare)}
-				onOpenChange={(v) => {
-					if (!v) setDeletingShare(null);
-				}}
-				title="删除用户"
-				description={`确定要删除「${deletingShare?.name ?? ""}」吗？（仅从 NodePlane 移除，不会删除 Celerity 原账号）`}
-				confirmLabel="删除"
-				pending={deleteShareMut.isPending}
-				onConfirm={() => {
-					if (!deletingShare) return;
-					deleteShareMut.mutate(deletingShare.id, {
-						onSuccess: () => {
-							toast.success(`已删除「${deletingShare.name}」`);
-							setDeletingShare(null);
-						},
-						onError: (err) => {
-							toast.error(isApiError(err) ? err.message : "删除失败");
-						},
-					});
-				}}
-			/>
 		</Page>
 	);
 }

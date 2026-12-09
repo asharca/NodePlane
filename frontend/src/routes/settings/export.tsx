@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { toast } from "@/lib/toast";
 import { CopyButton } from "@/components/copy-button";
+import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -14,13 +14,19 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { useAPIKey, useRegenerateAPIKey, useSubscriptions } from "@/queries";
 
 export const Route = createFileRoute("/settings/export")({
 	component: ExportSettingsPage,
 });
 
-const FORMATS = ["clash", "base64", "routeros"] as const;
+const FORMATS = [
+	{ value: "clash", label: "Clash / Mihomo 配置" },
+	{ value: "base64", label: "Base64 通用订阅" },
+	{ value: "routeros", label: "RouterOS 地址列表" },
+] as const;
+type ExportFormat = (typeof FORMATS)[number]["value"];
 
 function ExportSettingsPage() {
 	const apiKeyQuery = useAPIKey();
@@ -28,7 +34,7 @@ function ExportSettingsPage() {
 	const regenMut = useRegenerateAPIKey();
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [subId, setSubId] = useState<string>("all");
-	const [format, setFormat] = useState<(typeof FORMATS)[number]>("clash");
+	const [format, setFormat] = useState<ExportFormat>("clash");
 
 	const apiKey = apiKeyQuery.data?.api_key ?? "";
 	const subs = subsQuery.data?.subscriptions ?? [];
@@ -44,8 +50,7 @@ function ExportSettingsPage() {
 				toast.success("API Key 已重置 — 旧导出链接已立即失效");
 				setConfirmOpen(false);
 			},
-			onError: (e) =>
-				toast.error(isApiError(e) ? e.message : "重置失败"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "重置失败"),
 		});
 
 	return (
@@ -57,6 +62,13 @@ function ExportSettingsPage() {
 				</p>
 				{apiKeyQuery.isLoading ? (
 					<Skeleton className="h-8 w-full" />
+				) : apiKeyQuery.isError ? (
+					<RequestError
+						compact
+						title="API 密钥加载失败"
+						onRetry={() => void apiKeyQuery.refetch()}
+						retrying={apiKeyQuery.isFetching}
+					/>
 				) : (
 					<div className="flex items-center gap-2">
 						<code className="min-w-0 flex-1 truncate rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground text-xs">
@@ -98,15 +110,15 @@ function ExportSettingsPage() {
 					</Select>
 					<Select
 						value={format}
-						onValueChange={(v) => v && setFormat(v as (typeof FORMATS)[number])}
+						onValueChange={(v) => v && setFormat(v as ExportFormat)}
 					>
-						<SelectTrigger className="w-28">
+						<SelectTrigger className="w-44">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
 							{FORMATS.map((f) => (
-								<SelectItem key={f} value={f}>
-									{f}
+								<SelectItem key={f.value} value={f.value}>
+									{f.label}
 								</SelectItem>
 							))}
 						</SelectContent>

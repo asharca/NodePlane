@@ -3,13 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import type * as React from "react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "@/lib/toast";
 import { z } from "zod";
+import { FormField as Field } from "@/components/form-field";
+import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FormField as Field } from "@/components/form-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { useChangePassword, useMe, useUpdateProfile } from "@/queries";
 
 export const Route = createFileRoute("/settings/account")({
@@ -100,8 +101,7 @@ function AccountSettingsPage() {
 					toast.success("登录密码已修改");
 					passwordForm.reset();
 				},
-				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "修改密码失败"),
+				onError: (e) => toast.error(isApiError(e) ? e.message : "修改密码失败"),
 			},
 		);
 	};
@@ -109,9 +109,20 @@ function AccountSettingsPage() {
 	if (meQuery.isLoading) {
 		return (
 			<div className="space-y-3">
-				<Skeleton className="h-48 w-full" />
-				<Skeleton className="h-48 w-full" />
+				<Skeleton className="h-48 w-full rounded-xl" />
+				<Skeleton className="h-48 w-full rounded-xl" />
 			</div>
+		);
+	}
+
+	if (meQuery.isError && !me) {
+		return (
+			<RequestError
+				compact
+				title="账号信息加载失败"
+				onRetry={() => void meQuery.refetch()}
+				retrying={meQuery.isFetching}
+			/>
 		);
 	}
 
@@ -143,11 +154,30 @@ function AccountSettingsPage() {
 							/>
 						</Field>
 					</div>
-					<div className="flex justify-end pt-1">
+					<div className="flex items-center justify-end gap-2 pt-1">
+						{profileForm.formState.isDirty && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								disabled={updateMut.isPending}
+								onClick={() =>
+									me &&
+									profileForm.reset({
+										username: me.username,
+										display_name: me.display_name,
+										email: me.email,
+									})
+								}
+							>
+								还原
+							</Button>
+						)}
 						<Button
 							type="submit"
 							variant="success"
 							loading={updateMut.isPending}
+							disabled={!profileForm.formState.isDirty}
 						>
 							保存资料
 						</Button>
@@ -160,10 +190,7 @@ function AccountSettingsPage() {
 					title="修改密码"
 					description="更新用于本地登录控制面板的密码。"
 				>
-					<Field
-						label="当前密码"
-						error={wErr.current_password?.message}
-					>
+					<Field label="当前密码" error={wErr.current_password?.message}>
 						<Input
 							type="password"
 							autoComplete="current-password"
@@ -178,10 +205,7 @@ function AccountSettingsPage() {
 								{...passwordForm.register("new_password")}
 							/>
 						</Field>
-						<Field
-							label="确认新密码"
-							error={wErr.confirm_password?.message}
-						>
+						<Field label="确认新密码" error={wErr.confirm_password?.message}>
 							<Input
 								type="password"
 								autoComplete="new-password"

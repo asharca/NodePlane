@@ -109,8 +109,51 @@ export function useSetNodeEnabled(subscriptionId: string) {
 	return useMutation({
 		mutationFn: (args: { nodeId: string; enabled: boolean }) =>
 			client.checker.SetNodeEnabled(args.nodeId, { enabled: args.enabled }),
-		onSuccess: () => {
-			qc.invalidateQueries({ queryKey: queryKeys.results(subscriptionId) });
+		onMutate: async (args) => {
+			const nodesKey = queryKeys.nodes(subscriptionId);
+			const resultsPrefix = ["results", subscriptionId] as const;
+			await Promise.all([
+				qc.cancelQueries({ queryKey: nodesKey }),
+				qc.cancelQueries({ queryKey: resultsPrefix }),
+			]);
+			const prevNodes = qc.getQueryData<checker.ListNodesResponse>(nodesKey);
+			const prevResults = qc.getQueriesData<checker.ResultsResponse>({
+				queryKey: resultsPrefix,
+			});
+
+			if (prevNodes) {
+				qc.setQueryData<checker.ListNodesResponse>(nodesKey, {
+					...prevNodes,
+					nodes: prevNodes.nodes.map((n) =>
+						n.node_id === args.nodeId ? { ...n, enabled: args.enabled } : n,
+					),
+				});
+			}
+
+			for (const [key, data] of prevResults) {
+				if (!data) continue;
+				qc.setQueryData<checker.ResultsResponse>(key, {
+					...data,
+					results: data.results.map((r) =>
+						r.node_id === args.nodeId ? { ...r, enabled: args.enabled } : r,
+					),
+				});
+			}
+
+			return { prevNodes, prevResults };
+		},
+		onError: (_err, _args, ctx) => {
+			if (ctx?.prevNodes) {
+				qc.setQueryData(queryKeys.nodes(subscriptionId), ctx.prevNodes);
+			}
+			if (ctx?.prevResults) {
+				for (const [key, data] of ctx.prevResults) {
+					qc.setQueryData(key, data);
+				}
+			}
+		},
+		onSettled: () => {
+			qc.invalidateQueries({ queryKey: ["results", subscriptionId] });
 			qc.invalidateQueries({ queryKey: queryKeys.nodes(subscriptionId) });
 		},
 	});

@@ -1,12 +1,15 @@
 import { ChevronDown, ChevronRight, Pencil, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Panel } from "@/components/layout-primitives";
-import { SearchInput } from "@/components/layout-primitives";
-import { StatusBadge } from "@/components/layout-primitives";
+import {
+	Panel,
+	SearchInput,
+	StatusBadge,
+} from "@/components/layout-primitives";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
@@ -40,7 +43,10 @@ function fmtDateTime(iso: string): string {
 	});
 }
 
-const CATEGORY_TONE: Record<string, "info" | "neutral" | "warning" | "success"> = {
+const CATEGORY_TONE: Record<
+	string,
+	"info" | "neutral" | "warning" | "success"
+> = {
 	AI: "info",
 	办公: "info",
 	开发: "neutral",
@@ -143,7 +149,7 @@ export function ActorAnalyticsPanel({
 							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
 						</TabsList>
 					</Tabs>
-					<span className="text-xs text-muted-foreground">
+					<span className="text-muted-foreground text-xs">
 						在线 {onlineCount} / 共 {actors.length}
 					</span>
 				</div>
@@ -153,13 +159,38 @@ export function ActorAnalyticsPanel({
 					{/* Left column – actor list */}
 					<div className="max-h-[720px] space-y-1.5 overflow-y-auto pr-1">
 						{actorsQuery.isLoading ? (
-							Array.from({ length: 5 }).map((_, i) => (
-								<Skeleton key={i} className="h-20 w-full rounded-xl" />
+							[0, 1, 2, 3, 4].map((key) => (
+								<Skeleton key={key} className="h-20 w-full rounded-xl" />
 							))
 						) : actorsQuery.isError ? (
-							<EmptyState title="加载失败，请稍后重试" />
+							<RequestError
+								compact
+								title="人员与设备列表加载失败"
+								onRetry={() => void actorsQuery.refetch()}
+								retrying={actorsQuery.isFetching}
+							/>
 						) : actors.length === 0 ? (
-							<EmptyState title="当前范围无人员或设备数据" />
+							<EmptyState
+								title={
+									listSearch.trim() || listKind
+										? "没有匹配的人员或设备"
+										: "当前范围无人员或设备数据"
+								}
+								action={
+									listSearch.trim() || listKind ? (
+										<Button
+											size="sm"
+											variant="outline"
+											onClick={() => {
+												setListSearch("");
+												setListKind("");
+											}}
+										>
+											重置筛选
+										</Button>
+									) : undefined
+								}
+							/>
 						) : (
 							actors.map((a) => {
 								const isSelected =
@@ -174,9 +205,7 @@ export function ActorAnalyticsPanel({
 												? "border-primary bg-primary/5"
 												: "border-border/60 hover:bg-muted/50"
 										}`}
-										onClick={() =>
-											onSelectActor({ kind: a.kind, key: a.key })
-										}
+										onClick={() => onSelectActor({ kind: a.kind, key: a.key })}
 									>
 										<div className="flex items-center gap-2">
 											<span
@@ -199,7 +228,7 @@ export function ActorAnalyticsPanel({
 											{a.key}
 										</p>
 										<div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-											<span className="tabular-nums text-muted-foreground">
+											<span className="text-muted-foreground tabular-nums">
 												{a.range_bytes > 0
 													? formatBytes(a.range_bytes)
 													: `${a.range_hits} 次`}
@@ -256,20 +285,19 @@ function ActorDetail({
 	enabled: boolean;
 	onEditDeviceAlias?: (ip: string, site?: string) => void;
 }) {
-	const { data: detail, isLoading, isError } = useTrafficActorDetail(
-		kind,
-		actorKey,
-		range,
-		enabled,
-	);
+	const {
+		data: detail,
+		isLoading,
+		isError,
+		isFetching,
+		refetch,
+	} = useTrafficActorDetail(kind, actorKey, range, enabled);
 
 	const [siteMode, setSiteMode] = useState<"brand" | "flat">("brand");
 	const [siteSort, setSiteSort] = useState<"bytes" | "hits">("bytes");
 	const [siteSearch, setSiteSearch] = useState("");
 	const [catFilter, setCatFilter] = useState("");
-	const [expandedBrands, setExpandedBrands] = useState<Set<string>>(
-		new Set(),
-	);
+	const [expandedBrands, setExpandedBrands] = useState<Set<string>>(new Set());
 
 	// Reset local state when actor changes
 	useEffect(() => {
@@ -293,7 +321,14 @@ function ActorDetail({
 	}
 
 	if (isError && !detail) {
-		return <EmptyState title="加载失败，请稍后重试" />;
+		return (
+			<RequestError
+				compact
+				title="访问画像加载失败"
+				onRetry={() => void refetch()}
+				retrying={isFetching}
+			/>
+		);
 	}
 
 	if (isLoading || !detail) {
@@ -322,13 +357,11 @@ function ActorDetail({
 						<h3 className="truncate font-bold text-lg">
 							{actor.display_name || actor.key}
 						</h3>
-						<p className="truncate font-mono text-xs text-muted-foreground">
+						<p className="truncate font-mono text-muted-foreground text-xs">
 							{actor.key}
 						</p>
 						<div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-							{actor.site && (
-								<Badge tone="neutral">{actor.site}</Badge>
-							)}
+							{actor.site && <Badge tone="neutral">{actor.site}</Badge>}
 							<StatusBadge
 								tone={actor.online ? "success" : "neutral"}
 								label={
@@ -363,7 +396,7 @@ function ActorDetail({
 			{/* Section 1 — Live sessions */}
 			<Section title="正在访问的网站（实时）">
 				{liveSessions.length === 0 ? (
-					<p className="py-3 text-center text-xs text-muted-foreground">
+					<p className="py-3 text-center text-muted-foreground text-xs">
 						当前暂无活跃网站连接
 					</p>
 				) : (
@@ -374,9 +407,7 @@ function ActorDetail({
 								className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs"
 							>
 								<div className="min-w-0">
-									<p className="truncate font-medium">
-										{s.brand || s.host}
-									</p>
+									<p className="truncate font-medium">{s.brand || s.host}</p>
 									{s.brand && (
 										<p className="truncate font-mono text-[10px] text-muted-foreground">
 											{s.host}
@@ -394,7 +425,7 @@ function ActorDetail({
 								<span className="shrink-0 text-muted-foreground">
 									{s.outbound || (s.instances ?? []).join(", ") || ""}
 								</span>
-								<span className="shrink-0 tabular-nums text-muted-foreground">
+								<span className="shrink-0 text-muted-foreground tabular-nums">
 									{s.download + s.upload > 0
 										? `↓${formatBytes(s.download)} ↑${formatBytes(s.upload)}`
 										: `${s.hits} 次`}
@@ -412,7 +443,7 @@ function ActorDetail({
 			<div className="grid gap-4 xl:grid-cols-2">
 				<Section title="访问类别占比">
 					{categories.length === 0 ? (
-						<p className="py-3 text-center text-xs text-muted-foreground">
+						<p className="py-3 text-center text-muted-foreground text-xs">
 							暂无类别数据
 						</p>
 					) : (
@@ -431,13 +462,11 @@ function ActorDetail({
 											style={{ width: `${Math.max(2, c.pct ?? 0)}%` }}
 										/>
 									</div>
-									<span className="w-12 text-right tabular-nums text-xs text-muted-foreground">
+									<span className="w-12 text-right text-muted-foreground text-xs tabular-nums">
 										{(c.pct ?? 0).toFixed(1)}%
 									</span>
-									<span className="w-16 text-right tabular-nums text-[11px] text-muted-foreground">
-										{c.bytes > 0
-											? formatBytes(c.bytes)
-											: `${c.hits} 次`}
+									<span className="w-16 text-right text-[11px] text-muted-foreground tabular-nums">
+										{c.bytes > 0 ? formatBytes(c.bytes) : `${c.hits} 次`}
 									</span>
 								</div>
 							))}
@@ -479,9 +508,7 @@ function ActorDetail({
 								<Badge tone={t.is_public ? "info" : "neutral"}>
 									{t.is_public ? "公网" : "内网"}
 								</Badge>
-								<span className="text-muted-foreground">
-									{t.region || "—"}
-								</span>
+								<span className="text-muted-foreground">{t.region || "—"}</span>
 								<StatusBadge
 									tone={t.active ? "success" : "neutral"}
 									label={t.active ? "活跃" : "离线"}
@@ -491,7 +518,7 @@ function ActorDetail({
 										{inst}
 									</Badge>
 								))}
-								<span className="ml-auto tabular-nums text-muted-foreground">
+								<span className="ml-auto text-muted-foreground tabular-nums">
 									{t.first_seen
 										? `${fmtDateTime(t.first_seen)} → ${fmtDateTime(t.last_seen)}`
 										: `最后活跃 ${fmtDateTime(t.last_seen)}`}
@@ -512,10 +539,13 @@ function ActorDetail({
 function Section({
 	title,
 	children,
-}: { title: string; children: React.ReactNode }) {
+}: {
+	title: string;
+	children: React.ReactNode;
+}) {
 	return (
 		<div className="rounded-xl border border-border">
-			<h4 className="border-b border-border px-4 py-2.5 text-xs font-semibold">
+			<h4 className="border-border border-b px-4 py-2.5 font-semibold text-xs">
 				{title}
 			</h4>
 			<div className="p-4">{children}</div>
@@ -532,8 +562,9 @@ function HeatmapBars({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 	const buckets = useMemo(() => {
 		const map = new Map<number, gateway.HourBucket>();
 		for (const h of heatmap) map.set(h.hour, h);
-		return Array.from({ length: 24 }, (_, i) =>
-			map.get(i) ?? { hour: i, hits: 0, bytes: 0 },
+		return Array.from(
+			{ length: 24 },
+			(_, i) => map.get(i) ?? { hour: i, hits: 0, bytes: 0 },
 		);
 	}, [heatmap]);
 
@@ -549,7 +580,7 @@ function HeatmapBars({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 						className="group relative flex flex-1 flex-col items-center"
 						style={{ height: "100%" }}
 					>
-						<div className="flex flex-1 w-full items-end">
+						<div className="flex w-full flex-1 items-end">
 							<div
 								className="w-full rounded-t bg-primary/30 transition-colors group-hover:bg-primary/50"
 								style={{ height: `${pct}%` }}
@@ -742,7 +773,7 @@ function TopSitesSection({
 				{/* Content */}
 				{siteMode === "brand" ? (
 					filteredBrands.length === 0 ? (
-						<p className="py-4 text-center text-xs text-muted-foreground">
+						<p className="py-4 text-center text-muted-foreground text-xs">
 							无匹配数据
 						</p>
 					) : (
@@ -777,13 +808,13 @@ function TopSitesSection({
 													{g.category}
 												</Badge>
 											)}
-											<span className="w-14 text-right tabular-nums text-muted-foreground">
+											<span className="w-14 text-right text-muted-foreground tabular-nums">
 												{g.hits} 次
 											</span>
 											<span className="w-16 text-right tabular-nums">
 												{bytesOrDash(g.total_bytes)}
 											</span>
-											<span className="w-24 text-right tabular-nums text-muted-foreground">
+											<span className="w-24 text-right text-muted-foreground tabular-nums">
 												{fmtDateTime(g.last_seen_at)}
 											</span>
 										</button>
@@ -791,18 +822,18 @@ function TopSitesSection({
 											g.subdomains.map((s) => (
 												<div
 													key={s.host}
-													className="flex items-center gap-2 bg-muted/10 py-1.5 pl-10 pr-3 text-[11px]"
+													className="flex items-center gap-2 bg-muted/10 py-1.5 pr-3 pl-10 text-[11px]"
 												>
 													<span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
 														{s.host}
 													</span>
-													<span className="w-14 text-right tabular-nums text-muted-foreground">
+													<span className="w-14 text-right text-muted-foreground tabular-nums">
 														{s.hits} 次
 													</span>
-													<span className="w-16 text-right tabular-nums text-muted-foreground">
+													<span className="w-16 text-right text-muted-foreground tabular-nums">
 														{bytesOrDash(s.total_bytes)}
 													</span>
-													<span className="w-24 text-right tabular-nums text-muted-foreground">
+													<span className="w-24 text-right text-muted-foreground tabular-nums">
 														{fmtDateTime(s.last_seen_at)}
 													</span>
 												</div>
@@ -813,14 +844,14 @@ function TopSitesSection({
 						</div>
 					)
 				) : filteredFlat.length === 0 ? (
-					<p className="py-4 text-center text-xs text-muted-foreground">
+					<p className="py-4 text-center text-muted-foreground text-xs">
 						无匹配数据
 					</p>
 				) : (
 					<div className="overflow-x-auto">
 						<table className="w-full text-xs">
 							<thead>
-								<tr className="border-b border-border text-left text-muted-foreground">
+								<tr className="border-border border-b text-left text-muted-foreground">
 									<th className="px-2 py-1.5 font-medium">域名</th>
 									<th className="px-2 py-1.5 font-medium">品牌</th>
 									<th className="px-2 py-1.5 font-medium">分类</th>
@@ -828,7 +859,9 @@ function TopSitesSection({
 									<th className="px-2 py-1.5 text-right font-medium">下载</th>
 									<th className="px-2 py-1.5 text-right font-medium">上传</th>
 									<th className="px-2 py-1.5 text-right font-medium">总流量</th>
-									<th className="px-2 py-1.5 text-right font-medium">最后访问</th>
+									<th className="px-2 py-1.5 text-right font-medium">
+										最后访问
+									</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-border">
@@ -856,13 +889,13 @@ function TopSitesSection({
 										<td className="px-2 py-1.5 text-right tabular-nums">
 											{bytesOrDash(s.download_bytes)}
 										</td>
-										<td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
+										<td className="px-2 py-1.5 text-right text-muted-foreground tabular-nums">
 											{bytesOrDash(s.upload_bytes)}
 										</td>
 										<td className="px-2 py-1.5 text-right font-medium tabular-nums">
 											{bytesOrDash(s.total_bytes)}
 										</td>
-										<td className="px-2 py-1.5 text-right tabular-nums text-muted-foreground">
+										<td className="px-2 py-1.5 text-right text-muted-foreground tabular-nums">
 											{fmtDateTime(s.last_seen_at)}
 										</td>
 									</tr>

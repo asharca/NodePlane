@@ -1,14 +1,24 @@
-import { BookOpen, ChevronLeft, Loader2, Play, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { toast } from "@/lib/toast";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+	BookOpen,
+	ChevronLeft,
+	Loader2,
+	Play,
+	RotateCcw,
+	Trash2,
+} from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { IconPickerPopover } from "@/components/platforms/IconPickerPopover";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { client } from "@/lib/client";
 import type { checker } from "@/lib/client.gen";
 import { useTheme } from "@/lib/theme";
+import { toast } from "@/lib/toast";
+import { scheduleUndoableAction } from "@/lib/undo";
 import { cn } from "@/lib/utils";
 import {
+	queryKeys,
 	useCreateRule,
 	useDeleteRule,
 	useResetRule,
@@ -49,6 +59,7 @@ export function RuleInspector({
 	onMobileBack?: () => void;
 }) {
 	const isEdit = !!rule;
+	const qc = useQueryClient();
 	const { theme } = useTheme();
 	const monacoTheme = theme === "dark" ? "vs-dark" : "vs";
 
@@ -173,16 +184,60 @@ export function RuleInspector({
 		}
 	}
 
+	// Undo over confirmation: eliminate native window.confirm() and use 5.5s undoable delete
 	function remove() {
 		if (!rule) return;
-		if (!confirm(`确认删除规则“${rule.name}”？`)) return;
-		deleteMut.mutate(rule.id, {
-			onSuccess: () => {
-				toast.success("规则已删除");
+		const target = rule;
+		const prevRules = qc.getQueryData<checker.ListRulesResponse>(
+			queryKeys.platformRules(),
+		);
+		scheduleUndoableAction({
+			title: `已删除规则“${target.name}”`,
+			description: "5 秒内可点击撤销恢复该平台检测规则",
+			undoneTitle: `已恢复规则“${target.name}”`,
+			errorTitle: "删除规则失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prevRules) {
+					qc.setQueryData<checker.ListRulesResponse>(
+						queryKeys.platformRules(),
+						{
+							...prevRules,
+							rules: prevRules.rules.filter((r) => r.id !== target.id),
+						},
+					);
+				}
 				onClose();
 			},
-			onError: () => toast.error("删除失败"),
+			onUndo: () => {
+				if (prevRules) {
+					qc.setQueryData(queryKeys.platformRules(), prevRules);
+				}
+				onSaved(target.id);
+			},
+			onCommit: () => deleteMut.mutateAsync(target.id),
 		});
+	}
+
+	const isDirty = useMemo(() => {
+		if (!rule) return Boolean(name.trim() || ruleKey.trim());
+		return (
+			name !== (rule.name ?? "") ||
+			icon !== (rule.icon ?? "") ||
+			enabled !== (rule.enabled ?? true) ||
+			ruleType !== (rule.rule_type as RuleType) ||
+			JSON.stringify(def) !== JSON.stringify(rule.definition ?? {})
+		);
+	}, [rule, name, ruleKey, icon, enabled, ruleType, def]);
+
+	function resetLocalEdits() {
+		if (!rule) return;
+		setName(rule.name ?? "");
+		setIcon(rule.icon ?? "");
+		setEnabled(rule.enabled ?? true);
+		setRuleType((rule.rule_type as RuleType) ?? "js");
+		setDef((rule.definition as Record<string, unknown>) ?? defaultDef("js"));
+		setDefStash({});
 	}
 
 	const canSave = name.trim() && (isEdit || ruleKey.trim());
@@ -354,7 +409,7 @@ export function RuleInspector({
 			</div>
 
 			{/* footer */}
-			<div className="flex items-center gap-2 border-border border-t px-4 py-3">
+			<div className="flex flex-wrap items-center gap-2 border-border border-t px-4 py-3">
 				{isEdit && rule?.is_default && rule.customized && (
 					<>
 						<span className="rounded bg-warning-muted px-1.5 py-0.5 text-[11px] text-warning">
@@ -378,16 +433,38 @@ export function RuleInspector({
 						</button>
 					</>
 				)}
-				<Button
-					variant="success"
-					size="sm"
-					className="ml-auto"
-					onClick={save}
-					disabled={saving || !canSave}
-				>
-					{saving && <Loader2 size={11} className="animate-spin" />}
-					{isEdit ? "保存修改" : "创建规则"}
-				</Button>
+				{isDirty ? (
+					<span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+						<span
+							aria-hidden="true"
+							className="size-1.5 rounded-full bg-warning"
+						/>
+						有未保存更改
+					</span>
+				) : null}
+				<div className="ml-auto flex items-center gap-2">
+					{isEdit && isDirty ? (
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							disabled={saving}
+							onClick={resetLocalEdits}
+						>
+							<RotateCcw className="size-3.5" />
+							还原
+						</Button>
+					) : null}
+					<Button
+						variant="success"
+						size="sm"
+						onClick={save}
+						disabled={saving || !canSave || (isEdit && !isDirty)}
+					>
+						{saving && <Loader2 size={11} className="animate-spin" />}
+						{isEdit ? "保存修改" : "创建规则"}
+					</Button>
+				</div>
 			</div>
 		</div>
 	);

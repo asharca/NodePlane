@@ -19,28 +19,22 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "@/lib/toast";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
-import { CopyButton } from "@/components/layout-primitives";
-import { EmptyState } from "@/components/ui/empty-state";
-import { IconButton } from "@/components/layout-primitives";
-import { Page, PageHeader } from "@/components/layout-primitives";
-import { Panel } from "@/components/layout-primitives";
-import { SearchInput } from "@/components/layout-primitives";
-import { StatusBadge } from "@/components/layout-primitives";
-import { Toolbar } from "@/components/layout-primitives";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
 	DeviceAliasDrawer,
 	type DeviceAliasTarget,
 } from "@/components/gateway/device-alias-drawer";
 import { RulesWorkbench } from "@/components/gateway/rules-workbench";
+import {
+	CopyButton,
+	IconButton,
+	Page,
+	PageHeader,
+	Panel,
+	SearchInput,
+	StatusBadge,
+	Toolbar,
+} from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -57,14 +51,26 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@/components/motion/tabs";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Disclosure } from "@/components/ui/disclosure";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { isApiError } from "@/lib/client";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes, formatRateBps, formatSpeed } from "@/lib/format";
+import { usePageCommands } from "@/lib/shortcuts";
+import { toast } from "@/lib/toast";
 import {
 	useAPIKey,
 	useCloseAllGatewayConnections,
@@ -113,6 +119,35 @@ const EXPORT_PRESETS = [
 	},
 ];
 
+const SYNC_TRIGGER_LABELS: Record<string, string> = {
+	manual: "手动触发",
+	scheduled: "定时巡检",
+	auto: "自动联动",
+	check: "检测联动",
+};
+
+const SYNC_STATUS_LABELS: Record<string, string> = {
+	succeeded: "成功",
+	partial: "部分成功",
+	failed: "失败",
+};
+
+const GROUP_TYPE_META: Record<string, { label: string; hint: string }> = {
+	selector: { label: "手动选择", hint: "手动指定该策略组使用的出站节点" },
+	urltest: { label: "自动测速", hint: "定期测速并自动切换到最低延迟节点" },
+	fallback: { label: "故障转移", hint: "按顺序优先使用第一个可用节点" },
+	loadbalance: { label: "负载均衡", hint: "按规则在多个可用节点间分摊连接" },
+	relay: { label: "链式代理", hint: "按顺序串联多个节点进行多跳转发" },
+};
+
+function labelSyncTrigger(raw: string): string {
+	return SYNC_TRIGGER_LABELS[raw.toLowerCase()] ?? raw;
+}
+
+function labelSyncStatus(raw: string): string {
+	return SYNC_STATUS_LABELS[raw.toLowerCase()] ?? raw;
+}
+
 function delayTone(delay: number, alive: boolean) {
 	if (!alive) return "danger" as const;
 	if (delay <= 0) return "neutral" as const;
@@ -133,7 +168,9 @@ function MihomoPage() {
 	const [ruleProviderSearch, setRuleProviderSearch] = useState("");
 	const [connSearch, setConnSearch] = useState("");
 	const [closeAllOpen, setCloseAllOpen] = useState(false);
-	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(null);
+	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(
+		null,
+	);
 	const [aliasOpen, setAliasOpen] = useState(false);
 	const [speedHistory, setSpeedHistory] = useState<number[]>([]);
 	const [origin, setOrigin] = useState("");
@@ -272,6 +309,53 @@ function MihomoPage() {
 		);
 	};
 
+	usePageCommands(
+		"mihomo",
+		useMemo(
+			() => [
+				{
+					id: "mihomo:refresh-all",
+					label: "一键下发刷新 Mihomo 订阅池",
+					description: "立即触发所有 Proxy Providers 同步最新节点",
+					keywords: ["refresh", "sync", "provider", "刷新"],
+					icon: <RefreshCw className="size-4" />,
+					run: () => handleRefreshAll([]),
+				},
+				{
+					id: "mihomo:tab-proxies",
+					label: "切换至「代理组与切换」",
+					icon: <Server className="size-4" />,
+					run: () => setTab("proxies"),
+				},
+				{
+					id: "mihomo:tab-rules",
+					label: "切换至「分流规则」",
+					icon: <RouteIcon className="size-4" />,
+					run: () => setTab("rules"),
+				},
+				{
+					id: "mihomo:tab-providers",
+					label: "切换至「订阅池与规则集」",
+					icon: <Database className="size-4" />,
+					run: () => setTab("providers"),
+				},
+				{
+					id: "mihomo:tab-connections",
+					label: "切换至「实时连接」",
+					icon: <Activity className="size-4" />,
+					run: () => setTab("connections"),
+				},
+				{
+					id: "mihomo:gateway-settings",
+					label: "打开 Mihomo 网关配置",
+					icon: <Settings2 className="size-4" />,
+					run: () => void navigate({ to: "/settings/gateway" }),
+				},
+			],
+			[navigate],
+		),
+	);
+
 	const connectionColumns = useMemo<TableColumn<gateway.ConnectionItem>[]>(
 		() => [
 			{
@@ -367,7 +451,7 @@ function MihomoPage() {
 				width: "170px",
 				sortValue: (c) => c.upload + c.download,
 				cell: (c) => (
-					<span className="whitespace-nowrap tabular-nums text-xs">
+					<span className="whitespace-nowrap text-xs tabular-nums">
 						↑ {formatBytes(c.upload)} / ↓ {formatBytes(c.download)}
 					</span>
 				),
@@ -411,7 +495,7 @@ function MihomoPage() {
 				header: "触发方式",
 				width: "100px",
 				cell: (log) => (
-					<Badge tone="neutral">{log.trigger_type}</Badge>
+					<Badge tone="neutral">{labelSyncTrigger(log.trigger_type)}</Badge>
 				),
 			},
 			{
@@ -429,7 +513,7 @@ function MihomoPage() {
 									: "danger"
 						}
 					>
-						{log.status}
+						{labelSyncStatus(log.status)}
 					</AnimatedBadge>
 				),
 			},
@@ -449,14 +533,14 @@ function MihomoPage() {
 				align: "right",
 				width: "90px",
 				cell: (log) => (
-					<span className="tabular-nums text-xs">{log.duration_ms} ms</span>
+					<span className="text-xs tabular-nums">{log.duration_ms} ms</span>
 				),
 			},
 			{
 				key: "error_message",
 				header: "信息",
 				cell: (log) => (
-					<span className="truncate text-xs text-muted-foreground">
+					<span className="truncate text-muted-foreground text-xs">
 						{log.error_message || "OK"}
 					</span>
 				),
@@ -497,7 +581,7 @@ function MihomoPage() {
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<Card className="p-4">
 						<div className="flex items-center justify-between gap-2">
-							<span className="text-xs text-muted-foreground">Mihomo 状态</span>
+							<span className="text-muted-foreground text-xs">Mihomo 状态</span>
 							<AnimatedBadge
 								size="sm"
 								status={status?.mihomo_reachable ? "success" : "danger"}
@@ -506,17 +590,17 @@ function MihomoPage() {
 								{status?.mihomo_reachable ? "在线" : "不可达"}
 							</AnimatedBadge>
 						</div>
-						<p className="mt-2 truncate text-sm font-semibold">
+						<p className="mt-2 truncate font-semibold text-sm">
 							{status?.mihomo_version || status?.mihomo_error || "检测中..."}
 						</p>
-						<p className="mt-1 text-xs text-muted-foreground">
+						<p className="mt-1 text-muted-foreground text-xs">
 							采集器：{status?.collector.connected ? "WS 实时在线" : "离线"}
 						</p>
 					</Card>
 
 					<Card className="p-4">
 						<div className="flex items-center justify-between gap-2">
-							<span className="text-xs text-muted-foreground">
+							<span className="text-muted-foreground text-xs">
 								实时速率 ·{" "}
 								<NumberTicker
 									value={status?.collector.active_conns ?? 0}
@@ -526,12 +610,12 @@ function MihomoPage() {
 							</span>
 						</div>
 						<div className="mt-2 flex items-center justify-between gap-3">
-							<div className="min-w-0 space-y-0.5 text-sm font-semibold tabular-nums">
+							<div className="min-w-0 space-y-0.5 font-semibold text-sm tabular-nums">
 								<div className="flex items-center gap-1 text-primary">
 									<ArrowDown className="size-3.5" />
 									{formatRateBps(status?.collector.down_speed_bps ?? 0)}
 								</div>
-								<div className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+								<div className="flex items-center gap-1 font-normal text-muted-foreground text-xs">
 									<ArrowUp className="size-3" />
 									{formatRateBps(status?.collector.up_speed_bps ?? 0)}
 								</div>
@@ -551,7 +635,7 @@ function MihomoPage() {
 
 					<Card className="p-4">
 						<div className="flex items-center justify-between gap-2">
-							<span className="text-xs text-muted-foreground">
+							<span className="text-muted-foreground text-xs">
 								Claude 住宅双向隔离
 							</span>
 							<AnimatedBadge
@@ -578,17 +662,19 @@ function MihomoPage() {
 										: "存在越界"}
 							</AnimatedBadge>
 						</div>
-						<p className="mt-2 truncate text-sm font-semibold">
+						<p className="mt-2 truncate font-semibold text-sm">
 							Claude → {audit?.claude_exit || "未找到"}
 						</p>
-						<p className="mt-1 truncate text-xs text-muted-foreground">
+						<p className="mt-1 truncate text-muted-foreground text-xs">
 							住宅前置：{audit?.relay_group_now || "—"}
 						</p>
 					</Card>
 
 					<Card className="p-4">
 						<div className="flex items-center justify-between gap-2">
-							<span className="text-xs text-muted-foreground">最近下发同步</span>
+							<span className="text-muted-foreground text-xs">
+								最近下发同步
+							</span>
 							{status?.last_sync && (
 								<AnimatedBadge
 									size="sm"
@@ -600,22 +686,56 @@ function MihomoPage() {
 												: "danger"
 									}
 								>
-									{status.last_sync.trigger_type} · {status.last_sync.status}
+									{labelSyncTrigger(status.last_sync.trigger_type)} ·{" "}
+									{labelSyncStatus(status.last_sync.status)}
 								</AnimatedBadge>
 							)}
 						</div>
-						<p className="mt-2 truncate text-sm font-semibold">
+						<p className="mt-2 truncate font-semibold text-sm">
 							{status?.last_sync
 								? `${status.last_sync.providers.join(", ") || "全部"}`
 								: "暂无同步记录"}
 						</p>
-						<p className="mt-1 text-xs text-muted-foreground">
+						<p className="mt-1 text-muted-foreground text-xs">
 							{status?.last_sync
 								? new Date(status.last_sync.created_at).toLocaleString()
 								: "巡检完成后自动触发刷新"}
 						</p>
 					</Card>
 				</div>
+
+				{status && !status.mihomo_reachable && (
+					<Alert variant="warning" className="mb-5">
+						<AlertIcon>
+							<AlertTriangle className="size-4" />
+						</AlertIcon>
+						<AlertContent>
+							<AlertTitle>无法连接到 Mihomo Controller</AlertTitle>
+							<AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+								<span>
+									{status.mihomo_error ||
+										"请确认 Mihomo 正在运行且外部控制 API 地址与密钥配置正确。"}
+								</span>
+								<div className="flex items-center gap-2">
+									<Button
+										size="sm"
+										variant="outline"
+										loading={statusQuery.isFetching}
+										onClick={() => void statusQuery.refetch()}
+									>
+										重新检测
+									</Button>
+									<Button
+										size="sm"
+										onClick={() => void navigate({ to: "/settings/gateway" })}
+									>
+										检查网关配置
+									</Button>
+								</div>
+							</AlertDescription>
+						</AlertContent>
+					</Alert>
+				)}
 
 				{audit && !audit.compliant && audit.issues.length > 0 && (
 					<Alert variant="destructive" className="mb-6">
@@ -643,11 +763,17 @@ function MihomoPage() {
 					variant="pill"
 					className="space-y-5"
 				>
-					<TabsList aria-label="Mihomo 工作台标签" className="border-b border-border pb-3">
+					<TabsList
+						aria-label="Mihomo 工作台标签"
+						className="border-border border-b pb-3"
+					>
 						<TabsTrigger value="proxies" icon={<Server className="size-3.5" />}>
 							代理组与切换
 						</TabsTrigger>
-						<TabsTrigger value="rules" icon={<RouteIcon className="size-3.5" />}>
+						<TabsTrigger
+							value="rules"
+							icon={<RouteIcon className="size-3.5" />}
+						>
 							分流规则（实时修改）
 						</TabsTrigger>
 						<TabsTrigger
@@ -696,10 +822,35 @@ function MihomoPage() {
 											<Skeleton key={k} className="h-48 rounded-2xl" />
 										))}
 									</div>
+								) : proxiesQuery.isError ? (
+									<RequestError
+										compact
+										title="无法获取代理策略组"
+										description="连接 Mihomo Controller 失败，请确认网关状态后重试。"
+										onRetry={() => void proxiesQuery.refetch()}
+										retrying={proxiesQuery.isFetching}
+									/>
 								) : filteredGroups.length === 0 ? (
 									<EmptyState
-										title="没有匹配的策略组"
-										description="调整搜索关键字后再试。"
+										title={
+											proxySearch.trim() ? "没有匹配的策略组" : "暂无可用策略组"
+										}
+										description={
+											proxySearch.trim()
+												? "调整搜索关键字或清空筛选后再试。"
+												: "Mihomo 未返回任何策略组，请检查配置文件。"
+										}
+										action={
+											proxySearch.trim() ? (
+												<Button
+													size="sm"
+													variant="outline"
+													onClick={() => setProxySearch("")}
+												>
+													清空搜索
+												</Button>
+											) : undefined
+										}
 									/>
 								) : (
 									<div className="grid gap-4 lg:grid-cols-2">
@@ -707,8 +858,17 @@ function MihomoPage() {
 											<ProxyGroupCard
 												key={group.name}
 												group={group}
-												switching={selectMut.isPending}
-												testingDelay={delayMut.isPending}
+												switchingTarget={
+													selectMut.isPending &&
+													selectMut.variables?.group === group.name
+														? selectMut.variables.target
+														: null
+												}
+												testingDelay={
+													delayMut.isPending &&
+													(delayMut.variables?.name === group.now ||
+														delayMut.variables?.name === group.name)
+												}
 												onSelect={(target) => handleSelect(group.name, target)}
 												onTestDelay={(name) => handleDelay(name)}
 											/>
@@ -720,15 +880,24 @@ function MihomoPage() {
 					</TabsContent>
 
 					<TabsContent value="rules">
-						{tab === "rules" && (
-							<RulesWorkbench
-								data={rulesQuery.data}
-								loading={rulesQuery.isLoading}
-								fetching={rulesQuery.isFetching}
-								claudeGuardEnabled={claudeGuardEnabled}
-								onRefresh={() => void rulesQuery.refetch()}
-							/>
-						)}
+						{tab === "rules" &&
+							(rulesQuery.isError && !rulesQuery.data ? (
+								<RequestError
+									compact
+									title="分流规则加载失败"
+									description="无法读取 Mihomo 运行时分流规则，请检查网关连通性。"
+									onRetry={() => void rulesQuery.refetch()}
+									retrying={rulesQuery.isFetching}
+								/>
+							) : (
+								<RulesWorkbench
+									data={rulesQuery.data}
+									loading={rulesQuery.isLoading}
+									fetching={rulesQuery.isFetching}
+									claudeGuardEnabled={claudeGuardEnabled}
+									onRefresh={() => void rulesQuery.refetch()}
+								/>
+							))}
 					</TabsContent>
 
 					<TabsContent value="providers" className="space-y-6">
@@ -749,38 +918,46 @@ function MihomoPage() {
 									}
 								>
 									<div className="grid gap-3 md:grid-cols-2">
-										{(providersQuery.data?.providers ?? EMPTY_PROVIDERS).map((p) => (
-											<div
-												key={p.name}
-												className="flex items-center justify-between rounded-xl border border-border bg-card/40 p-3.5"
-											>
-												<div className="min-w-0">
-													<div className="flex items-center gap-2">
-														<span className="text-sm font-medium">{p.name}</span>
-														<StatusBadge
-															tone="neutral"
-															label={p.vehicle_type}
-															dot={false}
-														/>
-													</div>
-													<p className="mt-1 text-xs text-muted-foreground">
-														存活 {p.alive_count} / {p.proxy_count} · 更新于{" "}
-														{p.updated_at
-															? new Date(p.updated_at).toLocaleString()
-															: "—"}
-													</p>
-												</div>
-												<Button
-													size="sm"
-													variant="outline"
-													loading={refreshMut.isPending}
-													onClick={() => handleRefreshAll([p.name])}
+										{(providersQuery.data?.providers ?? EMPTY_PROVIDERS).map(
+											(p) => (
+												<div
+													key={p.name}
+													className="flex items-center justify-between rounded-xl border border-border bg-card/40 p-3.5"
 												>
-													<RefreshCw className="size-3.5" />
-													刷新
-												</Button>
-											</div>
-										))}
+													<div className="min-w-0">
+														<div className="flex items-center gap-2">
+															<span className="font-medium text-sm">
+																{p.name}
+															</span>
+															<StatusBadge
+																tone="neutral"
+																label={p.vehicle_type}
+																dot={false}
+															/>
+														</div>
+														<p className="mt-1 text-muted-foreground text-xs">
+															存活 {p.alive_count} / {p.proxy_count} · 更新于{" "}
+															{p.updated_at
+																? new Date(p.updated_at).toLocaleString()
+																: "—"}
+														</p>
+													</div>
+													<Button
+														size="sm"
+														variant="outline"
+														loading={
+															refreshMut.isPending &&
+															(refreshMut.variables?.length === 0 ||
+																Boolean(refreshMut.variables?.includes(p.name)))
+														}
+														onClick={() => handleRefreshAll([p.name])}
+													>
+														<RefreshCw className="size-3.5" />
+														刷新
+													</Button>
+												</div>
+											),
+										)}
 									</div>
 								</Panel>
 
@@ -810,8 +987,32 @@ function MihomoPage() {
 										/>
 										{ruleProvidersQuery.isLoading ? (
 											<Skeleton className="h-32 w-full rounded-xl" />
+										) : ruleProvidersQuery.isError ? (
+											<RequestError
+												compact
+												title="远程规则集加载失败"
+												onRetry={() => void ruleProvidersQuery.refetch()}
+												retrying={ruleProvidersQuery.isFetching}
+											/>
 										) : filteredRuleProviders.length === 0 ? (
-											<EmptyState title="没有匹配的规则集" />
+											<EmptyState
+												title={
+													ruleProviderSearch.trim()
+														? "没有匹配的规则集"
+														: "暂无远程规则集"
+												}
+												action={
+													ruleProviderSearch.trim() ? (
+														<Button
+															size="sm"
+															variant="outline"
+															onClick={() => setRuleProviderSearch("")}
+														>
+															清空搜索
+														</Button>
+													) : undefined
+												}
+											/>
 										) : (
 											<div className="grid max-h-80 gap-2.5 overflow-y-auto pr-1 md:grid-cols-2 lg:grid-cols-3">
 												{filteredRuleProviders.map((rp) => (
@@ -828,8 +1029,20 @@ function MihomoPage() {
 														<Button
 															size="sm"
 															variant="ghost"
-															loading={refreshRuleProvidersMut.isPending}
-															onClick={() => handleRefreshRuleProviders([rp.name])}
+															aria-label={`刷新规则集 ${rp.name}`}
+															loading={
+																refreshRuleProvidersMut.isPending &&
+																(refreshRuleProvidersMut.variables?.length ===
+																	0 ||
+																	Boolean(
+																		refreshRuleProvidersMut.variables?.includes(
+																			rp.name,
+																		),
+																	))
+															}
+															onClick={() =>
+																handleRefreshRuleProviders([rp.name])
+															}
 														>
 															<RefreshCw className="size-3" />
 														</Button>
@@ -840,9 +1053,10 @@ function MihomoPage() {
 									</div>
 								</Panel>
 
-								<Panel
+								<Disclosure
+									icon={<Database className="size-3.5" />}
 									title="分场景质量门禁导出 URL"
-									description="基于 NodePlane 综合评分与平台解锁精筛 Top-N 节点，供 Mihomo proxy-providers 直接拉取。"
+									summary={`${EXPORT_PRESETS.length} 个预设订阅池地址（供 Mihomo proxy-providers 拉取）`}
 								>
 									<div className="space-y-2.5">
 										{EXPORT_PRESETS.map((preset) => {
@@ -850,20 +1064,23 @@ function MihomoPage() {
 											return (
 												<div
 													key={preset.name}
-													className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/40 p-3"
+													className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/70 p-3"
 												>
 													<div className="min-w-0 flex-1">
-														<p className="text-xs font-medium">{preset.name}</p>
+														<p className="font-medium text-xs">{preset.name}</p>
 														<code className="mt-1 block truncate font-mono text-[11px] text-muted-foreground">
 															{fullUrl}
 														</code>
 													</div>
-													<CopyButton text={fullUrl} label={`复制 ${preset.name}`} />
+													<CopyButton
+														text={fullUrl}
+														label={`复制 ${preset.name}`}
+													/>
 												</div>
 											);
 										})}
 									</div>
-								</Panel>
+								</Disclosure>
 
 								<Panel title="同步下发历史">
 									<Table
@@ -905,15 +1122,43 @@ function MihomoPage() {
 										placeholder="过滤域名、源 IP、出站节点、规则组..."
 										className="max-w-sm"
 									/>
-									<Table
-										data={filteredConnections}
-										columns={connectionColumns}
-										getRowId={(c) => c.id}
-										loading={connectionsQuery.isLoading}
-										height={480}
-										rowHeight={56}
-										emptyState={<EmptyState title="当前没有匹配的活跃连接" />}
-									/>
+									{connectionsQuery.isError ? (
+										<RequestError
+											compact
+											title="无法获取实时连接"
+											onRetry={() => void connectionsQuery.refetch()}
+											retrying={connectionsQuery.isFetching}
+										/>
+									) : (
+										<Table
+											data={filteredConnections}
+											columns={connectionColumns}
+											getRowId={(c) => c.id}
+											loading={connectionsQuery.isLoading}
+											height={480}
+											rowHeight={56}
+											emptyState={
+												<EmptyState
+													title={
+														connSearch.trim()
+															? "没有匹配的活跃连接"
+															: "当前没有活跃连接"
+													}
+													action={
+														connSearch.trim() ? (
+															<Button
+																size="sm"
+																variant="outline"
+																onClick={() => setConnSearch("")}
+															>
+																清空搜索
+															</Button>
+														) : undefined
+													}
+												/>
+											}
+										/>
+									)}
 								</div>
 							</Panel>
 						)}
@@ -949,25 +1194,31 @@ function MihomoPage() {
 
 function ProxyGroupCard({
 	group,
-	switching,
+	switchingTarget,
 	testingDelay,
 	onSelect,
 	onTestDelay,
 }: {
 	group: gateway.ProxyGroup;
-	switching: boolean;
+	switchingTarget: string | null;
 	testingDelay: boolean;
 	onSelect: (target: string) => void;
 	onTestDelay: (name: string) => void;
 }) {
 	const isSelector = group.type.toLowerCase() === "selector";
+	const typeMeta = GROUP_TYPE_META[group.type.toLowerCase()] ?? {
+		label: group.type,
+		hint: `策略组类型：${group.type}`,
+	};
 	return (
 		<Card className="p-4">
 			<CardHeader className="mb-3">
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
 						<CardTitle>{group.name}</CardTitle>
-						<Badge tone="neutral">{group.type}</Badge>
+						<Tooltip content={typeMeta.hint}>
+							<Badge tone="neutral">{typeMeta.label}</Badge>
+						</Tooltip>
 						{group.is_claude_group && (
 							<AnimatedBadge
 								size="sm"
@@ -988,7 +1239,7 @@ function ProxyGroupCard({
 				<Button
 					size="sm"
 					variant="ghost"
-					disabled={testingDelay}
+					loading={testingDelay}
 					onClick={() => onTestDelay(group.now || group.name)}
 				>
 					<Gauge className="size-3.5" />
@@ -1000,14 +1251,19 @@ function ProxyGroupCard({
 				{group.candidates.map((item) => {
 					const active = group.now === item.name;
 					const blocked = Boolean(item.blocked_reason);
+					const extraPlatforms = Math.max(
+						0,
+						item.unlocked_platforms.length - 4,
+					);
 					const rowContent = (
 						<div
+							key={item.name}
 							className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
 								active
 									? "border-primary/50 bg-primary/8"
 									: blocked
 										? "border-border/50 bg-muted/40 opacity-60"
-										: "border-border/70 bg-background/60"
+										: "border-border/70 bg-background/60 hover:border-border-strong"
 							}`}
 						>
 							<div className="min-w-0 flex-1">
@@ -1034,6 +1290,15 @@ function ProxyGroupCard({
 											{p}
 										</span>
 									))}
+									{extraPlatforms > 0 && (
+										<Tooltip
+											content={item.unlocked_platforms.slice(4).join("、")}
+										>
+											<span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+												+{extraPlatforms}
+											</span>
+										</Tooltip>
+									)}
 									{blocked && (
 										<span className="text-danger">{item.blocked_reason}</span>
 									)}
@@ -1052,7 +1317,8 @@ function ProxyGroupCard({
 									<Button
 										size="sm"
 										variant={active ? "secondary" : "outline"}
-										disabled={switching || active || blocked}
+										loading={switchingTarget === item.name}
+										disabled={active || blocked}
 										onClick={() => onSelect(item.name)}
 									>
 										{active ? "当前" : "切换"}

@@ -35,9 +35,13 @@ export async function createNodeGroup(args: {
 		} catch (importError) {
 			// Compensate only for the group created by this operation, never for an
 			// existing group. Do not report success if cleanup also fails.
-			try { await client.subscription.Delete(group.id); }
-			catch (cleanupError) {
-				throw new AggregateError([importError, cleanupError], `Import and cleanup failed. Remove node group ${group.id} before retrying.`);
+			try {
+				await client.subscription.Delete(group.id);
+			} catch (cleanupError) {
+				throw new AggregateError(
+					[importError, cleanupError],
+					`Import and cleanup failed. Remove node group ${group.id} before retrying.`,
+				);
 			}
 			throw importError;
 		}
@@ -65,7 +69,39 @@ export function useUpdateSubscription() {
 	return useMutation({
 		mutationFn: (args: { id: string; params: subscription.UpdateParams }) =>
 			client.subscription.Update(args.id, args.params),
-		onSuccess: () => {
+		onMutate: async (args) => {
+			await qc.cancelQueries({ queryKey: queryKeys.subscriptions() });
+			const prev = qc.getQueryData<subscription.ListResponse>(
+				queryKeys.subscriptions(),
+			);
+			if (prev) {
+				qc.setQueryData<subscription.ListResponse>(queryKeys.subscriptions(), {
+					...prev,
+					subscriptions: prev.subscriptions.map((sub) =>
+						sub.id === args.id
+							? {
+									...sub,
+									name: args.params.name,
+									url: args.params.url,
+									enabled: args.params.enabled,
+									cron_expr: args.params.clear_cron_expr
+										? ""
+										: args.params.cron_expr,
+									export_include_dead: args.params.export_include_dead,
+									export_sort: args.params.export_sort,
+								}
+							: sub,
+					),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _args, ctx) => {
+			if (ctx?.prev) {
+				qc.setQueryData(queryKeys.subscriptions(), ctx.prev);
+			}
+		},
+		onSettled: () => {
 			qc.invalidateQueries({ queryKey: queryKeys.subscriptions() });
 		},
 	});
@@ -75,7 +111,25 @@ export function useDeleteSubscription() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (id: string) => client.subscription.Delete(id),
-		onSuccess: () => {
+		onMutate: async (id) => {
+			await qc.cancelQueries({ queryKey: queryKeys.subscriptions() });
+			const prev = qc.getQueryData<subscription.ListResponse>(
+				queryKeys.subscriptions(),
+			);
+			if (prev) {
+				qc.setQueryData<subscription.ListResponse>(queryKeys.subscriptions(), {
+					...prev,
+					subscriptions: prev.subscriptions.filter((sub) => sub.id !== id),
+				});
+			}
+			return { prev };
+		},
+		onError: (_err, _id, ctx) => {
+			if (ctx?.prev) {
+				qc.setQueryData(queryKeys.subscriptions(), ctx.prev);
+			}
+		},
+		onSettled: () => {
 			qc.invalidateQueries({ queryKey: queryKeys.subscriptions() });
 		},
 	});

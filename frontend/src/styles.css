@@ -210,6 +210,10 @@
 		from { background-position: 200% 0; }
 		to { background-position: -200% 0; }
 	}
+	@keyframes toast-countdown {
+		from { transform: scaleX(1); }
+		to { transform: scaleX(0); }
+	}
 }
 
 @layer base {

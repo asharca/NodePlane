@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, CircleOff } from "lucide-react";
 import { useState } from "react";
 import { RuleIcon } from "@/components/rule-icon";
 import { Badge } from "@/components/ui/badge";
@@ -19,12 +19,23 @@ const toneText: Record<string, string> = {
 	danger: "text-danger",
 };
 
+const MAX_INLINE_UNLOCK_ICONS = 5;
+
 function Latency({ r }: { r: NodeResult }) {
 	if (!r.alive) return <span className="text-muted-foreground/60">—</span>;
+	const tone = latencyTone(r.latency_ms);
+	const tier =
+		tone === "success"
+			? "低延迟（优秀）"
+			: tone === "warning"
+				? "中等延迟"
+				: "延迟偏高";
 	return (
-		<span className={cn("font-medium", toneText[latencyTone(r.latency_ms)])}>
-			{r.latency_ms}ms
-		</span>
+		<Tooltip content={`连通延迟 ${r.latency_ms}ms · ${tier}`}>
+			<span className={cn("font-medium", toneText[tone])}>
+				{r.latency_ms}ms
+			</span>
+		</Tooltip>
 	);
 }
 
@@ -35,15 +46,25 @@ function UnlockIcons({
 	r: NodeResult;
 	ruleByKey: Record<string, PlatformRule>;
 }) {
-	const entries = Object.entries(r.platforms ?? {}).filter(
+	const rawEntries = Object.entries(r.platforms ?? {}).filter(
 		([, o]) => o?.unlocked,
 	);
 	// youtube_premium supersedes the plain youtube icon.
-	const hasPremium = entries.some(([k]) => k === "youtube_premium");
+	const hasPremium = rawEntries.some(([k]) => k === "youtube_premium");
+	const entries = rawEntries.filter(
+		([key]) => !(key === "youtube" && hasPremium),
+	);
+
+	if (entries.length === 0) {
+		return <span className="text-muted-foreground/50 text-xs">—</span>;
+	}
+
+	const shown = entries.slice(0, MAX_INLINE_UNLOCK_ICONS);
+	const overflow = entries.slice(MAX_INLINE_UNLOCK_ICONS);
+
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">
-			{entries.map(([key]) => {
-				if (key === "youtube" && hasPremium) return null;
+			{shown.map(([key]) => {
 				const rule = ruleByKey[key];
 				return (
 					<RuleIcon
@@ -54,6 +75,17 @@ function UnlockIcons({
 					/>
 				);
 			})}
+			{overflow.length > 0 ? (
+				<Tooltip
+					content={`其余解锁：${overflow
+						.map(([key]) => ruleByKey[key]?.name ?? key)
+						.join("、")}`}
+				>
+					<span className="inline-flex h-4 items-center rounded-full bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+						+{overflow.length}
+					</span>
+				</Tooltip>
+			) : null}
 		</div>
 	);
 }
@@ -107,20 +139,32 @@ function EnableToggle({
 	onToggleEnabled?: (nodeId: string, enabled: boolean) => void;
 }) {
 	if (!onToggleEnabled) return null;
+	const label = r.enabled
+		? `导出时已包含 ${r.node_name}（点击排除）`
+		: `导出时已排除 ${r.node_name}（点击包含）`;
 	return (
 		<Tooltip
-			content={r.enabled ? "导出时排除此节点" : "导出时包含此节点"}
+			content={
+				r.enabled
+					? "当前包含在导出订阅中（点击排除）"
+					: "当前已排除导出（点击恢复包含）"
+			}
 		>
 			<button
 				type="button"
+				aria-label={label}
 				aria-pressed={r.enabled}
 				onClick={() => onToggleEnabled(r.node_id, !r.enabled)}
 				className={cn(
-					"rounded-full p-1 text-[13px] leading-none transition-colors hover:bg-secondary",
-					r.enabled ? "text-success" : "text-muted-foreground/50",
+					"inline-flex size-6 items-center justify-center rounded-md transition-colors hover:bg-secondary",
+					r.enabled ? "text-success" : "text-muted-foreground/55",
 				)}
 			>
-				{r.enabled ? "●" : "○"}
+				{r.enabled ? (
+					<CheckCircle2 className="size-3.5" />
+				) : (
+					<CircleOff className="size-3.5" />
+				)}
 			</button>
 		</Tooltip>
 	);
@@ -171,8 +215,8 @@ export function NodeTable({
 					<div
 						key={r.node_id}
 						className={cn(
-							"rounded-lg border border-border bg-card p-3",
-							!r.enabled && "opacity-50",
+							"rounded-lg border border-border bg-card p-3 transition-opacity",
+							!r.enabled && "opacity-55",
 						)}
 					>
 						<div className="flex items-center gap-2">
@@ -236,7 +280,7 @@ export function NodeTable({
 			</div>
 
 			{/* Desktop: table */}
-			<div className="hidden overflow-hidden rounded-lg border border-border md:block">
+			<div className="hidden overflow-hidden rounded-xl border border-border md:block">
 				<table className="w-full border-collapse text-[12.5px]">
 					<thead>
 						<tr className="border-border border-b bg-card">
@@ -254,7 +298,12 @@ export function NodeTable({
 									/>
 								</th>
 							) : null}
-							<th className="w-8 px-2 py-2" aria-label="是否导出" />
+							<th
+								className="w-10 px-2 py-2 text-center font-medium text-[11px] text-muted-foreground"
+								title="切换是否在导出订阅中包含此节点"
+							>
+								导出
+							</th>
 							<SortHeader
 								label="节点名称"
 								myKey="name"
@@ -301,7 +350,7 @@ export function NodeTable({
 								key={r.node_id}
 								className={cn(
 									"border-secondary border-b transition-colors last:border-0 hover:bg-secondary/40",
-									!r.enabled && "opacity-50",
+									!r.enabled && "opacity-55",
 								)}
 							>
 								{selectable ? (
@@ -313,19 +362,20 @@ export function NodeTable({
 										/>
 									</td>
 								) : null}
-								<td className="px-2 py-1.5">
+								<td className="px-2 py-1.5 text-center">
 									<EnableToggle r={r} onToggleEnabled={onToggleEnabled} />
 								</td>
 								<td
 									className={cn(
-										"max-w-52 truncate px-3 py-1.5 font-mono text-[11px]",
+										"max-w-56 truncate px-3 py-1.5 font-mono text-[11px]",
 										r.alive ? "text-foreground" : "text-muted-foreground/70",
 									)}
 								>
 									<button
 										type="button"
+										title={`${r.node_name}（点击查看节点详情）`}
 										onClick={() => setDetail(r)}
-										className="truncate text-left hover:text-primary hover:underline"
+										className="max-w-full truncate text-left hover:text-primary hover:underline"
 									>
 										{r.node_name}
 									</button>
@@ -360,7 +410,7 @@ export function NodeTable({
 											type="button"
 											disabled={checkDisabled}
 											onClick={() => onCheckNode(r.node_id)}
-											className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
+											className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-40"
 										>
 											测速
 										</button>

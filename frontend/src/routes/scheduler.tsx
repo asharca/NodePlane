@@ -1,15 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "@/lib/toast";
-import { Card } from "@/components/ui/card";
-import { Page, PageHeader } from "@/components/layout-primitives";
-import { SearchInput } from "@/components/layout-primitives";
+import { useMemo, useState } from "react";
+import { Page, PageHeader, SearchInput } from "@/components/layout-primitives";
 import { RequestError } from "@/components/request-state";
 import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -17,21 +15,26 @@ import { isApiError } from "@/lib/client";
 import type { scheduler } from "@/lib/client.gen";
 import { describeCron, formatUntil, nextRun } from "@/lib/cron";
 import { groupDisplayName } from "@/lib/group-view";
+import { usePageCommands } from "@/lib/shortcuts";
+import { toast } from "@/lib/toast";
+import { scheduleUndoableAction } from "@/lib/undo";
 import {
+	queryKeys,
 	useDeleteScheduledJob,
 	useLatestJobs,
 	useScheduledJobs,
 	useSetScheduleEnabled,
 	useSubscriptions,
 } from "@/queries";
+
 type ScheduledJob = scheduler.ScheduledJob;
 export const Route = createFileRoute("/scheduler")({
 	component: SchedulerPage,
 });
 function SchedulerPage() {
+	const qc = useQueryClient();
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [editing, setEditing] = useState<ScheduledJob | null>(null);
-	const [deleting, setDeleting] = useState<ScheduledJob | null>(null);
 	const [search, setSearch] = useState("");
 	const jobsQuery = useScheduledJobs();
 	const subsQuery = useSubscriptions();
@@ -63,17 +66,49 @@ function SchedulerPage() {
 			},
 		);
 	}
-	function handleDelete() {
-		if (!deleting) return;
-		deleteMut.mutate(deleting.id, {
-			onSuccess: () => {
-				toast.success("定时任务已删除");
-				setDeleting(null);
+	function handleDelete(target: ScheduledJob) {
+		const name = subName(target.subscription_id);
+		const prev = qc.getQueryData<scheduler.ListResponse>(queryKeys.scheduler());
+		scheduleUndoableAction({
+			title: `已删除“${name}”的定时任务`,
+			description: "停止周期自动检测，节点分组本身不受影响 · 5 秒内可撤销",
+			undoneTitle: `已恢复“${name}”的定时任务`,
+			errorTitle: "删除定时任务失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prev) {
+					qc.setQueryData<scheduler.ListResponse>(queryKeys.scheduler(), {
+						...prev,
+						jobs: prev.jobs.filter((j) => j.id !== target.id),
+					});
+				}
 			},
-			onError: (error) =>
-				toast.error(isApiError(error) ? error.message : "删除失败"),
+			onUndo: () => {
+				if (prev) qc.setQueryData(queryKeys.scheduler(), prev);
+			},
+			onCommit: () => deleteMut.mutateAsync(target.id),
 		});
 	}
+
+	usePageCommands(
+		"scheduler",
+		useMemo(
+			() => [
+				{
+					id: "scheduler:new",
+					label: "新建定时检测任务",
+					description: "为远程订阅分组配置自动 Cron 测速计划",
+					keywords: ["cron", "schedule", "new", "定时"],
+					icon: <Plus className="size-4" />,
+					run: () => {
+						setEditing(null);
+						setDialogOpen(true);
+					},
+				},
+			],
+			[],
+		),
+	);
 	return (
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-6xl pb-10">
@@ -124,18 +159,18 @@ function SchedulerPage() {
 								},
 							].map((item) => (
 								<Card key={item.label} className="p-4 sm:p-5">
-									<p className="text-xs text-muted-foreground">{item.label}</p>
-									<p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">
+									<p className="text-muted-foreground text-xs">{item.label}</p>
+									<p className="mt-3 font-semibold text-2xl tabular-nums tracking-tight">
 										{item.value}
 									</p>
 								</Card>
 							))}
 						</div>
 						<Card padded={false} className="overflow-hidden">
-							<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:px-5">
+							<div className="flex flex-wrap items-center justify-between gap-3 border-border border-b p-4 sm:px-5">
 								<div>
-									<h2 className="text-sm font-semibold">周期检测列表</h2>
-									<p className="mt-1 text-xs text-muted-foreground">
+									<h2 className="font-semibold text-sm">周期检测列表</h2>
+									<p className="mt-1 text-muted-foreground text-xs">
 										下次运行时间为按当前浏览器时区估算。
 									</p>
 								</div>
@@ -247,7 +282,12 @@ function SchedulerPage() {
 															) : latestQuery.isLoading ? (
 																<Skeleton className="h-5 w-20" />
 															) : latest ? (
-																<div className="space-y-2">
+																<Link
+																	to="/"
+																	search={{ sub: job.subscription_id }}
+																	className="group inline-block space-y-1.5"
+																	title="点击前往该节点分组查看详情"
+																>
 																	<Badge
 																		tone={
 																			latest.status === "completed"
@@ -267,7 +307,7 @@ function SchedulerPage() {
 																						? "排队中"
 																						: latest.status}
 																	</Badge>
-																	<p className="text-[11px] text-muted-foreground">
+																	<p className="text-[11px] text-muted-foreground group-hover:text-primary group-hover:underline">
 																		{new Date(
 																			latest.finished_at ?? latest.created_at,
 																		).toLocaleString("zh-CN", {
@@ -277,7 +317,7 @@ function SchedulerPage() {
 																			minute: "2-digit",
 																		})}
 																	</p>
-																</div>
+																</Link>
 															) : (
 																<span className="text-muted-foreground">
 																	尚未检测
@@ -291,7 +331,10 @@ function SchedulerPage() {
 																onCheckedChange={(value) =>
 																	handleToggle(job, value)
 																}
-																disabled={toggleMut.isPending}
+																disabled={
+																	toggleMut.isPending &&
+																	toggleMut.variables?.id === job.id
+																}
 															/>
 														</td>
 														<td>
@@ -315,7 +358,7 @@ function SchedulerPage() {
 																	size="icon-sm"
 																	aria-label={`删除 ${name} 的定时任务`}
 																	className="hover:bg-danger-muted hover:text-danger"
-																	onClick={() => setDeleting(job)}
+																	onClick={() => handleDelete(job)}
 																>
 																	<Trash2 className="size-3.5" />
 																</Button>
@@ -336,14 +379,6 @@ function SchedulerPage() {
 					onOpenChange={setDialogOpen}
 					subs={subs}
 					editing={editing}
-				/>
-				<ConfirmDialog
-					open={!!deleting}
-					onOpenChange={(open) => !open && setDeleting(null)}
-					title={`删除“${deleting ? subName(deleting.subscription_id) : ""}”的定时任务？`}
-					description="将停止对该节点分组的自动检测，节点分组本身与历史记录不受影响。"
-					pending={deleteMut.isPending}
-					onConfirm={handleDelete}
 				/>
 			</Page>
 		</div>

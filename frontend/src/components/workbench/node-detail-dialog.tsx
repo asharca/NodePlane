@@ -1,3 +1,4 @@
+import { Code2 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { RuleIcon } from "@/components/rule-icon";
 import {
@@ -6,6 +7,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import type { checker } from "@/lib/client.gen";
 import { countryToFlag } from "@/lib/countryToFlag";
 import { formatBytes, formatSpeed } from "@/lib/format";
@@ -116,12 +118,18 @@ export function NodeDetailDialog({
 									</p>
 									<Row label="协议">{result.node_type || "—"}</Row>
 									<Row label="服务器">
-										<span className="font-mono">
+										<span className="inline-flex items-center gap-1 font-mono">
 											{result.server ? `${result.server}:${result.port}` : "—"}
+											{result.server ? (
+												<CopyButton text={`${result.server}:${result.port}`} />
+											) : null}
 										</span>
 									</Row>
 									<Row label="出口 IP">
-										<span className="font-mono">{result.ip || "—"}</span>
+										<span className="inline-flex items-center gap-1 font-mono">
+											{result.ip || "—"}
+											{result.ip ? <CopyButton text={result.ip} /> : null}
+										</span>
 									</Row>
 									<Row label="国家 / 地区">{result.country || "—"}</Row>
 								</section>
@@ -151,7 +159,9 @@ export function NodeDetailDialog({
 											? formatSpeed(result.upload_speed_kbps)
 											: "—"}
 									</Row>
-									<Row label="流量消耗">{formatBytes(result.traffic_bytes)}</Row>
+									<Row label="流量消耗">
+										{formatBytes(result.traffic_bytes)}
+									</Row>
 								</section>
 							</div>
 
@@ -192,17 +202,18 @@ export function NodeDetailDialog({
 							</section>
 
 							<section>
-								<details>
-									<summary className="cursor-pointer font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-										原始配置
-									</summary>
-									<div className="mt-2 flex items-start gap-2">
+								<Disclosure
+									icon={<Code2 className="size-3.5" />}
+									title="原始节点配置"
+									summary="点击展开查看与复制 JSON"
+								>
+									<div className="flex items-start gap-2">
 										<pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-secondary p-2 font-mono text-[11px] text-foreground">
 											{prettyConfig(result.config || "")}
 										</pre>
 										<CopyButton text={result.config || ""} />
 									</div>
-								</details>
+								</Disclosure>
 							</section>
 						</div>
 					</>

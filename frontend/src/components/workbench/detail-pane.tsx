@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Download, PlayCircle } from "lucide-react";
+import { Download, Play, PlayCircle, RefreshCw, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "@/lib/toast";
 import { DebugPanel, type NodeDebug } from "@/components/debug-panel";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailHeader } from "@/components/workbench/detail-header";
@@ -12,6 +14,7 @@ import { ResultsSection } from "@/components/workbench/results-section";
 import { loadCheckOptions } from "@/lib/checkOptions";
 import { isApiError } from "@/lib/client";
 import type { checker, subscription } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import type { InflightNode, SSEConnection, SSEProgress } from "@/queries";
 import {
 	queryKeys,
@@ -19,6 +22,7 @@ import {
 	useExportLogs,
 	useJobs,
 	useNodes,
+	useRefreshSubscription,
 	useResults,
 	useRules,
 	useSetNodeEnabled,
@@ -63,6 +67,7 @@ export function DetailPane({
 	const resultsQuery = useResults(sub.id, selectedJobId);
 	const cancelMut = useCancelCheck(sub.id);
 	const toggleNodeMut = useSetNodeEnabled(sub.id);
+	const refreshSubMut = useRefreshSubscription(sub.id);
 	const qc = useQueryClient();
 	const nodesQuery = useNodes(sub.id);
 	const triggerMut = useTriggerCheck();
@@ -117,7 +122,12 @@ export function DetailPane({
 					onRunStarted(resp.job_id);
 				},
 				onError: (e) => {
-					if (isApiError(e) && (e.code === "failed_precondition" || e.status === 409 || e.status === 412)) {
+					if (
+						isApiError(e) &&
+						(e.code === "failed_precondition" ||
+							e.status === 409 ||
+							e.status === 412)
+					) {
 						toast.error("该节点分组已有检测任务正在运行");
 						return;
 					}
@@ -125,6 +135,14 @@ export function DetailPane({
 				},
 			},
 		);
+	};
+
+	const handleRefreshSub = () => {
+		refreshSubMut.mutate(undefined, {
+			onSuccess: (r) => toast.success(`已从订阅拉取 ${r.count} 个节点`),
+			onError: (e) =>
+				toast.error(isApiError(e) ? e.message : "拉取订阅节点失败"),
+		});
 	};
 
 	const running = !!activeJobId && !progress?.done;
@@ -196,6 +214,18 @@ export function DetailPane({
 			/>
 
 			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 md:p-5">
+				{!sub.enabled && !running ? (
+					<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-line bg-warning-muted/40 px-3.5 py-2.5 text-xs">
+						<span className="text-foreground">
+							该节点分组当前处于<strong>已暂停</strong>
+							状态，不会执行定时或手动检测。
+						</span>
+						<Button size="sm" variant="outline" onClick={onToggleEnabled}>
+							立即启用
+						</Button>
+					</div>
+				) : null}
+
 				{running ? (
 					<ProgressPanel
 						progress={progress}
@@ -210,7 +240,7 @@ export function DetailPane({
 				{debugData.length > 0 ? <DebugPanel data={debugData} /> : null}
 
 				{!running && job ? (
-					<div className="flex items-center gap-2 text-xs">
+					<div className="flex flex-wrap items-center gap-2 text-xs">
 						<Badge
 							tone={
 								job.status === "completed"
@@ -233,15 +263,22 @@ export function DetailPane({
 												: job.status}
 						</Badge>
 						<span className="text-muted-foreground tabular-nums">
-							{new Date(job.created_at).toLocaleString()}
+							{new Date(job.created_at).toLocaleString("zh-CN")}
 						</span>
+						{selectedJobId ? (
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => onSelectJob(null)}
+								className="h-6 px-2 text-primary text-xs"
+							>
+								返回当前节点列表
+							</Button>
+						) : null}
 					</div>
 				) : null}
 
 				{running ? (
-					// Spec §Running state: alive nodes stream into the table as
-					// found, carrying full inheritance-applied data. The final
-					// refetch only reconciles ordering and any disabled flags.
 					streamedResults.length > 0 ? (
 						<ResultsSection
 							results={streamedResults}
@@ -249,23 +286,42 @@ export function DetailPane({
 						/>
 					) : null
 				) : showNodeList ? (
-					// Default view: the persisted node list is the source of truth,
-					// shown right after fetch/import — before any check has run. It
-					// must take priority over the results-404 "No checks yet" guard.
 					nodesQuery.isLoading ? (
-						<div className="space-y-2">
-							<Skeleton className="h-8 w-2/3" />
-							<Skeleton className="h-40 w-full" />
+						<div className="space-y-3">
+							<div className="flex flex-wrap gap-2">
+								<Skeleton className="h-7 w-20 rounded-full" />
+								<Skeleton className="h-7 w-20 rounded-full" />
+								<Skeleton className="h-7 w-24 rounded-full" />
+							</div>
+							<Skeleton className="h-64 w-full rounded-xl" />
 						</div>
+					) : nodesQuery.isError ? (
+						<RequestError
+							title="无法加载节点列表"
+							description="读取当前分组下的节点数据失败，请重试。"
+							onRetry={() => void nodesQuery.refetch()}
+							retrying={nodesQuery.isFetching}
+						/>
 					) : nodeResults.length === 0 ? (
 						<EmptyState
 							icon={PlayCircle}
-							title="暂无节点"
-						description={
-							sub.kind === "node"
-								? "导入直连分享链接后，节点会显示在这里。"
-								: "点击右上角「节点来源」刷新订阅或手动导入节点后，再发起检测。"
-						}
+							title="当前分组暂无节点"
+							description={
+								sub.kind === "node"
+									? "导入直连分享链接后，节点会显示在这里并支持一键测速。"
+									: "先从远程订阅地址拉取节点列表，再发起连通性与解锁检测。"
+							}
+							action={
+								sub.kind === "subscription" && sub.url ? (
+									<Button
+										loading={refreshSubMut.isPending}
+										onClick={handleRefreshSub}
+									>
+										<RefreshCw className="size-3.5" />
+										从订阅拉取节点
+									</Button>
+								) : null
+							}
 						/>
 					) : (
 						<ResultsSection
@@ -274,19 +330,38 @@ export function DetailPane({
 							onToggleEnabled={handleToggleNode}
 							selectable
 							onCheck={handleCheckNodes}
-							checkDisabled={!!activeJobId}
+							checkDisabled={!!activeJobId || !sub.enabled}
 						/>
 					)
 				) : resultsQuery.isLoading ? (
-					<div className="space-y-2">
-						<Skeleton className="h-8 w-2/3" />
-						<Skeleton className="h-40 w-full" />
+					<div className="space-y-3">
+						<Skeleton className="h-8 w-2/3 rounded-lg" />
+						<Skeleton className="h-56 w-full rounded-xl" />
 					</div>
 				) : noChecksYet ? (
 					<EmptyState
 						icon={PlayCircle}
-						title="暂无检测记录"
+						title="暂无历史检测记录"
 						description="发起首次检测后即可查看节点可用性、延迟与平台解锁情况。"
+						action={
+							sub.enabled ? (
+								<Button
+									variant="success"
+									loading={triggerMut.isPending}
+									onClick={() => handleCheckNodes([])}
+								>
+									<Play className="size-3.5" />
+									立即发起检测
+								</Button>
+							) : null
+						}
+					/>
+				) : resultsQuery.isError ? (
+					<RequestError
+						title="无法加载历史检测结果"
+						description="读取本次检测快照失败，请稍后重试。"
+						onRetry={() => void resultsQuery.refetch()}
+						retrying={resultsQuery.isFetching}
 					/>
 				) : (
 					<ResultsSection
@@ -302,50 +377,59 @@ export function DetailPane({
 	);
 }
 
-// Compact disclosure for the per-subscription export request log (existing
-// feature carried over from the old detail page).
+// Smooth animated progressive disclosure for per-subscription export request logs.
 function ExportLogsDisclosure({ subscriptionId }: { subscriptionId: string }) {
 	const [open, setOpen] = useState(false);
 	const logsQuery = useExportLogs(subscriptionId, { enabled: open });
 	const logs = logsQuery.data?.logs ?? [];
 
 	return (
-		<div className="rounded-lg border border-border bg-card">
-			<button
-				type="button"
-				onClick={() => setOpen((v) => !v)}
-				className="flex w-full items-center justify-between px-4 py-2.5 text-muted-foreground text-xs transition-colors hover:text-foreground"
-			>
-				<span className="inline-flex items-center gap-2">
-					<Download size={13} strokeWidth={1.5} /> 订阅拉取记录
-				</span>
-				{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-			</button>
-			{open ? (
-				<div className="border-border border-t px-4 py-3">
-					{logsQuery.isLoading ? (
-						<Skeleton className="h-4 w-40" />
-					) : logs.length === 0 ? (
-						<p className="text-muted-foreground text-xs">
-							暂无外部拉取记录。
-						</p>
-					) : (
-						<div className="space-y-1">
-							{logs.map((log) => (
-								<div
-									key={log.id}
-									className="flex items-center justify-between py-0.5 font-mono text-[11px] tabular-nums"
-								>
-									<span className="text-foreground">
-										{new Date(log.requested_at).toLocaleString()}
-									</span>
-									<span className="text-muted-foreground">{log.ip || "—"}</span>
-								</div>
-							))}
-						</div>
-					)}
+		<Disclosure
+			open={open}
+			onOpenChange={setOpen}
+			icon={<Download size={13} strokeWidth={1.6} />}
+			title="订阅拉取记录"
+			summary={
+				logsQuery.data ? `${logs.length} 条记录` : "展开查看外部客户端拉取历史"
+			}
+		>
+			{logsQuery.isLoading ? (
+				<div className="space-y-2">
+					<Skeleton className="h-4 w-56" />
+					<Skeleton className="h-4 w-44" />
 				</div>
-			) : null}
-		</div>
+			) : logsQuery.isError ? (
+				<div className="flex items-center justify-between gap-2 text-danger text-xs">
+					<span>拉取记录加载失败</span>
+					<Button
+						size="sm"
+						variant="outline"
+						loading={logsQuery.isFetching}
+						onClick={() => void logsQuery.refetch()}
+					>
+						<RotateCcw className="size-3" />
+						重试
+					</Button>
+				</div>
+			) : logs.length === 0 ? (
+				<p className="text-muted-foreground text-xs">
+					暂无外部客户端拉取记录。复制上方导出链接到客户端后，每次拉取都会记录在此。
+				</p>
+			) : (
+				<div className="space-y-1">
+					{logs.map((log) => (
+						<div
+							key={log.id}
+							className="flex items-center justify-between py-0.5 font-mono text-[11px] tabular-nums"
+						>
+							<span className="text-foreground">
+								{new Date(log.requested_at).toLocaleString("zh-CN")}
+							</span>
+							<span className="text-muted-foreground">{log.ip || "—"}</span>
+						</div>
+					))}
+				</div>
+			)}
+		</Disclosure>
 	);
 }

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Radar } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMonacoSetup } from "@/components/platforms/engine";
 import { RuleInspector } from "@/components/platforms/RuleInspector";
 import { RuleListPane } from "@/components/platforms/RuleListPane";
@@ -8,6 +8,7 @@ import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePageCommands } from "@/lib/shortcuts";
 import { useRules } from "@/queries";
 export const Route = createFileRoute("/rules")({ component: RulesPage });
 function RulesPage() {
@@ -52,6 +53,23 @@ function RulesPage() {
 		setDraft(false);
 		setSelectedId(id);
 	};
+
+	usePageCommands(
+		"rules",
+		useMemo(
+			() => [
+				{
+					id: "rules:new",
+					label: "新建平台检测规则",
+					description: "编写条件或脚本检测自定义流媒体/AI 平台解锁状态",
+					keywords: ["rule", "platform", "new", "规则"],
+					icon: <Plus className="size-4" />,
+					run: startNew,
+				},
+			],
+			[],
+		),
+	);
 	if (rulesQuery.isLoading)
 		return (
 			<div

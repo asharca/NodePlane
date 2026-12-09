@@ -1,24 +1,26 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { BellOff, Plus, Send } from "lucide-react";
 import { useState } from "react";
-import { toast } from "@/lib/toast";
 import { NotifyChannelDialog } from "@/components/notify-channel-dialog";
+import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/client";
 import type { notify } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
+import { scheduleUndoableAction } from "@/lib/undo";
 import {
+	queryKeys,
 	useDeleteNotifyChannel,
 	useNotifyChannels,
 	useTestNotifyChannel,
 	useUpdateNotifyChannel,
 } from "@/queries";
 
-// notify.Channel is the generated type name
 type NotifyChannel = notify.Channel;
 
 export const Route = createFileRoute("/settings/notify")({
@@ -26,9 +28,9 @@ export const Route = createFileRoute("/settings/notify")({
 });
 
 function NotifySettingsPage() {
+	const qc = useQueryClient();
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [editing, setEditing] = useState<NotifyChannel | null>(null);
-	const [deleting, setDeleting] = useState<NotifyChannel | null>(null);
 
 	const channelsQuery = useNotifyChannels();
 	const channels = channelsQuery.data?.channels ?? [];
@@ -51,8 +53,7 @@ function NotifySettingsPage() {
 				},
 			},
 			{
-				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "更新失败"),
+				onError: (e) => toast.error(isApiError(e) ? e.message : "更新失败"),
 			},
 		);
 
@@ -61,24 +62,42 @@ function NotifySettingsPage() {
 			{ id: ch.id, params: { report_type: "check" } },
 			{
 				onSuccess: () => toast.success(`测试消息已发送至“${ch.name}”`),
-				onError: (e) => toast.error(e instanceof Error ? e.message : "测试发送失败"),
+				onError: (e) =>
+					toast.error(e instanceof Error ? e.message : "测试发送失败"),
 			},
 		);
 
-	const handleDelete = () => {
-		if (!deleting) return;
-		deleteMut.mutate(deleting.id, {
-			onSuccess: () => {
-				toast.success("通知渠道已删除");
-				setDeleting(null);
+	const handleDelete = (ch: NotifyChannel) => {
+		const prev = qc.getQueryData<notify.ListChannelsResponse>(
+			queryKeys.notifyChannels(),
+		);
+		scheduleUndoableAction({
+			title: `已删除通知渠道“${ch.name}”`,
+			description: "5 秒后正式移除，期间可点击撤销恢复",
+			undoneTitle: `已恢复通知渠道“${ch.name}”`,
+			errorTitle: "删除渠道失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prev) {
+					qc.setQueryData<notify.ListChannelsResponse>(
+						queryKeys.notifyChannels(),
+						{
+							...prev,
+							channels: prev.channels.filter((item) => item.id !== ch.id),
+						},
+					);
+				}
 			},
-			onError: (e) => toast.error(isApiError(e) ? e.message : "删除失败"),
+			onUndo: () => {
+				if (prev) qc.setQueryData(queryKeys.notifyChannels(), prev);
+			},
+			onCommit: () => deleteMut.mutateAsync(ch.id),
 		});
 	};
 
 	return (
 		<div className="space-y-4">
-			<div className="flex items-center justify-between">
+			<div className="flex flex-wrap items-center justify-between gap-2">
 				<p className="text-muted-foreground text-xs">
 					通知渠道用于接收检测完成报告、平台失效告警与定时解锁摘要。
 				</p>
@@ -96,11 +115,18 @@ function NotifySettingsPage() {
 
 			{channelsQuery.isLoading ? (
 				<div className="space-y-2">
-					<Skeleton className="h-14 w-full" />
-					<Skeleton className="h-14 w-full" />
+					<Skeleton className="h-14 w-full rounded-xl" />
+					<Skeleton className="h-14 w-full rounded-xl" />
 				</div>
+			) : channelsQuery.isError ? (
+				<RequestError
+					compact
+					title="通知渠道加载失败"
+					onRetry={() => void channelsQuery.refetch()}
+					retrying={channelsQuery.isFetching}
+				/>
 			) : channels.length === 0 ? (
-				<div className="rounded-lg border border-border">
+				<div className="rounded-xl border border-border">
 					<EmptyState
 						icon={BellOff}
 						title="暂未配置通知渠道"
@@ -117,12 +143,15 @@ function NotifySettingsPage() {
 					{channels.map((ch) => (
 						<div
 							key={ch.id}
-							className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
+							className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3"
 						>
 							<Switch
+								aria-label={`启用通知渠道 ${ch.name}`}
 								checked={ch.enabled}
 								onCheckedChange={(v) => handleToggle(ch, v === true)}
-								disabled={updateMut.isPending}
+								disabled={
+									updateMut.isPending && updateMut.variables?.id === ch.id
+								}
 							/>
 							<button
 								type="button"
@@ -136,7 +165,7 @@ function NotifySettingsPage() {
 									{ch.name}
 								</span>
 								<span className="text-muted-foreground text-xs">
-									{ch.on_check_complete ? "检测完成报告" : ""}
+									{ch.on_check_complete ? "检测完成报告" : "未订阅完成报告"}
 									{ch.platform_alerts?.length
 										? ` · ${ch.platform_alerts.length} 项平台告警`
 										: ""}
@@ -164,7 +193,7 @@ function NotifySettingsPage() {
 								variant="ghost"
 								size="sm"
 								className="text-danger"
-								onClick={() => setDeleting(ch)}
+								onClick={() => handleDelete(ch)}
 							>
 								删除
 							</Button>
@@ -177,14 +206,6 @@ function NotifySettingsPage() {
 				open={dialogOpen}
 				onOpenChange={setDialogOpen}
 				editing={editing}
-			/>
-			<ConfirmDialog
-				open={!!deleting}
-				onOpenChange={(o) => !o && setDeleting(null)}
-				title={`删除渠道“${deleting?.name ?? ""}”？`}
-				description="删除后该渠道将立即停止接收所有通知，且无法恢复。"
-				pending={deleteMut.isPending}
-				onConfirm={handleDelete}
 			/>
 		</div>
 	);

@@ -7,14 +7,17 @@ import { Check, Copy, Search, X } from "lucide-react";
 import {
 	type ComponentProps,
 	type ElementType,
-	type ReactNode,
 	forwardRef,
+	type ReactNode,
 	useCallback,
 	useState,
 } from "react";
+import {
+	AnimatedBadge,
+	type AnimatedBadgeStatus,
+} from "@/components/motion/animated-badge";
 import { Button } from "@/components/motion/button";
 import { Input as MotionInput } from "@/components/motion/input";
-import { AnimatedBadge, type AnimatedBadgeStatus } from "@/components/motion/animated-badge";
 import { cn } from "@/lib/utils";
 
 /* ── Page / Panel ─────────────────────────────────────────────────── */
@@ -28,7 +31,10 @@ export function Page({
 	return (
 		<Tag
 			{...props}
-			className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6", className)}
+			className={cn(
+				"flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6",
+				className,
+			)}
 		/>
 	);
 }
@@ -52,13 +58,20 @@ export function PageHeader({
 	return (
 		<div
 			{...props}
-			className={cn("mb-5 flex flex-wrap items-center justify-between gap-3", className)}
+			className={cn(
+				"mb-5 flex flex-wrap items-center justify-between gap-3",
+				className,
+			)}
 		>
 			{(title || description) && (
 				<div className="min-w-0">
-					{title && <Heading className="text-lg font-semibold">{title}</Heading>}
+					{title && (
+						<Heading className="font-semibold text-lg">{title}</Heading>
+					)}
 					{description && (
-						<p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+						<p className="mt-0.5 text-muted-foreground text-sm">
+							{description}
+						</p>
 					)}
 				</div>
 			)}
@@ -94,9 +107,11 @@ export function Panel({
 			{(title || description || actions) && (
 				<div className="mb-4 flex flex-wrap items-start justify-between gap-2">
 					<div className="min-w-0">
-						{title && <h2 className="text-sm font-semibold">{title}</h2>}
+						{title && <h2 className="font-semibold text-sm">{title}</h2>}
 						{description && (
-							<p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+							<p className="mt-0.5 text-muted-foreground text-xs">
+								{description}
+							</p>
 						)}
 					</div>
 					{actions}
@@ -124,20 +139,14 @@ export function FieldLabel({ className, ...props }: ComponentProps<"label">) {
 		// biome-ignore lint/a11y/noLabelWithoutControl: htmlFor forwarded via ...props
 		<label
 			{...props}
-			className={cn(
-				"select-none text-sm font-medium leading-none",
-				className,
-			)}
+			className={cn("select-none font-medium text-sm leading-none", className)}
 		/>
 	);
 }
 
 export function FieldHint({ className, ...props }: ComponentProps<"p">) {
 	return (
-		<p
-			{...props}
-			className={cn("text-xs text-muted-foreground", className)}
-		/>
+		<p {...props} className={cn("text-muted-foreground text-xs", className)} />
 	);
 }
 
@@ -149,7 +158,7 @@ export function FieldError({ className, ...props }: ComponentProps<"p">) {
 		<p
 			{...props}
 			role="alert"
-			className={cn("text-xs text-danger", className)}
+			className={cn("text-danger text-xs", className)}
 		/>
 	);
 }
@@ -166,30 +175,48 @@ export function Toolbar({
 		<div
 			{...props}
 			className={cn(
-				"flex items-center gap-2 border-b border-border px-4 py-2",
+				"flex items-center gap-2 border-border border-b px-4 py-2",
 				className,
 			)}
 		>
 			{children}
-			{actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+			{actions && (
+				<div className="ml-auto flex items-center gap-2">{actions}</div>
+			)}
 		</div>
 	);
 }
 
-
 export function SearchInput({
 	className,
 	onClear,
+	onKeyDown,
 	...props
-}: ComponentProps<typeof MotionInput> & { onClear?: () => void }) {
-	const clearButton = onClear && props.value ? (
-		<button type="button" onClick={onClear} className="text-muted-foreground hover:text-foreground" aria-label="清空搜索">
-			<X className="size-3.5" />
-		</button>
-	) : undefined;
+}: ComponentProps<typeof MotionInput> & {
+	onClear?: () => void;
+}) {
+	const clearButton =
+		onClear && props.value ? (
+			<button
+				type="button"
+				onClick={onClear}
+				className="text-muted-foreground hover:text-foreground"
+				aria-label="清空搜索"
+			>
+				<X className="size-3.5" />
+			</button>
+		) : undefined;
 	return (
 		<MotionInput
+			type="search"
 			{...props}
+			onKeyDown={(e) => {
+				onKeyDown?.(e);
+				if (e.key === "Escape" && props.value && onClear) {
+					e.preventDefault();
+					onClear();
+				}
+			}}
 			leftIcon={<Search className="size-4 text-muted-foreground" />}
 			rightIcon={clearButton}
 			className={cn("max-w-xs", className)}
@@ -203,11 +230,18 @@ export const Textarea = forwardRef<
 	HTMLTextAreaElement,
 	ComponentProps<"textarea"> & { label?: string; description?: string }
 >(function Textarea({ className, label, description, id, ...props }, ref) {
-	const innerId = id || (label ? `textarea-${label.replace(/\s+/g, "-").toLowerCase()}` : undefined);
+	const innerId =
+		id ||
+		(label
+			? `textarea-${label.replace(/\s+/g, "-").toLowerCase()}`
+			: undefined);
 	return (
 		<div className="flex flex-col gap-1.5">
 			{label && (
-				<label htmlFor={innerId} className="select-none text-sm font-medium leading-none">
+				<label
+					htmlFor={innerId}
+					className="select-none font-medium text-sm leading-none"
+				>
 					{label}
 				</label>
 			)}
@@ -221,7 +255,7 @@ export const Textarea = forwardRef<
 				)}
 			/>
 			{description && (
-				<p className="text-xs text-muted-foreground">{description}</p>
+				<p className="text-muted-foreground text-xs">{description}</p>
 			)}
 		</div>
 	);

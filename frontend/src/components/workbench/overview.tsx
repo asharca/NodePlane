@@ -3,26 +3,31 @@ import {
 	ArrowRight,
 	CalendarClock,
 	Layers3,
+	Play,
 	Plus,
 	Radar,
 	RefreshCw,
 	ShieldCheck,
 } from "lucide-react";
-import { toast } from "@/lib/toast";
-import { Card } from "@/components/ui/card";
+import { useMemo } from "react";
 import { Page, PageHeader } from "@/components/layout-primitives";
 import { RequestError } from "@/components/request-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusDot } from "@/components/ui/status-dot";
+import { loadCheckOptions } from "@/lib/checkOptions";
 import { isApiError } from "@/lib/client";
 import type { checker, subscription } from "@/lib/client.gen";
 import {
 	groupDisplayName,
 	groupSourceLabel,
+	relativeTime,
 	summarizeGroups,
 } from "@/lib/group-view";
-import { useRefreshGatewayProviders } from "@/queries";
+import { toast } from "@/lib/toast";
+import { useRefreshGatewayProviders, useTriggerCheck } from "@/queries";
 
 export function WorkbenchOverview({
 	subs,
@@ -43,6 +48,50 @@ export function WorkbenchOverview({
 }) {
 	const stats = summarizeGroups(subs, latestJobs);
 	const refreshMut = useRefreshGatewayProviders();
+	const triggerMut = useTriggerCheck();
+
+	// Context-aware prioritization: running -> failed -> enabled -> paused
+	const prioritizedSubs = useMemo(() => {
+		const rank = (sub: subscription.Subscription) => {
+			const job = latestJobs[sub.id];
+			if (job?.status === "running" || job?.status === "queued") return 0;
+			if (job?.status === "failed") return 1;
+			if (sub.enabled) return 2;
+			return 3;
+		};
+		return [...subs].sort((a, b) => rank(a) - rank(b)).slice(0, 6);
+	}, [subs, latestJobs]);
+
+	function handleQuickCheck(
+		e: React.MouseEvent,
+		sub: subscription.Subscription,
+	) {
+		e.stopPropagation();
+		const opts = loadCheckOptions(sub.id);
+		triggerMut.mutate(
+			{ subscriptionId: sub.id, params: opts },
+			{
+				onSuccess: () => {
+					toast.success(`已为“${groupDisplayName(sub)}”启动检测`);
+					onSelect(sub.id);
+				},
+				onError: (err) => {
+					if (
+						isApiError(err) &&
+						(err.code === "failed_precondition" ||
+							err.status === 409 ||
+							err.status === 412)
+					) {
+						toast.info("该分组已有检测正在运行，正在跳转查看进度");
+						onSelect(sub.id);
+						return;
+					}
+					toast.error(isApiError(err) ? err.message : "启动检测失败");
+				},
+			},
+		);
+	}
+
 	return (
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-6xl lg:p-8">
@@ -87,38 +136,35 @@ export function WorkbenchOverview({
 				) : (
 					<div className="grid gap-4 sm:grid-cols-3">
 						<Card>
-							<p className="text-xs text-muted-foreground">节点分组</p>
-							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
+							<p className="text-muted-foreground text-xs">节点分组</p>
+							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
 								{stats.total}
 							</p>
-							<p className="mt-2 text-xs text-muted-foreground">
-								{stats.enabled} 个已启用 · {stats.total - stats.enabled} 个已暂停
+							<p className="mt-2 text-muted-foreground text-xs">
+								{stats.enabled} 个已启用 · {stats.total - stats.enabled}{" "}
+								个已暂停
 							</p>
 						</Card>
 						<Card>
-							<p className="text-xs text-muted-foreground">
-								进行中的检测
-							</p>
-							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
+							<p className="text-muted-foreground text-xs">进行中的检测</p>
+							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
 								{summaryError ? "—" : stats.running}
 							</p>
-							<p className="mt-2 text-xs text-muted-foreground">
+							<p className="mt-2 text-muted-foreground text-xs">
 								当前运行或排队中的检测任务
 							</p>
 						</Card>
 						<Card>
-							<p className="text-xs text-muted-foreground">
-								最近检测可用节点
-							</p>
-							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
+							<p className="text-muted-foreground text-xs">最近检测可用节点</p>
+							<p className="mt-3 font-semibold text-3xl tabular-nums tracking-tight">
 								{summaryError || !stats.completed ? "—" : stats.available}
-								<span className="ml-1 text-base font-normal text-muted-foreground">
+								<span className="ml-1 font-normal text-base text-muted-foreground">
 									{!summaryError && stats.completed > 0
 										? `/ ${stats.checked}`
 										: ""}
 								</span>
 							</p>
-							<p className="mt-2 text-xs text-muted-foreground">
+							<p className="mt-2 text-muted-foreground text-xs">
 								基于最近一次完整检测快照，非实时状态
 							</p>
 						</Card>
@@ -136,10 +182,10 @@ export function WorkbenchOverview({
 						<div className="mb-5 inline-flex size-12 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary">
 							<Layers3 className="size-6" />
 						</div>
-						<h2 className="text-xl font-semibold tracking-tight">
+						<h2 className="font-semibold text-xl tracking-tight">
 							汇集并管理您的节点
 						</h2>
-						<p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
+						<p className="mt-3 max-w-lg text-muted-foreground text-sm leading-7">
 							添加远程订阅地址或单个分享链接，一键发起检测即可查看节点可用性、延迟、下载吞吐与平台解锁详情。
 						</p>
 						<Button className="mt-6" onClick={onAdd}>
@@ -150,43 +196,109 @@ export function WorkbenchOverview({
 				) : (
 					!loading && (
 						<Card padded={false} className="overflow-hidden">
-							<div className="flex items-center justify-between border-b border-border px-5 py-4">
-								<h2 className="text-sm font-semibold">快速进入节点分组</h2>
-								<span className="text-xs text-muted-foreground">
-									显示 {Math.min(subs.length, 6)} 个
+							<div className="flex items-center justify-between border-border border-b px-5 py-4">
+								<div>
+									<h2 className="font-semibold text-sm">快速进入节点分组</h2>
+									<p className="mt-0.5 text-muted-foreground text-xs">
+										按运行中与异常优先展示，点击即可进入详情或直接测速
+									</p>
+								</div>
+								<span className="text-muted-foreground text-xs tabular-nums">
+									显示 {prioritizedSubs.length} / {subs.length} 个
 								</span>
 							</div>
 							<div className="divide-y divide-border">
-								{subs.slice(0, 6).map((sub) => (
-									<button
-										key={sub.id}
-										type="button"
-										onClick={() => onSelect(sub.id)}
-										className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-muted/40"
-									>
-										<span
-											aria-hidden="true"
-											className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground"
+								{prioritizedSubs.map((sub) => {
+									const latest = latestJobs[sub.id];
+									const running =
+										latest?.status === "running" || latest?.status === "queued";
+									const failed = latest?.status === "failed";
+									const tone =
+										!sub.enabled || !latest
+											? "neutral"
+											: running
+												? "info"
+												: failed
+													? "danger"
+													: "success";
+									const isStartingThis =
+										triggerMut.isPending &&
+										triggerMut.variables?.subscriptionId === sub.id;
+
+									return (
+										<div
+											key={sub.id}
+											className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/40"
 										>
-											<Layers3 className="size-4" />
-										</span>
-										<span className="min-w-0 flex-1">
-											<span className="block truncate text-sm font-medium">
-												{groupDisplayName(sub)}
-											</span>
-											<span className="mt-1 block truncate text-xs text-muted-foreground">
-												{groupSourceLabel(sub)}
-											</span>
-										</span>
-										<Badge tone={sub.enabled ? "success" : "neutral"}>
-											{sub.enabled ? "已启用" : "已暂停"}
-										</Badge>
-										<ArrowRight
-											aria-hidden="true"
-											className="size-4 shrink-0 text-muted-foreground"
-										/>
-									</button>
-								))}
+											<button
+												type="button"
+												onClick={() => onSelect(sub.id)}
+												className="flex min-w-0 flex-1 items-center gap-3 text-left"
+											>
+												<span
+													aria-hidden="true"
+													className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground"
+												>
+													<StatusDot tone={tone} pulse={running} />
+												</span>
+												<span className="min-w-0 flex-1">
+													<span className="block truncate font-medium text-sm">
+														{groupDisplayName(sub)}
+													</span>
+													<span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs">
+														<span className="truncate">
+															{groupSourceLabel(sub)}
+														</span>
+														{latest?.finished_at ? (
+															<span>· {relativeTime(latest.finished_at)}</span>
+														) : null}
+													</span>
+												</span>
+											</button>
+
+											<div className="flex shrink-0 items-center gap-2">
+												{running ? (
+													<Badge tone="info">检测中</Badge>
+												) : failed ? (
+													<Badge tone="danger">检测失败</Badge>
+												) : latest?.status === "completed" ? (
+													<Badge
+														tone={latest.available > 0 ? "success" : "warning"}
+													>
+														{latest.available}/{latest.total} 可用
+													</Badge>
+												) : (
+													<Badge tone={sub.enabled ? "neutral" : "neutral"}>
+														{sub.enabled ? "尚未检测" : "已暂停"}
+													</Badge>
+												)}
+
+												{sub.enabled && !running ? (
+													<Button
+														size="sm"
+														variant="outline"
+														loading={isStartingThis}
+														onClick={(e) => handleQuickCheck(e, sub)}
+														aria-label={`立即检测 ${groupDisplayName(sub)}`}
+														className="hidden h-7 px-2.5 text-xs sm:inline-flex"
+													>
+														<Play className="size-3" />
+														检测
+													</Button>
+												) : null}
+
+												<Button
+													size="icon-sm"
+													variant="ghost"
+													aria-label={`查看 ${groupDisplayName(sub)}`}
+													onClick={() => onSelect(sub.id)}
+												>
+													<ArrowRight className="size-4 text-muted-foreground" />
+												</Button>
+											</div>
+										</div>
+									);
+								})}
 							</div>
 						</Card>
 					)
@@ -219,14 +331,14 @@ export function WorkbenchOverview({
 								aria-hidden="true"
 								className="mb-3 size-5 text-muted-foreground"
 							/>
-							<h3 className="text-sm font-medium">{title}</h3>
-							<p className="mt-2 text-xs leading-6 text-muted-foreground">
+							<h3 className="font-medium text-sm">{title}</h3>
+							<p className="mt-2 text-muted-foreground text-xs leading-6">
 								{description}
 							</p>
 							{to && (
 								<Link
 									to={to}
-									className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary"
+									className="mt-3 inline-flex items-center gap-1 font-medium text-primary text-xs"
 								>
 									立即前往
 									<ArrowRight className="size-3" />

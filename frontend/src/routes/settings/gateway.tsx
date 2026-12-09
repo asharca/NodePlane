@@ -1,15 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FileCheck2, Info } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
 import {
 	Field,
 	FieldDescription,
 	FieldLabel,
+	Panel,
+	StatusBadge,
 } from "@/components/layout-primitives";
-import { Input } from "@/components/ui/input";
-import { Panel } from "@/components/layout-primitives";
-import { StatusBadge } from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -17,11 +15,15 @@ import {
 	AlertIcon,
 	AlertTitle,
 } from "@/components/motion/alert";
+import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-bar";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { useGatewayConfig, useUpdateGatewayConfig } from "@/queries";
 
 export const Route = createFileRoute("/settings/gateway")({
@@ -64,6 +66,49 @@ function GatewaySettingsPage() {
 		return <Skeleton className="h-64 w-full rounded-xl" />;
 	}
 
+	if (cfgQuery.isError && !cfgQuery.data) {
+		return (
+			<RequestError
+				compact
+				title="网关配置加载失败"
+				onRetry={() => void cfgQuery.refetch()}
+				retrying={cfgQuery.isFetching}
+			/>
+		);
+	}
+
+	const cfg = cfgQuery.data?.config;
+
+	const resetToSaved = () => {
+		if (!cfg) return;
+		setMihomoURL(cfg.mihomo_api_url);
+		setMihomoSecret("");
+		setClearSecret(false);
+		setAutoRefresh(cfg.auto_refresh_after_check);
+		setProvidersCSV(cfg.auto_refresh_providers.join(", "));
+		setClaudeGuard(cfg.claude_guard_enabled);
+		setClaudeGroup(cfg.claude_group_name);
+		setResGroup(cfg.residential_group_name);
+		setResNamesCSV(cfg.residential_proxy_names.join(", "));
+		setCelerityURL(cfg.celerity_panel_url);
+		setRetentionDays(String(cfg.traffic_retention_days));
+	};
+
+	const isDirty = Boolean(
+		cfg &&
+			(mihomoURL !== cfg.mihomo_api_url ||
+				Boolean(mihomoSecret.trim()) ||
+				clearSecret ||
+				autoRefresh !== cfg.auto_refresh_after_check ||
+				providersCSV !== cfg.auto_refresh_providers.join(", ") ||
+				claudeGuard !== cfg.claude_guard_enabled ||
+				claudeGroup !== cfg.claude_group_name ||
+				resGroup !== cfg.residential_group_name ||
+				resNamesCSV !== cfg.residential_proxy_names.join(", ") ||
+				celerityURL !== cfg.celerity_panel_url ||
+				retentionDays !== String(cfg.traffic_retention_days)),
+	);
+
 	const splitCSV = (raw: string) =>
 		raw
 			.split(",")
@@ -100,8 +145,6 @@ function GatewaySettingsPage() {
 		);
 	};
 
-	const cfg = cfgQuery.data?.config;
-
 	return (
 		<div className="space-y-5">
 			<Alert variant={cfg?.config_editable ? "success" : "info"}>
@@ -132,7 +175,9 @@ function GatewaySettingsPage() {
 			>
 				<div className="space-y-4">
 					<div className="flex items-center justify-between">
-						<span className="text-xs text-muted-foreground">Secret 凭据状态</span>
+						<span className="text-muted-foreground text-xs">
+							Secret 凭据状态
+						</span>
 						<StatusBadge
 							tone={cfg?.has_secret ? "success" : "neutral"}
 							label={cfg?.has_secret ? "已配置 Secret" : "未配置 Secret"}
@@ -157,13 +202,12 @@ function GatewaySettingsPage() {
 							/>
 						</Field>
 					</div>
-					<label className="flex items-center gap-2 text-xs text-muted-foreground">
-						<Checkbox
-							checked={clearSecret}
-							onCheckedChange={(v) => setClearSecret(Boolean(v))}
-						/>
-						清除已保存的 Secret
-					</label>
+					<Checkbox
+						checked={clearSecret}
+						onCheckedChange={(v) => setClearSecret(Boolean(v))}
+						label="清除已保存的 Secret"
+						className="text-muted-foreground text-xs"
+					/>
 				</div>
 			</Panel>
 
@@ -173,7 +217,7 @@ function GatewaySettingsPage() {
 			>
 				<div className="space-y-4">
 					<div className="flex items-center justify-between">
-						<span className="text-xs font-medium">启用自动刷新</span>
+						<span className="font-medium text-xs">启用自动刷新</span>
 						<Switch checked={autoRefresh} onCheckedChange={setAutoRefresh} />
 					</div>
 					<Field>
@@ -196,7 +240,7 @@ function GatewaySettingsPage() {
 			>
 				<div className="space-y-4">
 					<div className="flex items-center justify-between">
-						<span className="text-xs font-medium">启用双向住宅隔离守卫</span>
+						<span className="font-medium text-xs">启用双向住宅隔离守卫</span>
 						<Switch checked={claudeGuard} onCheckedChange={setClaudeGuard} />
 					</div>
 					<div className="grid gap-3 sm:grid-cols-2">
@@ -225,14 +269,7 @@ function GatewaySettingsPage() {
 				</div>
 			</Panel>
 
-			<Panel
-				title="流量采集与关联平台"
-				actions={
-					<Button loading={updateMut.isPending} onClick={handleSave}>
-						保存网关配置
-					</Button>
-				}
-			>
+			<Panel title="流量采集与关联平台">
 				<div className="grid gap-3 sm:grid-cols-2">
 					<Field>
 						<FieldLabel>流量日志保留天数</FieldLabel>
@@ -254,6 +291,26 @@ function GatewaySettingsPage() {
 					</Field>
 				</div>
 			</Panel>
+
+			<UnsavedChangesBar
+				dirty={isDirty}
+				saving={updateMut.isPending}
+				saveLabel="保存网关配置"
+				onReset={resetToSaved}
+				onSave={handleSave}
+			/>
+
+			{!isDirty && (
+				<div className="flex justify-end">
+					<Button
+						loading={updateMut.isPending}
+						disabled={!isDirty}
+						onClick={handleSave}
+					>
+						保存网关配置
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }
