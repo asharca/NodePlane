@@ -31,7 +31,7 @@ describe("node group navigation", () => {
 	it("searches groups and resets empty results", () => {
 		render(list());
 		fireEvent.change(
-			screen.getByRole("textbox", { name: "搜索节点分组" }),
+			screen.getByRole("searchbox", { name: "搜索节点分组" }),
 			{ target: { value: "missing" } },
 		);
 		expect(screen.getByText("没有匹配的分组")).toBeTruthy();
