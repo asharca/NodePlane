@@ -82,6 +82,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 
 	// Initial baseline sample immediately so first 30s tick captures exact delta.
 	pollHysteriaStatsOnce(ctx, s.hy2Tracker)
+	pollHysteriaClientIPsOnce(ctx)
 
 	for {
 		select {
@@ -90,6 +91,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 			return
 		case <-pollTicker.C:
 			pollHysteriaStatsOnce(ctx, s.hy2Tracker)
+			pollHysteriaClientIPsOnce(ctx)
 		case <-cleanupTicker.C:
 			_, _, days := loadActiveCollectorTarget(ctx)
 			_ = purgeExpiredProxyAccounts(ctx, days)

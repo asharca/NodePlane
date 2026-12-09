@@ -284,6 +284,21 @@ export function useGatewayProxyAccounts(
 	});
 }
 
+export function useGatewayProxyClientIPs(
+	params: gateway.ProxyClientIPsParams,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: queryKeys.gatewayProxyClientIPs({
+			Range: params.Range,
+			PublicOnly: params.PublicOnly,
+		}),
+		queryFn: () => client.gateway.ListProxyClientIPs(params),
+		enabled,
+		refetchInterval: enabled ? 15_000 : false,
+	});
+}
+
 export function useGatewayRelayEntries(enabled = true) {
 	return useQuery({
 		queryKey: queryKeys.gatewayRelayEntries(),

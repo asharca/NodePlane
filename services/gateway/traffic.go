@@ -207,6 +207,7 @@ type TrafficBreakdownRow struct {
 	Label         string `json:"label"`
 	DisplayName   string `json:"display_name,omitempty"`
 	Site          string `json:"site,omitempty"`
+	Detail        string `json:"detail,omitempty"`
 	UploadBytes   int64  `json:"upload_bytes"`
 	DownloadBytes int64  `json:"download_bytes"`
 	TotalBytes    int64  `json:"total_bytes"`
@@ -299,6 +300,18 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 				out[i].Site = a.Site
 			} else {
 				out[i].Site = inferSiteFromIP(out[i].Label)
+			}
+		}
+		// Attach proxy-account correlation details for Hysteria2 source IPs.
+		rngStr := "24h"
+		if rangeParams != nil && rangeParams.Range != "" {
+			rngStr = rangeParams.Range
+		}
+		detailSince, _ := resolveRange(rngStr)
+		detailMap := buildClientIPDetailMap(ctx, detailSince)
+		for i := range out {
+			if d, ok := detailMap[out[i].Label]; ok {
+				out[i].Detail = d
 			}
 		}
 	}

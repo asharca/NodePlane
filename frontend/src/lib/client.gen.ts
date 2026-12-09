@@ -882,6 +882,18 @@ export namespace checker {
 }
 
 export namespace gateway {
+    /**
+     * AccountClientIP holds a single observed client IP for a proxy account.
+     */
+    export interface AccountClientIP {
+        ip: string
+        "is_public": boolean
+        region: string
+        active: boolean
+        "active_conns": number
+        "last_seen_at": string
+    }
+
     export interface AddRuleParams {
         rule: EditableRule
         /**
@@ -1074,6 +1086,7 @@ export namespace gateway {
         instance: string
         account: string
         remark: string
+        "user_display_name": string
         enabled: boolean
         online: boolean
         "online_count": number
@@ -1084,6 +1097,7 @@ export namespace gateway {
         "cumulative_download_bytes": number
         "cumulative_total_bytes": number
         "last_active_at": string
+        "client_ips": AccountClientIP[]
     }
 
     export interface ProxyAccountsParams {
@@ -1103,6 +1117,36 @@ export namespace gateway {
         source: string
         "sources_status": ProxySourceStatus[]
         accounts: ProxyAccountItem[]
+    }
+
+    export interface ProxyClientIPRecord {
+        "client_ip": string
+        "is_public": boolean
+        region: string
+        source: string
+        account: string
+        "user_display_name": string
+        "user_remark": string
+        instances: string[]
+        active: boolean
+        "active_conns": number
+        "connect_count": number
+        "account_range_bytes": number
+        "first_seen_at": string
+        "last_seen_at": string
+    }
+
+    export interface ProxyClientIPsParams {
+        Range: string
+        PublicOnly: boolean
+    }
+
+    export interface ProxyClientIPsResponse {
+        range: string
+        "public_only": boolean
+        "online_public_ips": number
+        "active_users": number
+        records: ProxyClientIPRecord[]
     }
 
     export interface ProxyGroup {
@@ -1342,6 +1386,7 @@ export namespace gateway {
         label: string
         "display_name": string
         site: string
+        detail: string
         "upload_bytes": number
         "download_bytes": number
         "total_bytes": number
@@ -1511,6 +1556,7 @@ export namespace gateway {
             this.ListProviders = this.ListProviders.bind(this)
             this.ListProxies = this.ListProxies.bind(this)
             this.ListProxyAccounts = this.ListProxyAccounts.bind(this)
+            this.ListProxyClientIPs = this.ListProxyClientIPs.bind(this)
             this.ListRelayEntries = this.ListRelayEntries.bind(this)
             this.ListRuleProviders = this.ListRuleProviders.bind(this)
             this.ListRules = this.ListRules.bind(this)
@@ -1673,6 +1719,18 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/proxy-accounts`, undefined, {query})
             return await resp.json() as ProxyAccountsResponse
+        }
+
+        public async ListProxyClientIPs(params: ProxyClientIPsParams): Promise<ProxyClientIPsResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                "public_only": String(params.PublicOnly),
+                range:         params.Range,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/proxy-client-ips`, undefined, {query})
+            return await resp.json() as ProxyClientIPsResponse
         }
 
         public async ListRelayEntries(): Promise<RelayEntriesResponse> {

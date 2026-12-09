@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Filter, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import {
+	ArrowDown,
+	ArrowUp,
+	Filter,
+	Pencil,
+	RefreshCw,
+	Trash2,
+	X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
@@ -37,6 +45,7 @@ import {
 	useClearTraffic,
 	useGatewayDevices,
 	useGatewayProxyAccounts,
+	useGatewayProxyClientIPs,
 	useSyncDHCPDevices,
 	useTrafficBreakdown,
 	useTrafficSummary,
@@ -53,6 +62,7 @@ const DIMENSIONS = [
 	{ id: "rule_group", label: "业务策略组" },
 	{ id: "host", label: "目标域名" },
 	{ id: "source_ip", label: "来源设备 IP" },
+	{ id: "public_ips", label: "公网来源 IP" },
 	{ id: "process", label: "进程" },
 	{ id: "proxy_accounts", label: "远程代理账号" },
 ] as const;
@@ -64,6 +74,7 @@ const EMPTY_ROWS: gateway.TrafficBreakdownRow[] = [];
 const EMPTY_ACCOUNTS: gateway.ProxyAccountItem[] = [];
 const EMPTY_SOURCES: gateway.ProxySourceStatus[] = [];
 const EMPTY_DEVICES: gateway.DeviceAlias[] = [];
+const EMPTY_RECORDS: gateway.ProxyClientIPRecord[] = [];
 
 function formatTimeAgo(iso: string) {
 	if (!iso) return "—";
@@ -100,8 +111,11 @@ function formatBucketLabel(iso: string, longRange: boolean) {
 function TrafficPage() {
 	const [range, setRange] = useState<(typeof RANGES)[number]>("24h");
 	const [groupBy, setGroupBy] = useState<DimensionId>("outbound");
-	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(null);
+	const [aliasTarget, setAliasTarget] = useState<DeviceAliasTarget | null>(
+		null,
+	);
 	const [aliasOpen, setAliasOpen] = useState(false);
+	const [publicOnly, setPublicOnly] = useState(true);
 	const [filters, setFilters] = useState({
 		SourceIP: "",
 		Host: "",
@@ -117,22 +131,27 @@ function TrafficPage() {
 	};
 
 	const isProxyAccounts = groupBy === "proxy_accounts";
+	const isSpecialView = isProxyAccounts || groupBy === "public_ips";
 
 	const summaryQuery = useTrafficSummary(rangeParams);
 	const tsQuery = useTrafficTimeseries(rangeParams);
 	const breakdownQuery = useTrafficBreakdown(
 		{
 			...rangeParams,
-			GroupBy: isProxyAccounts ? "outbound" : groupBy,
+			GroupBy: isSpecialView ? "outbound" : groupBy,
 			Limit: 50,
 		},
-		!isProxyAccounts,
+		!isSpecialView,
 	);
 	const devicesQuery = useGatewayDevices(groupBy === "source_ip");
 	const syncDHCPMut = useSyncDHCPDevices();
 	const proxyAccountsQuery = useGatewayProxyAccounts(
 		{ Range: range, Source: "hysteria2" },
 		isProxyAccounts,
+	);
+	const proxyClientIPsQuery = useGatewayProxyClientIPs(
+		{ Range: range, PublicOnly: publicOnly },
+		groupBy === "public_ips",
 	);
 	const clearMut = useClearTraffic();
 
@@ -143,6 +162,7 @@ function TrafficPage() {
 	const sourcesStatus =
 		proxyAccountsQuery.data?.sources_status ?? EMPTY_SOURCES;
 	const devicesList = devicesQuery.data?.devices ?? EMPTY_DEVICES;
+	const clientIPRecords = proxyClientIPsQuery.data?.records ?? EMPTY_RECORDS;
 	const deviceMap = useMemo(() => {
 		const m = new Map<string, gateway.DeviceAlias>();
 		for (const d of devicesList) m.set(d.ip, d);
@@ -182,6 +202,8 @@ function TrafficPage() {
 				case "process":
 					return { ...prev, Process: prev.Process === label ? "" : label };
 				case "proxy_accounts":
+					return prev;
+				case "public_ips":
 					return prev;
 			}
 		});
@@ -252,24 +274,38 @@ function TrafficPage() {
 					const name = r.display_name || known?.display_name || r.label;
 					const site = r.site || known?.site || "";
 					return (
-						<div className="flex min-w-0 items-center justify-between gap-2">
-							<button
-								type="button"
-								className="min-w-0 flex-1 text-left hover:text-primary"
-								onClick={() => applyDrilldown(r.label)}
-							>
-								<div className="flex items-center gap-1.5">
-									<span className="truncate font-medium">{name}</span>
-									{site && (
-										<Badge tone="neutral" className="shrink-0 text-[10px]">
-											{site}
-										</Badge>
-									)}
-								</div>
-								<p className="truncate font-mono text-[11px] text-muted-foreground">
-									{r.label}
-								</p>
-							</button>
+						<div className="flex min-w-0 items-start justify-between gap-2">
+							<div className="min-w-0 flex-1">
+								<button
+									type="button"
+									className="w-full text-left hover:text-primary"
+									onClick={() => applyDrilldown(r.label)}
+								>
+									<div className="flex items-center gap-1.5">
+										<span className="truncate font-medium">{name}</span>
+										{site && (
+											<Badge tone="neutral" className="shrink-0 text-[10px]">
+												{site}
+											</Badge>
+										)}
+									</div>
+									<p className="truncate font-mono text-[11px] text-muted-foreground">
+										{r.label}
+									</p>
+								</button>
+								{r.detail && (
+									<button
+										type="button"
+										className="mt-0.5 text-left text-[10px] text-primary hover:underline"
+										onClick={(e) => {
+											e.stopPropagation();
+											setGroupBy("public_ips");
+										}}
+									>
+										{r.detail} → 查看公网来源
+									</button>
+								)}
+							</div>
 							<IconButton
 								label={`编辑 ${r.label} 备注`}
 								icon={<Pencil className="size-3.5" />}
@@ -292,11 +328,7 @@ function TrafficPage() {
 						Math.round((r.total_bytes / maxRowTotal) * 100),
 					);
 					return (
-						<Progress
-							label={`${r.label} 占比`}
-							value={pct}
-							showValue={false}
-						/>
+						<Progress label={`${r.label} 占比`} value={pct} showValue={false} />
 					);
 				},
 			},
@@ -317,7 +349,7 @@ function TrafficPage() {
 				align: "right",
 				width: "120px",
 				cell: (r) => (
-					<span className="tabular-nums text-muted-foreground">
+					<span className="text-muted-foreground tabular-nums">
 						{formatBytes(r.upload_bytes)}
 					</span>
 				),
@@ -352,13 +384,18 @@ function TrafficPage() {
 				cell: (a) => (
 					<div className="min-w-0">
 						<p className="truncate font-medium">
-							{a.account}
-							{a.remark ? (
-								<span className="ml-1.5 text-xs font-normal text-muted-foreground">
-									({a.remark})
-								</span>
-							) : null}
+							{a.user_display_name || a.account}
 						</p>
+						{a.user_display_name && a.user_display_name !== a.account ? (
+							<p className="truncate font-mono text-[11px] text-muted-foreground">
+								{a.account}
+								{a.remark ? ` · ${a.remark}` : ""}
+							</p>
+						) : a.remark ? (
+							<p className="truncate text-[11px] text-muted-foreground">
+								({a.remark})
+							</p>
+						) : null}
 						<p className="truncate text-[11px] text-muted-foreground">
 							{`Hysteria2 · ${a.instance}`}
 						</p>
@@ -419,7 +456,7 @@ function TrafficPage() {
 				align: "right",
 				width: "120px",
 				cell: (a) => (
-					<span className="tabular-nums text-muted-foreground">
+					<span className="text-muted-foreground tabular-nums">
 						{formatBytes(a.range_upload_bytes)}
 					</span>
 				),
@@ -443,13 +480,160 @@ function TrafficPage() {
 				align: "right",
 				width: "130px",
 				cell: (a) => (
-					<span className="text-xs tabular-nums text-muted-foreground">
+					<span className="text-muted-foreground text-xs tabular-nums">
 						{formatTimeAgo(a.last_active_at)}
 					</span>
 				),
 			},
+			{
+				key: "client_ips",
+				header: "公网来源 IP",
+				width: "240px",
+				cell: (a) => {
+					if (!a.client_ips || a.client_ips.length === 0) {
+						return <span className="text-muted-foreground">—</span>;
+					}
+					const shown = a.client_ips.slice(0, 2);
+					const extra = a.client_ips.length - 2;
+					return (
+						<div className="flex flex-col gap-0.5">
+							{shown.map((ip) => (
+								<div key={ip.ip} className="flex items-center gap-1">
+									<span className="font-mono text-xs">{ip.ip}</span>
+									{ip.active ? (
+										<span className="size-1.5 shrink-0 rounded-full bg-success" />
+									) : ip.region ? (
+										<span className="text-[10px] text-muted-foreground">
+											{ip.region}
+										</span>
+									) : null}
+								</div>
+							))}
+							{extra > 0 && (
+								<span className="text-muted-foreground text-xs">+{extra}</span>
+							)}
+						</div>
+					);
+				},
+			},
 		],
 		[maxAccountTotal, range],
+	);
+
+	const clientIPColumns = useMemo<TableColumn<gateway.ProxyClientIPRecord>[]>(
+		() => [
+			{
+				key: "client_ip",
+				header: "公网 IP / 归属地",
+				sortable: true,
+				width: "220px",
+				cell: (r) => (
+					<div className="min-w-0">
+						<div className="flex items-center gap-1.5">
+							<span className="font-mono text-sm">{r.client_ip}</span>
+							<Badge tone={r.is_public ? "info" : "neutral"}>
+								{r.is_public ? "公网" : "内网"}
+							</Badge>
+						</div>
+						<p className="truncate text-[11px] text-muted-foreground">
+							{r.region || "归属地识别中"}
+						</p>
+					</div>
+				),
+			},
+			{
+				key: "account",
+				header: "使用用户",
+				sortable: true,
+				width: "200px",
+				cell: (r) => (
+					<div className="min-w-0">
+						<p className="truncate font-bold">
+							{r.user_display_name || r.account}
+						</p>
+						{r.user_display_name && r.user_display_name !== r.account && (
+							<p className="truncate font-mono text-[11px] text-muted-foreground">
+								{r.account}
+								{r.user_remark ? ` · ${r.user_remark}` : ""}
+							</p>
+						)}
+					</div>
+				),
+			},
+			{
+				key: "instances",
+				header: "接入入口",
+				width: "200px",
+				cell: (r) => {
+					const shown = r.instances.slice(0, 2);
+					const extra = r.instances.length - 2;
+					return (
+						<div className="flex flex-wrap items-center gap-1">
+							{shown.map((inst) => (
+								<Badge key={inst} tone="neutral">
+									{inst}
+								</Badge>
+							))}
+							{extra > 0 && (
+								<span className="text-muted-foreground text-xs">+{extra}</span>
+							)}
+						</div>
+					);
+				},
+			},
+			{
+				key: "active",
+				header: "状态",
+				sortable: true,
+				width: "110px",
+				sortValue: (r) => (r.active ? 1 : 0),
+				cell: (r) => (
+					<StatusBadge
+						tone={r.active ? "success" : "neutral"}
+						label={
+							r.active
+								? r.active_conns > 1
+									? `在线 (${r.active_conns})`
+									: "在线"
+								: "离线"
+						}
+					/>
+				),
+			},
+			{
+				key: "connect_count",
+				header: "连接次数",
+				sortable: true,
+				align: "right",
+				width: "100px",
+				cell: (r) => <span className="tabular-nums">{r.connect_count}</span>,
+			},
+			{
+				key: "account_range_bytes",
+				header: `账号流量 (${range})`,
+				sortable: true,
+				align: "right",
+				width: "150px",
+				cell: (r) => (
+					<span className="font-medium tabular-nums">
+						{formatBytes(r.account_range_bytes)}
+					</span>
+				),
+			},
+			{
+				key: "last_seen_at",
+				header: "最后活跃",
+				sortable: true,
+				align: "right",
+				width: "130px",
+				cell: (r) => (
+					<span className="text-muted-foreground text-xs tabular-nums">
+						{formatTimeAgo(r.last_seen_at)}
+					</span>
+				),
+			},
+		],
+		[range],
 	);
 
 	return (
@@ -467,7 +651,11 @@ function TrafficPage() {
 							>
 								<TabsList aria-label="时间范围" wrapperClassName="w-auto">
 									{RANGES.map((r) => (
-										<TabsTrigger key={r} value={r} className="px-2.5 py-1 text-xs">
+										<TabsTrigger
+											key={r}
+											value={r}
+											className="px-2.5 py-1 text-xs"
+										>
 											{r}
 										</TabsTrigger>
 									))}
@@ -533,9 +721,9 @@ function TrafficPage() {
 
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<Card className="p-4">
-						<span className="text-xs text-muted-foreground">区间下载总量</span>
+						<span className="text-muted-foreground text-xs">区间下载总量</span>
 						<div className="mt-2 flex items-center justify-between gap-2">
-							<p className="flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
+							<p className="flex items-center gap-1.5 font-semibold text-2xl tabular-nums">
 								<ArrowDown className="size-4 text-primary" />
 								{formatBytes(summary?.download_bytes ?? 0)}
 							</p>
@@ -552,16 +740,16 @@ function TrafficPage() {
 								</div>
 							)}
 						</div>
-						<p className="mt-1 text-xs text-muted-foreground">
+						<p className="mt-1 text-muted-foreground text-xs">
 							采样命中{" "}
 							<NumberTicker value={summary?.conn_hits ?? 0} duration={0.5} /> 次
 						</p>
 					</Card>
 
 					<Card className="p-4">
-						<span className="text-xs text-muted-foreground">区间上传总量</span>
+						<span className="text-muted-foreground text-xs">区间上传总量</span>
 						<div className="mt-2 flex items-center justify-between gap-2">
-							<p className="flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
+							<p className="flex items-center gap-1.5 font-semibold text-2xl tabular-nums">
 								<ArrowUp className="size-4 text-muted-foreground" />
 								{formatBytes(summary?.upload_bytes ?? 0)}
 							</p>
@@ -578,7 +766,7 @@ function TrafficPage() {
 								</div>
 							)}
 						</div>
-						<p className="mt-1 text-xs text-muted-foreground">
+						<p className="mt-1 text-muted-foreground text-xs">
 							独立域名{" "}
 							<NumberTicker
 								value={summary?.distinct_hosts ?? 0}
@@ -589,21 +777,25 @@ function TrafficPage() {
 					</Card>
 
 					<Card className="p-4">
-						<span className="text-xs text-muted-foreground">Top 业务组 / 出站</span>
-						<p className="mt-2 truncate text-sm font-semibold">
+						<span className="text-muted-foreground text-xs">
+							Top 业务组 / 出站
+						</span>
+						<p className="mt-2 truncate font-semibold text-sm">
 							{summary?.top_rule_group || "—"}
 						</p>
-						<p className="mt-1 truncate text-xs text-muted-foreground">
+						<p className="mt-1 truncate text-muted-foreground text-xs">
 							主出站：{summary?.top_outbound || "—"}
 						</p>
 					</Card>
 
 					<Card className="p-4">
-						<span className="text-xs text-muted-foreground">存储占用与保留</span>
-						<p className="mt-2 text-2xl font-semibold tabular-nums">
+						<span className="text-muted-foreground text-xs">
+							存储占用与保留
+						</span>
+						<p className="mt-2 font-semibold text-2xl tabular-nums">
 							{(summary?.approx_table_mb ?? 0).toFixed(2)} MB
 						</p>
-						<p className="mt-1 text-xs text-muted-foreground">
+						<p className="mt-1 text-muted-foreground text-xs">
 							保留策略：最近 {summary?.retention_days ?? 14} 天
 						</p>
 					</Card>
@@ -634,7 +826,7 @@ function TrafficPage() {
 
 				<Panel
 					title="流量多维排行分析"
-					description="点击任意维度标签切换统计视角；「来源设备 IP」已自动同步路由器 DHCP 设备名，支持手动备注。"
+					description="点击任意维度标签切换统计视角；「来源设备 IP」已自动同步路由器 DHCP 设备名；「公网来源 IP」展示内网设备与远程代理公网来源 IP 及使用用户关联。"
 					actions={
 						groupBy === "source_ip" ? (
 							<Button
@@ -644,14 +836,20 @@ function TrafficPage() {
 								onClick={() =>
 									syncDHCPMut.mutate(undefined, {
 										onSuccess: (res) =>
-											toast.success(`已从路由器同步 ${res.total_synced} 条 DHCP 设备记录`),
+											toast.success(
+												`已从路由器同步 ${res.total_synced} 条 DHCP 设备记录`,
+											),
 										onError: (err) =>
-											toast.error(isApiError(err) ? err.message : "DHCP 同步失败"),
+											toast.error(
+												isApiError(err) ? err.message : "DHCP 同步失败",
+											),
 									})
 								}
 							>
 								<RefreshCw
-									className={syncDHCPMut.isPending ? "size-3.5 animate-spin" : "size-3.5"}
+									className={
+										syncDHCPMut.isPending ? "size-3.5 animate-spin" : "size-3.5"
+									}
 								/>
 								同步 DHCP
 							</Button>
@@ -678,13 +876,14 @@ function TrafficPage() {
 						{isProxyAccounts ? (
 							<>
 								{sourcesStatus.length > 0 && (
-									<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+									<div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
 										{sourcesStatus.map((s) => (
 											<Badge
 												key={s.source}
 												tone={s.available ? "success" : "warning"}
 											>
-												{s.label}：{s.detail || (s.available ? "正常" : "不可用")}
+												{s.label}：
+												{s.detail || (s.available ? "正常" : "不可用")}
 											</Badge>
 										))}
 									</div>
@@ -699,6 +898,34 @@ function TrafficPage() {
 									emptyState={<EmptyState title="暂无远程代理账号统计数据" />}
 								/>
 							</>
+						) : groupBy === "public_ips" ? (
+							<>
+								<div className="flex flex-wrap items-center gap-2">
+									<Badge tone="success">
+										在线公网 IP:{" "}
+										{proxyClientIPsQuery.data?.online_public_ips ?? 0}
+									</Badge>
+									<Badge tone="info">
+										活跃用户: {proxyClientIPsQuery.data?.active_users ?? 0}
+									</Badge>
+									<Button
+										variant={publicOnly ? "default" : "outline"}
+										size="sm"
+										onClick={() => setPublicOnly((v) => !v)}
+									>
+										仅看公网 IP
+									</Button>
+								</div>
+								<Table
+									data={clientIPRecords}
+									columns={clientIPColumns}
+									getRowId={(r) => `${r.source}:${r.account}:${r.client_ip}`}
+									loading={proxyClientIPsQuery.isLoading}
+									height={460}
+									rowHeight={60}
+									emptyState={<EmptyState title="暂无公网来源 IP 数据" />}
+								/>
+							</>
 						) : (
 							<Table
 								data={rows}
@@ -706,8 +933,10 @@ function TrafficPage() {
 								getRowId={(r) => r.label}
 								loading={breakdownQuery.isLoading}
 								height={460}
-								rowHeight={groupBy === "source_ip" ? 56 : 48}
-								emptyState={<EmptyState title="当前时间窗口内暂无采集到的流量数据" />}
+								rowHeight={groupBy === "source_ip" ? 64 : 48}
+								emptyState={
+									<EmptyState title="当前时间窗口内暂无采集到的流量数据" />
+								}
 							/>
 						)}
 					</div>

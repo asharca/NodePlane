@@ -296,9 +296,15 @@ func purgeExpiredProxyAccounts(ctx context.Context, retentionDays int) error {
 	if retentionDays <= 0 || db == nil {
 		return nil
 	}
-	_, err := db.Exec(ctx, `
+	if _, err := db.Exec(ctx, `
 		DELETE FROM proxy_account_minute_stats
 		WHERE bucket_ts < NOW() - make_interval(days => $1)
+	`, retentionDays); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `
+		DELETE FROM proxy_account_client_ips
+		WHERE active_conns = 0 AND last_seen_at < NOW() - make_interval(days => $1)
 	`, retentionDays)
 	return err
 }
@@ -317,21 +323,33 @@ type ProxySourceStatus struct {
 	Detail    string `json:"detail"`
 }
 
+// AccountClientIP holds a single observed client IP for a proxy account.
+type AccountClientIP struct {
+	IP          string `json:"ip"`
+	IsPublic    bool   `json:"is_public"`
+	Region      string `json:"region"`
+	Active      bool   `json:"active"`
+	ActiveConns int    `json:"active_conns"`
+	LastSeenAt  string `json:"last_seen_at"`
+}
+
 type ProxyAccountItem struct {
-	Source                string `json:"source"` // hysteria2
-	Instance              string `json:"instance"`
-	Account               string `json:"account"`
-	Remark                string `json:"remark"`
-	Enabled               bool   `json:"enabled"`
-	Online                bool   `json:"online"`
-	OnlineCount           int    `json:"online_count"`
-	RangeUploadBytes      int64  `json:"range_upload_bytes"`
-	RangeDownloadBytes    int64  `json:"range_download_bytes"`
-	RangeTotalBytes       int64  `json:"range_total_bytes"`
-	CumulativeUploadBytes int64  `json:"cumulative_upload_bytes"`
-	CumulativeDownBytes   int64  `json:"cumulative_download_bytes"`
-	CumulativeTotalBytes  int64  `json:"cumulative_total_bytes"`
-	LastActiveAt          string `json:"last_active_at"`
+	Source                string            `json:"source"` // hysteria2
+	Instance              string            `json:"instance"`
+	Account               string            `json:"account"`
+	Remark                string            `json:"remark"`
+	UserDisplayName       string            `json:"user_display_name,omitempty"`
+	Enabled               bool              `json:"enabled"`
+	Online                bool              `json:"online"`
+	OnlineCount           int               `json:"online_count"`
+	RangeUploadBytes      int64             `json:"range_upload_bytes"`
+	RangeDownloadBytes    int64             `json:"range_download_bytes"`
+	RangeTotalBytes       int64             `json:"range_total_bytes"`
+	CumulativeUploadBytes int64             `json:"cumulative_upload_bytes"`
+	CumulativeDownBytes   int64             `json:"cumulative_download_bytes"`
+	CumulativeTotalBytes  int64             `json:"cumulative_total_bytes"`
+	LastActiveAt          string            `json:"last_active_at"`
+	ClientIPs             []AccountClientIP `json:"client_ips,omitempty"`
 }
 
 type ProxyAccountsResponse struct {
@@ -341,8 +359,55 @@ type ProxyAccountsResponse struct {
 	Accounts      []ProxyAccountItem  `json:"accounts"`
 }
 
+// loadProxyAccountClientIPs returns a map from (instance, account) to their
+// top-5 client IPs ordered by activity, using a single window function query.
+func loadProxyAccountClientIPs(ctx context.Context) map[hy2UserKey][]AccountClientIP {
+	result := make(map[hy2UserKey][]AccountClientIP)
+	if db == nil {
+		return result
+	}
+	rows, err := db.Query(ctx, `
+		WITH ranked AS (
+			SELECT instance, account, client_ip, ip_region, active_conns, last_seen_at,
+			       ROW_NUMBER() OVER (
+			           PARTITION BY instance, account
+			           ORDER BY (active_conns > 0) DESC, last_seen_at DESC
+			       ) AS rn
+			FROM proxy_account_client_ips
+			WHERE source = 'hysteria2'
+		)
+		SELECT instance, account, client_ip, ip_region, active_conns, last_seen_at
+		FROM ranked
+		WHERE rn <= 5
+		ORDER BY instance, account, (active_conns > 0) DESC, last_seen_at DESC
+	`)
+	if err != nil {
+		return result
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var inst, acc, ip, region string
+		var activeConns int
+		var lastSeen time.Time
+		if err := rows.Scan(&inst, &acc, &ip, &region, &activeConns, &lastSeen); err != nil {
+			continue
+		}
+		k := hy2UserKey{Instance: inst, Account: acc}
+		result[k] = append(result[k], AccountClientIP{
+			IP:          ip,
+			IsPublic:    isPublicClientIP(ip),
+			Region:      region,
+			Active:      activeConns > 0,
+			ActiveConns: activeConns,
+			LastSeenAt:  lastSeen.UTC().Format(time.RFC3339),
+		})
+	}
+	return result
+}
+
+
 func queryHysteriaAccounts(ctx context.Context, since time.Time, tracker *hysteriaStatsTracker) ([]ProxyAccountItem, ProxySourceStatus) {
-	status := ProxySourceStatus{Source: "hysteria2", Label: "Hysteria2 (10.0.10.2)"}
+	status := ProxySourceStatus{Source: "hysteria2", Label: "Hysteria2 远程入口"}
 	endpoints, _ := loadHysteriaStatsConfig()
 
 	type hy2Agg struct {
@@ -440,6 +505,20 @@ func queryHysteriaAccounts(ctx context.Context, since time.Time, tracker *hyster
 			CumulativeTotalBytes:  a.cumUp + a.cumDown,
 			LastActiveAt:          lastStr,
 		})
+	}
+
+	// --- Enrich with user display names and recent client IPs ---
+	userMap := loadAccountUserMap(ctx)
+	clientIPsMap := loadProxyAccountClientIPs(ctx)
+	for i := range out {
+		k := hy2UserKey{Instance: out[i].Instance, Account: out[i].Account}
+		if info, ok := userMap[out[i].Account]; ok {
+			out[i].UserDisplayName = info.DisplayName
+			if out[i].Remark == "" {
+				out[i].Remark = info.Remark
+			}
+		}
+		out[i].ClientIPs = clientIPsMap[k]
 	}
 
 	if len(endpoints) == 0 && len(out) == 0 {
