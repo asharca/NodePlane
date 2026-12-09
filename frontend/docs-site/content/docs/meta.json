@@ -1,4 +1,4 @@
 {
   "title": "NodePlane 使用文档",
-  "pages": ["---使用指南---", "guides", "---管理员与运维---", "admin", "---架构与排查---", "architecture"]
+  "pages": ["guides", "admin", "architecture"]
 }

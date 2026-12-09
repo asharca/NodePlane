@@ -12,6 +12,9 @@ export const metadata: Metadata = {
   },
   description:
     "面向人和智源办公网的自助准入审批、全网网站访问分析、节点调度与分流规则使用指南。",
+  icons: {
+    icon: "/favicon.svg",
+  },
 };
 
 export default function RootLayout({

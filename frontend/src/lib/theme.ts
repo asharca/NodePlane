@@ -8,12 +8,19 @@
  */
 
 import { useTheme as useNextTheme } from "next-themes";
+import { useEffect, useState } from "react";
 
 export type Theme = "light" | "dark";
 
 export function useTheme(): { theme: Theme; toggle: () => void } {
 	const { resolvedTheme, setTheme } = useNextTheme();
-	const theme: Theme = resolvedTheme === "dark" ? "dark" : "light";
+	const [mounted, setMounted] = useState(false);
+
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+
+	const theme: Theme = mounted && resolvedTheme === "dark" ? "dark" : "light";
 
 	return {
 		theme,

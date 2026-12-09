@@ -32,6 +32,12 @@ export function DocsShell({
           "Light(theme switcher)(aria-label)": "浅色",
           "Dark(theme switcher)(aria-label)": "深色",
           "System(theme switcher)(aria-label)": "跟随系统",
+          "Copy Markdown(page actions)": "复制 Markdown",
+          "Copied Markdown(page actions)": "已复制 Markdown",
+          "Copy Text(code block)(aria-label)": "复制代码",
+          "Copied Text(code block)(aria-label)": "已复制代码",
+          "Table of Contents(inline table of contents)": "本页目录",
+          "No Headings(table of contents)": "本页无标题",
         },
       }}
       search={{
