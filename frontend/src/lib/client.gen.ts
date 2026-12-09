@@ -124,6 +124,7 @@ export namespace auth {
         "provider_name": string
         "allow_password_login": boolean
         "allow_registration": boolean
+        "allow_employee_portal": boolean
     }
 
     export interface ChangePasswordParams {
@@ -139,6 +140,7 @@ export namespace auth {
     export interface ExchangeOIDCResponse {
         token: string
         "user_id": string
+        role: string
         "logout_url": string
     }
 
@@ -151,6 +153,7 @@ export namespace auth {
     export interface LoginResponse {
         token: string
         "user_id": string
+        role: string
     }
 
     export interface LogoutURLParams {
@@ -942,6 +945,48 @@ export namespace gateway {
         "close_matching_connections": boolean
     }
 
+    export interface AdminOverseasOverviewResponse {
+        stats: AdminOverviewStats
+        "pending_requests": OverseaAccessRequest[]
+        "recent_requests": OverseaAccessRequest[]
+        grants: OverseaAccessGrant[]
+        "audit_logs": OverseaAuditLog[]
+    }
+
+    export interface AdminOverviewStats {
+        "pending_count": number
+        "active_count": number
+        "total_grants": number
+        "failed_syncs": number
+        "ros_ready": boolean
+    }
+
+    export interface AdminReviewRequestParams {
+        approve: boolean
+        duration: string
+        note: string
+    }
+
+    export interface AdminSyncROSResponse {
+        reconciled: number
+        expired: number
+        errors: number
+    }
+
+    export interface AdminUpsertGrantParams {
+        "device_ip": string
+        duration: string
+        enabled: boolean
+        "user_name": string
+        note: string
+    }
+
+    export interface ApplyOverseasParams {
+        "device_ip": string
+        duration: string
+        reason: string
+    }
+
     export interface AvailableNodeItem {
         name: string
         "raw_name": string
@@ -1053,10 +1098,21 @@ export namespace gateway {
         remark: string
     }
 
+    export interface DetectedDeviceInfo {
+        ip: string
+        "is_office_lan": boolean
+        site: string
+        "router_device": string
+        "device_name": string
+        "mac_address": string
+    }
+
     export interface DeviceAlias {
         ip: string
         "display_name": string
         "custom_name": string
+        "owner_user_id": string
+        "owner_display_name": string
         "dhcp_hostname": string
         "router_comment": string
         "mac_address": string
@@ -1157,6 +1213,80 @@ export namespace gateway {
         items: LiveActivityItem[]
         "sources_status": ProxySourceStatus[]
         "updated_at": string
+    }
+
+    export interface OverseaAccessGrant {
+        id: string
+        "user_id": string
+        username: string
+        "user_display_name": string
+        "user_email": string
+        "device_ip": string
+        "mac_address": string
+        site: string
+        "router_device": string
+        "grant_mode": string
+        enabled: boolean
+        revoked: boolean
+        "expires_at": string
+        "session_expires_at": string
+        "approved_by": string
+        "approved_by_name": string
+        "approval_note": string
+        "ros_synced": boolean
+        "ros_sync_error": string
+        "ros_synced_at": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface OverseaAccessRequest {
+        id: string
+        "user_id": string
+        username: string
+        "user_display_name": string
+        "user_email": string
+        "device_ip": string
+        "mac_address": string
+        site: string
+        "router_device": string
+        "requested_duration": string
+        reason: string
+        status: string
+        "reviewed_by": string
+        "reviewed_by_name": string
+        "review_note": string
+        "reviewed_at": string
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface OverseaAuditLog {
+        id: number
+        "actor_user_id": string
+        "actor_name": string
+        action: string
+        "device_ip": string
+        "router_device": string
+        detail: string
+        "created_at": string
+    }
+
+    export interface PortalMeResponse {
+        user: PortalUserInfo
+        "detected_device": DetectedDeviceInfo
+        "current_grant": OverseaAccessGrant
+        "pending_request": OverseaAccessRequest
+        "my_grants": OverseaAccessGrant[]
+        "my_requests": OverseaAccessRequest[]
+    }
+
+    export interface PortalUserInfo {
+        "user_id": string
+        username: string
+        "display_name": string
+        email: string
+        role: string
     }
 
     export interface ProviderSummary {
@@ -1473,6 +1603,12 @@ export namespace gateway {
         "delay_ms": number
     }
 
+    export interface ToggleOverseasParams {
+        "device_ip": string
+        enabled: boolean
+        duration: string
+    }
+
     export interface TrafficBreakdownParams {
         Range: string
         /**
@@ -1649,6 +1785,13 @@ export namespace gateway {
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
             this.AddRule = this.AddRule.bind(this)
+            this.AdminListOverseasOverview = this.AdminListOverseasOverview.bind(this)
+            this.AdminReviewOverseasRequest = this.AdminReviewOverseasRequest.bind(this)
+            this.AdminRevokeOverseasGrant = this.AdminRevokeOverseasGrant.bind(this)
+            this.AdminSyncOverseasROS = this.AdminSyncOverseasROS.bind(this)
+            this.AdminUpsertOverseasGrant = this.AdminUpsertOverseasGrant.bind(this)
+            this.ApplyOverseasAccess = this.ApplyOverseasAccess.bind(this)
+            this.CancelOverseasRequest = this.CancelOverseasRequest.bind(this)
             this.ClearTraffic = this.ClearTraffic.bind(this)
             this.CloseAllConnections = this.CloseAllConnections.bind(this)
             this.CloseConnection = this.CloseConnection.bind(this)
@@ -1658,6 +1801,7 @@ export namespace gateway {
             this.DeleteUserShare = this.DeleteUserShare.bind(this)
             this.GetConfig = this.GetConfig.bind(this)
             this.GetLiveActivity = this.GetLiveActivity.bind(this)
+            this.GetPortalMe = this.GetPortalMe.bind(this)
             this.GetStatus = this.GetStatus.bind(this)
             this.GetTrafficActorDetail = this.GetTrafficActorDetail.bind(this)
             this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
@@ -1687,6 +1831,7 @@ export namespace gateway {
             this.SyncCelerityUsers = this.SyncCelerityUsers.bind(this)
             this.SyncDHCPDevices = this.SyncDHCPDevices.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
+            this.ToggleOverseasAccess = this.ToggleOverseasAccess.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
             this.UpdateRelayEntry = this.UpdateRelayEntry.bind(this)
             this.UpdateUserShare = this.UpdateUserShare.bind(this)
@@ -1697,6 +1842,48 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/rules/add`, JSON.stringify(params))
             return await resp.json() as RulesMutationResponse
+        }
+
+        public async AdminListOverseasOverview(): Promise<AdminOverseasOverviewResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/portal/admin/overview`)
+            return await resp.json() as AdminOverseasOverviewResponse
+        }
+
+        public async AdminReviewOverseasRequest(id: string, params: AdminReviewRequestParams): Promise<OverseaAccessRequest> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/admin/requests/${encodeURIComponent(id)}/review`, JSON.stringify(params))
+            return await resp.json() as OverseaAccessRequest
+        }
+
+        public async AdminRevokeOverseasGrant(id: string): Promise<OverseaAccessGrant> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/admin/grants/${encodeURIComponent(id)}/revoke`)
+            return await resp.json() as OverseaAccessGrant
+        }
+
+        public async AdminSyncOverseasROS(): Promise<AdminSyncROSResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/admin/sync`)
+            return await resp.json() as AdminSyncROSResponse
+        }
+
+        public async AdminUpsertOverseasGrant(params: AdminUpsertGrantParams): Promise<OverseaAccessGrant> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/admin/grants`, JSON.stringify(params))
+            return await resp.json() as OverseaAccessGrant
+        }
+
+        public async ApplyOverseasAccess(params: ApplyOverseasParams): Promise<OverseaAccessRequest> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/apply`, JSON.stringify(params))
+            return await resp.json() as OverseaAccessRequest
+        }
+
+        public async CancelOverseasRequest(id: string): Promise<OverseaAccessRequest> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/requests/${encodeURIComponent(id)}/cancel`)
+            return await resp.json() as OverseaAccessRequest
         }
 
         public async ClearTraffic(): Promise<void> {
@@ -1749,6 +1936,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/live`, undefined, {query})
             return await resp.json() as LiveActivityResponse
+        }
+
+        public async GetPortalMe(): Promise<PortalMeResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/portal/me`)
+            return await resp.json() as PortalMeResponse
         }
 
         public async GetStatus(): Promise<StatusResponse> {
@@ -1985,6 +2178,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/proxies/${encodeURIComponent(name)}/delay`, JSON.stringify(params))
             return await resp.json() as TestDelayResponse
+        }
+
+        public async ToggleOverseasAccess(params: ToggleOverseasParams): Promise<OverseaAccessGrant> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/toggle`, JSON.stringify(params))
+            return await resp.json() as OverseaAccessGrant
         }
 
         public async UpdateConfig(params: UpdateConfigParams): Promise<GetConfigResponse> {

@@ -78,6 +78,7 @@ type LoginParams struct {
 type LoginResponse struct {
 	Token  string `json:"token"`
 	UserID string `json:"user_id"`
+	Role   string `json:"role"`
 }
 
 //encore:api public method=POST path=/auth/login
@@ -86,10 +87,10 @@ func Login(ctx context.Context, p *LoginParams) (*LoginResponse, error) {
 	if cfg.enabled() && !cfg.AllowPasswordLogin {
 		return nil, errs.B().Code(errs.PermissionDenied).Msg("password login is disabled; sign in with SSO").Err()
 	}
-	var id, hash string
+	var id, hash, role string
 	err := db.QueryRow(ctx, `
-		SELECT id, password_hash FROM users WHERE username = $1
-	`, p.Username).Scan(&id, &hash)
+		SELECT id, password_hash, COALESCE(NULLIF(role, ''), 'user') FROM users WHERE username = $1
+	`, p.Username).Scan(&id, &hash, &role)
 	if err != nil {
 		return nil, errs.B().Code(errs.Unauthenticated).Msg("invalid username or password").Err()
 	}
@@ -104,7 +105,7 @@ func Login(ctx context.Context, p *LoginParams) (*LoginResponse, error) {
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("failed to generate token").Err()
 	}
-	return &LoginResponse{Token: token, UserID: id}, nil
+	return &LoginResponse{Token: token, UserID: id, Role: role}, nil
 }
 
 type MeResponse struct {

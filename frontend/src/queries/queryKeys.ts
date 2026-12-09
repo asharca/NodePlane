@@ -51,4 +51,7 @@ export const queryKeys = {
 		["gateway", "traffic", "actors", params] as const,
 	trafficActorDetail: (kind: string, key: string, range: string) =>
 		["gateway", "traffic", "actor-detail", kind, key, range] as const,
+	portalMe: () => ["gateway", "portal", "me"] as const,
+	adminOverseasOverview: () =>
+		["gateway", "portal", "admin", "overview"] as const,
 };

@@ -34,7 +34,7 @@ func initService() (*Service, error) {
 	runtime = rt
 	svcMu.Unlock()
 
-	rt.wg.Add(4)
+	rt.wg.Add(5)
 	go func() {
 		defer rt.wg.Done()
 		rt.runCollector(ctx)
@@ -50,6 +50,10 @@ func initService() (*Service, error) {
 	go func() {
 		defer rt.wg.Done()
 		rt.runClaudeBreakerLoop(ctx)
+	}()
+	go func() {
+		defer rt.wg.Done()
+		runOverseaPortalReconcileLoop(ctx)
 	}()
 	return &Service{}, nil
 }
@@ -84,6 +88,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 	pollHysteriaStatsOnce(ctx, s.hy2Tracker)
 	pollHysteriaClientIPsOnce(ctx)
 	pollHysteriaActivityBucketsOnce(ctx)
+	pollSmartDNSBucketsOnce(ctx)
 
 	for {
 		select {
@@ -94,6 +99,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 			pollHysteriaStatsOnce(ctx, s.hy2Tracker)
 			pollHysteriaClientIPsOnce(ctx)
 			pollHysteriaActivityBucketsOnce(ctx)
+			pollSmartDNSBucketsOnce(ctx)
 		case <-cleanupTicker.C:
 			_, _, days := loadActiveCollectorTarget(ctx)
 			_ = purgeExpiredProxyAccounts(ctx, days)

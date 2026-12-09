@@ -15,7 +15,7 @@ import (
 )
 
 func resultsCtx(userID string) context.Context {
-	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID})
+	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID, Role: "admin"})
 	return context.Background()
 }
 

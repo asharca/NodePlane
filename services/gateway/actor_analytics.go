@@ -469,6 +469,19 @@ func fetchLiveActivity(ctx context.Context, userID string) *LiveActivityResponse
 		}()
 	}
 
+	// 3. SmartDNS LAN live activity
+	if loadSmartDNSEndpoint() != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			items, st := fetchSmartDNSLive(ctx, infraIPs, deviceMap)
+			mu.Lock()
+			allItems = append(allItems, items...)
+			statuses = append(statuses, st)
+			mu.Unlock()
+		}()
+	}
+
 	wg.Wait()
 
 	// Merge by (actor_kind, actor_key, host).
@@ -517,7 +530,23 @@ func mergeActivityItems(items []LiveActivityItem) []LiveActivityItem {
 		if it.LastSeenAt != "" && it.LastSeenAt > v.item.LastSeenAt {
 			v.item.LastSeenAt = it.LastSeenAt
 		}
-		// Keep primary outbound/rule_group/source_ip from the first entry.
+		// Promote Mihomo connection metadata (outbound/rule_group/port) over DNS-only entries.
+		if v.item.Outbound == "" && it.Outbound != "" {
+			v.item.Outbound = it.Outbound
+			v.item.RuleGroup = it.RuleGroup
+			if it.Network != "" {
+				v.item.Network = it.Network
+			}
+			if it.Port != "" {
+				v.item.Port = it.Port
+			}
+			if it.Brand != "" {
+				v.item.Brand = it.Brand
+			}
+			if it.Category != "" {
+				v.item.Category = it.Category
+			}
+		}
 	}
 
 	out := make([]LiveActivityItem, 0, len(keys))
@@ -713,6 +742,36 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					a.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
 				}
 				rows.Close()
+			}
+
+			// Merge LAN DNS actors from lan_dns_host_minute_stats (covers domestic-only devices).
+			dnsRows, err := db.Query(ctx, `
+				SELECT client_ip,
+					COALESCE(SUM(hits), 0),
+					MAX(bucket_ts)
+				FROM lan_dns_host_minute_stats
+				WHERE bucket_ts >= $1
+				GROUP BY client_ip
+			`, since)
+			if err == nil {
+				for dnsRows.Next() {
+					var ip string
+					var hits int64
+					var lastTS time.Time
+					if err := dnsRows.Scan(&ip, &hits, &lastTS); err != nil {
+						continue
+					}
+					ip = strings.TrimSpace(ip)
+					if ip == "" || infraIPs[ip] {
+						continue
+					}
+					a := addActor(ActorKindLAN, ip)
+					a.RangeHits += hits
+					if lt := lastTS.UTC().Format(time.RFC3339); lt > a.LastActiveAt {
+						a.LastActiveAt = lt
+					}
+				}
+				dnsRows.Close()
 			}
 		}
 
@@ -921,28 +980,85 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 }
 
 func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []string {
+	type catStat struct {
+		bytes int64
+		hits  int64
+	}
+	stats := make(map[string]*catStat)
+	addStat := func(cat string, b, h int64) {
+		cs := stats[cat]
+		if cs == nil {
+			cs = &catStat{}
+			stats[cat] = cs
+		}
+		cs.bytes += b
+		cs.hits += h
+	}
+	hasZeroByteHits := false
+
 	rows, err := db.Query(ctx, `
-		SELECT host, outbound, rule_group, SUM(upload_bytes + download_bytes) AS bytes
+		SELECT host, outbound, rule_group, SUM(upload_bytes + download_bytes) AS bytes, COALESCE(SUM(conn_hits), 0) AS hits
 		FROM traffic_minute_stats
 		WHERE source_ip = $1 AND bucket_ts >= $2
 		GROUP BY host, outbound, rule_group
-		ORDER BY bytes DESC
+		ORDER BY bytes DESC, hits DESC
 		LIMIT 50
 	`, ip, since)
-	if err != nil {
+	if err == nil {
+		for rows.Next() {
+			var host, outbound, rg string
+			var b, h int64
+			if rows.Scan(&host, &outbound, &rg, &b, &h) == nil {
+				_, cat := classifySite(host, outbound, rg)
+				addStat(cat, b, h)
+				if b == 0 && h > 0 {
+					hasZeroByteHits = true
+				}
+			}
+		}
+		rows.Close()
+	}
+
+	dnsRows, err := db.Query(ctx, `
+		SELECT host, COALESCE(SUM(hits), 0) AS hits
+		FROM lan_dns_host_minute_stats
+		WHERE client_ip = $1 AND bucket_ts >= $2
+		GROUP BY host
+		ORDER BY hits DESC
+		LIMIT 100
+	`, ip, since)
+	if err == nil {
+		for dnsRows.Next() {
+			var host string
+			var h int64
+			if dnsRows.Scan(&host, &h) == nil {
+				_, cat := classifySite(host, "国内直连", "DNS")
+				addStat(cat, 0, h)
+				if h > 0 {
+					hasZeroByteHits = true
+				}
+			}
+		}
+		dnsRows.Close()
+	}
+
+	if len(stats) == 0 {
 		return []string{}
 	}
-	defer rows.Close()
-	catBytes := make(map[string]int64)
-	for rows.Next() {
-		var host, outbound, rg string
-		var b int64
-		if rows.Scan(&host, &outbound, &rg, &b) == nil {
-			_, cat := classifySite(host, outbound, rg)
-			catBytes[cat] += b
+	scores := make(map[string]int64, len(stats))
+	var totalBytes int64
+	for _, st := range stats {
+		totalBytes += st.bytes
+	}
+	useBytes := totalBytes > 0 && !hasZeroByteHits
+	for cat, st := range stats {
+		if useBytes {
+			scores[cat] = st.bytes
+		} else {
+			scores[cat] = st.hits
 		}
 	}
-	return topNCategories(catBytes, 3)
+	return topNCategories(scores, 3)
 }
 
 func queryProxyTopCategories(ctx context.Context, account string, since time.Time) []string {
@@ -1098,7 +1214,17 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
 	}
 
-	// Top sites with dominant outbound/rule_group per host.
+	// Top sites combining Mihomo (traffic_minute_stats) and SmartDNS (lan_dns_host_minute_stats).
+	type hostAgg struct {
+		up, down, hits int64
+		lastTS         string
+		outbound       string
+		ruleGroup      string
+		bestBytes      int64
+	}
+	hostMap := make(map[string]*hostAgg)
+	var hostOrder []string
+
 	rows, err := db.Query(ctx, `
 		SELECT host, outbound, rule_group,
 			SUM(upload_bytes) AS up, SUM(download_bytes) AS down,
@@ -1109,16 +1235,6 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		ORDER BY (SUM(upload_bytes) + SUM(download_bytes)) DESC, SUM(conn_hits) DESC
 	`, ip, since)
 	if err == nil {
-		// Aggregate per host, picking dominant outbound/rule_group by bytes.
-		type hostAgg struct {
-			up, down, hits int64
-			lastTS         string
-			outbound       string
-			ruleGroup      string
-			bestBytes      int64
-		}
-		hostMap := make(map[string]*hostAgg)
-		var hostOrder []string
 		for rows.Next() {
 			var host, outbound, rg string
 			var up, down, hits int64
@@ -1147,25 +1263,114 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			}
 		}
 		rows.Close()
+	}
 
-		// Now build TopSites sorted by total bytes desc.
-		type sortItem struct {
-			host  string
-			total int64
+	dnsRows, err := db.Query(ctx, `
+		SELECT host, COALESCE(SUM(hits), 0), MAX(bucket_ts)
+		FROM lan_dns_host_minute_stats
+		WHERE client_ip = $1 AND bucket_ts >= $2
+		GROUP BY host
+		ORDER BY SUM(hits) DESC
+		LIMIT 300
+	`, ip, since)
+	if err == nil {
+		for dnsRows.Next() {
+			var host string
+			var dnsHits int64
+			var dnsTS time.Time
+			if dnsRows.Scan(&host, &dnsHits, &dnsTS) != nil {
+				continue
+			}
+			lt := dnsTS.UTC().Format(time.RFC3339)
+			if lt > resp.Actor.LastActiveAt {
+				resp.Actor.LastActiveAt = lt
+			}
+			ha, ok := hostMap[host]
+			if ok {
+				if dnsHits > ha.hits {
+					ha.hits = dnsHits
+				}
+				if lt > ha.lastTS {
+					ha.lastTS = lt
+				}
+			} else {
+				hostMap[host] = &hostAgg{
+					hits:      dnsHits,
+					lastTS:    lt,
+					outbound:  "国内直连",
+					ruleGroup: "DNS",
+				}
+				hostOrder = append(hostOrder, host)
+			}
 		}
-		sortList := make([]sortItem, 0, len(hostOrder))
-		for _, h := range hostOrder {
-			ha := hostMap[h]
-			sortList = append(sortList, sortItem{h, ha.up + ha.down})
-		}
-		sort.Slice(sortList, func(i, j int) bool { return sortList[i].total > sortList[j].total })
+		dnsRows.Close()
+	}
 
-		limit := 200
-		if len(sortList) < limit {
-			limit = len(sortList)
+	var totalHits int64
+	for _, ha := range hostMap {
+		totalHits += ha.hits
+	}
+	if totalHits > resp.Actor.RangeHits {
+		resp.Actor.RangeHits = totalHits
+	}
+
+	if len(hostOrder) > 0 {
+		// Retain top bandwidth sites and top hit-count (DNS) sites up to 200 total.
+		byBytes := make([]string, len(hostOrder))
+		copy(byBytes, hostOrder)
+		sort.Slice(byBytes, func(i, j int) bool {
+			hi, hj := hostMap[byBytes[i]], hostMap[byBytes[j]]
+			ti, tj := hi.up+hi.down, hj.up+hj.down
+			if ti != tj {
+				return ti > tj
+			}
+			return hi.hits > hj.hits
+		})
+
+		byHits := make([]string, len(hostOrder))
+		copy(byHits, hostOrder)
+		sort.Slice(byHits, func(i, j int) bool {
+			hi, hj := hostMap[byHits[i]], hostMap[byHits[j]]
+			if hi.hits != hj.hits {
+				return hi.hits > hj.hits
+			}
+			return hi.up+hi.down > hj.up+hj.down
+		})
+
+		seen := make(map[string]bool, 200)
+		chosen := make([]string, 0, min(200, len(hostOrder)))
+		for i := 0; i < len(byBytes) && i < 100; i++ {
+			h := byBytes[i]
+			if !seen[h] {
+				seen[h] = true
+				chosen = append(chosen, h)
+			}
 		}
-		for i := range limit {
-			h := sortList[i].host
+		for i := 0; i < len(byHits) && len(chosen) < 200; i++ {
+			h := byHits[i]
+			if !seen[h] {
+				seen[h] = true
+				chosen = append(chosen, h)
+			}
+		}
+		for i := 0; i < len(byBytes) && len(chosen) < 200; i++ {
+			h := byBytes[i]
+			if !seen[h] {
+				seen[h] = true
+				chosen = append(chosen, h)
+			}
+		}
+
+		sort.Slice(chosen, func(i, j int) bool {
+			hi, hj := hostMap[chosen[i]], hostMap[chosen[j]]
+			ti, tj := hi.up+hi.down, hj.up+hj.down
+			if ti != tj {
+				return ti > tj
+			}
+			return hi.hits > hj.hits
+		})
+
+		for _, h := range chosen {
 			ha := hostMap[h]
 			brand, category := classifySite(h, ha.outbound, ha.ruleGroup)
 			resp.TopSites = append(resp.TopSites, SiteVisitSummary{
@@ -1362,17 +1567,34 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 		WHERE source_ip = $1 AND bucket_ts >= $2
 		GROUP BY hr
 	`, ip, since)
-	if err != nil {
-		return heatmap
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var hr int
-		var hits, bytes int64
-		if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
-			heatmap[hr].Hits = hits
-			heatmap[hr].Bytes = bytes
+	if err == nil {
+		for rows.Next() {
+			var hr int
+			var hits, bytes int64
+			if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
+				heatmap[hr].Hits += hits
+				heatmap[hr].Bytes += bytes
+			}
 		}
+		rows.Close()
+	}
+
+	dnsRows, err := db.Query(ctx, `
+		SELECT EXTRACT(HOUR FROM bucket_ts AT TIME ZONE 'Asia/Shanghai')::int AS hr,
+			COALESCE(SUM(hits), 0)
+		FROM lan_dns_host_minute_stats
+		WHERE client_ip = $1 AND bucket_ts >= $2
+		GROUP BY hr
+	`, ip, since)
+	if err == nil {
+		for dnsRows.Next() {
+			var hr int
+			var hits int64
+			if dnsRows.Scan(&hr, &hits) == nil && hr >= 0 && hr < 24 {
+				heatmap[hr].Hits += hits
+			}
+		}
+		dnsRows.Close()
 	}
 	return heatmap
 }
@@ -1393,17 +1615,16 @@ func queryHourlyHeatmapProxy(ctx context.Context, account string, since time.Tim
 		WHERE account = $1 AND bucket_ts >= $2
 		GROUP BY hr
 	`, account, since)
-	if err != nil {
-		return heatmap
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var hr int
-		var hits, bytes int64
-		if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
-			heatmap[hr].Hits = hits
-			heatmap[hr].Bytes = bytes
+	if err == nil {
+		for rows.Next() {
+			var hr int
+			var hits, bytes int64
+			if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
+				heatmap[hr].Hits = hits
+				heatmap[hr].Bytes = bytes
+			}
 		}
+		rows.Close()
 	}
 	return heatmap
 }
@@ -1430,13 +1651,20 @@ func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 		totalBytes += ca.bytes
 		totalHits += ca.hits
 	}
-	useBytes := totalBytes > 0
+	hasZeroByteHits := false
+	for _, s := range sites {
+		if s.TotalBytes == 0 && s.Hits > 0 {
+			hasZeroByteHits = true
+			break
+		}
+	}
+	useBytes := totalBytes > 0 && !hasZeroByteHits
 
 	for cat, ca := range catMap {
 		var pct float64
 		if useBytes && totalBytes > 0 {
 			pct = float64(ca.bytes) / float64(totalBytes) * 100
-		} else if !useBytes && totalHits > 0 {
+		} else if totalHits > 0 {
 			pct = float64(ca.hits) / float64(totalHits) * 100
 		}
 		out = append(out, CategoryBreakdown{
@@ -1448,10 +1676,13 @@ func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 	}
 
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Bytes != out[j].Bytes {
+		if useBytes && out[i].Bytes != out[j].Bytes {
 			return out[i].Bytes > out[j].Bytes
 		}
-		return out[i].Hits > out[j].Hits
+		if out[i].Hits != out[j].Hits {
+			return out[i].Hits > out[j].Hits
+		}
+		return out[i].Bytes > out[j].Bytes
 	})
 	return out
 }

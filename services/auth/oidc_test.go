@@ -279,4 +279,63 @@ func TestOIDCEndToEndMockFlow(t *testing.T) {
 	if cbLoc2.Query().Get("oidc_error") != "forbidden" {
 		t.Fatalf("expected oidc_error=forbidden, got %s", cbLoc2.String())
 	}
+
+	// 3. Employee portal enabled -> same non-admin user is created with role='user'
+	t.Setenv("OIDC_ALLOW_EMPLOYEE_PORTAL", "true")
+	startReq3 := httptest.NewRequest(http.MethodGet, "http://internal/auth/oidc/start", nil)
+	startReq3.Header.Set("X-Forwarded-Proto", "https")
+	startReq3.Header.Set("X-Forwarded-Host", "np.rhzy.ai")
+	startRec3 := httptest.NewRecorder()
+	handleOIDCStart(startRec3, startReq3)
+	loc3, _ := url.Parse(startRec3.Header().Get("Location"))
+	state3 := loc3.Query().Get("state")
+	lastNonce = loc3.Query().Get("nonce")
+	lastCodeChallenge = loc3.Query().Get("code_challenge")
+
+	cbReq3 := httptest.NewRequest(http.MethodGet, "http://internal/auth/oidc/callback?state="+url.QueryEscape(state3)+"&code=auth-code-3", nil)
+	cbRec3 := httptest.NewRecorder()
+	handleOIDCCallback(cbRec3, cbReq3)
+	cbLoc3, _ := url.Parse(cbRec3.Header().Get("Location"))
+	empTicket := cbLoc3.Query().Get("oidc_ticket")
+	if empTicket == "" {
+		t.Fatalf("expected employee oidc_ticket, got %s", cbLoc3.String())
+	}
+	empEx, err := ExchangeOIDC(context.Background(), &ExchangeOIDCParams{Ticket: empTicket, Remember: false})
+	if err != nil {
+		t.Fatalf("employee ExchangeOIDC failed: %v", err)
+	}
+	if empEx.Token == "" || empEx.Role != "user" {
+		t.Fatalf("expected non-empty token and role='user', got %+v", empEx)
+	}
+}
+
+func TestEmployeeRBACPolicy(t *testing.T) {
+	allowed := [][2]string{
+		{"auth", "Me"},
+		{"auth", "GetLogoutURL"},
+		{"gateway", "GetPortalMe"},
+		{"gateway", "ApplyOverseasAccess"},
+		{"gateway", "ToggleOverseasAccess"},
+		{"gateway", "CancelOverseasRequest"},
+	}
+	for _, tc := range allowed {
+		if !isEmployeeAllowedEndpoint(tc[0], tc[1]) {
+			t.Errorf("expected %s.%s to be allowed for employee", tc[0], tc[1])
+		}
+	}
+
+	denied := [][2]string{
+		{"gateway", "GetConfig"},
+		{"gateway", "ListTrafficActors"},
+		{"gateway", "AdminReviewOverseasRequest"},
+		{"gateway", "AdminListOverseasOverview"},
+		{"checker", "ListRules"},
+		{"subscription", "List"},
+		{"settings", "GetAPIKey"},
+	}
+	for _, tc := range denied {
+		if isEmployeeAllowedEndpoint(tc[0], tc[1]) {
+			t.Errorf("expected %s.%s to be denied for employee", tc[0], tc[1])
+		}
+	}
 }

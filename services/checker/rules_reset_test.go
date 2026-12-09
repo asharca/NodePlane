@@ -15,7 +15,7 @@ import (
 
 func TestCustomizeAndResetBuiltinRule(t *testing.T) {
 	userID := "reset-user-" + uuid.New().String()
-	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID})
+	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID, Role: "admin"})
 	ctx := context.Background()
 
 	if err := syncDefaultRules(ctx, userID); err != nil {

@@ -308,6 +308,12 @@ func purgeExpiredProxyAccounts(ctx context.Context, retentionDays int) error {
 	`, retentionDays); err != nil {
 		return err
 	}
+	if _, err := db.Exec(ctx, `
+		DELETE FROM lan_dns_host_minute_stats
+		WHERE bucket_ts < NOW() - make_interval(days => $1)
+	`, retentionDays); err != nil {
+		return err
+	}
 	_, err := db.Exec(ctx, `
 		DELETE FROM proxy_account_client_ips
 		WHERE active_conns = 0 AND last_seen_at < NOW() - make_interval(days => $1)

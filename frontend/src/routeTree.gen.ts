@@ -14,6 +14,8 @@ import { Route as SharesRouteImport } from './routes/shares'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SchedulerRouteImport } from './routes/scheduler'
 import { Route as RulesRouteImport } from './routes/rules'
+import { Route as PortalRouteImport } from './routes/portal'
+import { Route as OverseaAccessRouteImport } from './routes/oversea-access'
 import { Route as MihomoRouteImport } from './routes/mihomo'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as IndexRouteImport } from './routes/index'
@@ -50,6 +52,16 @@ const SchedulerRoute = SchedulerRouteImport.update({
 const RulesRoute = RulesRouteImport.update({
   id: '/rules',
   path: '/rules',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverseaAccessRoute = OverseaAccessRouteImport.update({
+  id: '/oversea-access',
+  path: '/oversea-access',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MihomoRoute = MihomoRouteImport.update({
@@ -117,6 +129,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
+  '/oversea-access': typeof OverseaAccessRoute
+  '/portal': typeof PortalRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
@@ -136,6 +150,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
+  '/oversea-access': typeof OverseaAccessRoute
+  '/portal': typeof PortalRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/shares': typeof SharesRoute
@@ -155,6 +171,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
+  '/oversea-access': typeof OverseaAccessRoute
+  '/portal': typeof PortalRoute
   '/rules': typeof RulesRoute
   '/scheduler': typeof SchedulerRoute
   '/settings': typeof SettingsRouteWithChildren
@@ -176,6 +194,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/mihomo'
+    | '/oversea-access'
+    | '/portal'
     | '/rules'
     | '/scheduler'
     | '/settings'
@@ -195,6 +215,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/mihomo'
+    | '/oversea-access'
+    | '/portal'
     | '/rules'
     | '/scheduler'
     | '/shares'
@@ -213,6 +235,8 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/mihomo'
+    | '/oversea-access'
+    | '/portal'
     | '/rules'
     | '/scheduler'
     | '/settings'
@@ -233,6 +257,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
   MihomoRoute: typeof MihomoRoute
+  OverseaAccessRoute: typeof OverseaAccessRoute
+  PortalRoute: typeof PortalRoute
   RulesRoute: typeof RulesRoute
   SchedulerRoute: typeof SchedulerRoute
   SettingsRoute: typeof SettingsRouteWithChildren
@@ -277,6 +303,20 @@ declare module '@tanstack/react-router' {
       path: '/rules'
       fullPath: '/rules'
       preLoaderRoute: typeof RulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oversea-access': {
+      id: '/oversea-access'
+      path: '/oversea-access'
+      fullPath: '/oversea-access'
+      preLoaderRoute: typeof OverseaAccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mihomo': {
@@ -394,6 +434,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
   MihomoRoute: MihomoRoute,
+  OverseaAccessRoute: OverseaAccessRoute,
+  PortalRoute: PortalRoute,
   RulesRoute: RulesRoute,
   SchedulerRoute: SchedulerRoute,
   SettingsRoute: SettingsRouteWithChildren,

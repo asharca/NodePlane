@@ -101,9 +101,14 @@ func TestClassifySite(t *testing.T) {
 		// Infra
 		{"push.apple.com", "proxy", "", "Apple / iCloud", "基础设施"},
 		{"googleapis.com", "proxy", "", "Google 服务", "基础设施"},
+		// Domestic brand classification
+		{"taobao.com", "DIRECT", "DIRECT", "淘宝 / 天猫", "购物"},
+		{"jd.com", "proxy", "直连优先", "京东", "购物"},
+		{"work.weixin.qq.com", "国内直连", "DNS", "企业微信", "办公"},
+		{"www.douyin.com", "国内直连", "DNS", "抖音", "影音"},
 		// Direct fallback
-		{"taobao.com", "DIRECT", "DIRECT", "", "国内直连"},
-		{"jd.com", "proxy", "直连优先", "", "国内直连"},
+		{"some-domestic.cn", "DIRECT", "DIRECT", "", "国内直连"},
+		{"example-local.cn", "国内直连", "DNS", "", "国内直连"},
 		// Unknown
 		{"unknown-site.xyz", "proxy", "Proxy", "", "其他"},
 	}

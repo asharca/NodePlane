@@ -35,9 +35,10 @@ type oidcSettings struct {
 	AdminGroup         string
 	AdminEmails        []string
 	AdminSubs          []string
-	WorkspaceUserID    string
-	AllowPasswordLogin bool
-	AllowRegistration  bool
+	WorkspaceUserID     string
+	AllowPasswordLogin  bool
+	AllowRegistration   bool
+	AllowEmployeePortal bool
 }
 
 func loadOIDCSettings() oidcSettings {
@@ -86,10 +87,11 @@ func loadOIDCSettings() oidcSettings {
 		AdminRole:          adminRole,
 		AdminGroup:         strings.TrimSpace(os.Getenv("OIDC_ADMIN_GROUP")),
 		AdminEmails:        lowercaseList(splitList(os.Getenv("OIDC_ADMIN_EMAILS"), ",")),
-		AdminSubs:          splitList(os.Getenv("OIDC_ADMIN_SUBS"), ","),
-		WorkspaceUserID:    strings.TrimSpace(os.Getenv("OIDC_WORKSPACE_USER_ID")),
-		AllowPasswordLogin: allowPassword,
-		AllowRegistration:  allowReg,
+		AdminSubs:           splitList(os.Getenv("OIDC_ADMIN_SUBS"), ","),
+		WorkspaceUserID:     strings.TrimSpace(os.Getenv("OIDC_WORKSPACE_USER_ID")),
+		AllowPasswordLogin:  allowPassword,
+		AllowRegistration:   allowReg,
+		AllowEmployeePortal: parseBoolEnv("OIDC_ALLOW_EMPLOYEE_PORTAL", false),
 	}
 }
 
@@ -226,20 +228,22 @@ func randomToken(numBytes int) (string, error) {
 // --- Public Auth Config ---
 
 type AuthConfigResponse struct {
-	OIDCEnabled        bool   `json:"oidc_enabled"`
-	ProviderName       string `json:"provider_name"`
-	AllowPasswordLogin bool   `json:"allow_password_login"`
-	AllowRegistration  bool   `json:"allow_registration"`
+	OIDCEnabled         bool   `json:"oidc_enabled"`
+	ProviderName        string `json:"provider_name"`
+	AllowPasswordLogin  bool   `json:"allow_password_login"`
+	AllowRegistration   bool   `json:"allow_registration"`
+	AllowEmployeePortal bool   `json:"allow_employee_portal"`
 }
 
 //encore:api public method=GET path=/auth/config
 func AuthConfig(ctx context.Context) (*AuthConfigResponse, error) {
 	cfg := loadOIDCSettings()
 	return &AuthConfigResponse{
-		OIDCEnabled:        cfg.enabled(),
-		ProviderName:       cfg.ProviderName,
-		AllowPasswordLogin: !cfg.enabled() || cfg.AllowPasswordLogin,
-		AllowRegistration:  cfg.AllowRegistration,
+		OIDCEnabled:         cfg.enabled(),
+		ProviderName:        cfg.ProviderName,
+		AllowPasswordLogin:  !cfg.enabled() || cfg.AllowPasswordLogin,
+		AllowRegistration:   cfg.AllowRegistration,
+		AllowEmployeePortal: cfg.AllowEmployeePortal,
 	}, nil
 }
 
@@ -413,16 +417,24 @@ func handleOIDCCallback(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 
-	if !isAdminAuthorized(cfg, &idClaims, accessClaims) {
+	var userID string
+	if isAdminAuthorized(cfg, &idClaims, accessClaims) {
+		userID, err = resolveOrBindAdminUser(req.Context(), cfg, idToken.Issuer, &idClaims)
+		if err != nil {
+			rlog.Error("failed to bind admin user", "err", err)
+			redirectLoginError(w, req, origin, "bind_failed")
+			return
+		}
+	} else if cfg.AllowEmployeePortal {
+		userID, err = resolveOrCreateEmployeeUser(req.Context(), idToken.Issuer, &idClaims)
+		if err != nil {
+			rlog.Error("failed to resolve employee user", "err", err)
+			redirectLoginError(w, req, origin, "bind_failed")
+			return
+		}
+	} else {
 		rlog.Warn("oidc user rejected by admin policy", "sub", idClaims.Sub, "email", idClaims.Email)
 		redirectLoginError(w, req, origin, "forbidden")
-		return
-	}
-
-	userID, err := resolveOrBindAdminUser(req.Context(), cfg, idToken.Issuer, &idClaims)
-	if err != nil {
-		rlog.Error("failed to bind admin user", "err", err)
-		redirectLoginError(w, req, origin, "bind_failed")
 		return
 	}
 
@@ -614,6 +626,57 @@ func resolveOrBindAdminUser(ctx context.Context, cfg oidcSettings, issuer string
 	return newID, nil
 }
 
+func resolveOrCreateEmployeeUser(ctx context.Context, issuer string, claims *oidcClaims) (string, error) {
+	email := strings.TrimSpace(claims.Email)
+	displayName := strings.TrimSpace(claims.Name)
+	if displayName == "" {
+		displayName = strings.TrimSpace(claims.PreferredUsername)
+	}
+
+	var existingID string
+	err := db.QueryRow(ctx, `
+		SELECT id FROM users WHERE oidc_issuer = $1 AND oidc_sub = $2 LIMIT 1
+	`, issuer, claims.Sub).Scan(&existingID)
+	if err == nil && existingID != "" {
+		_, _ = db.Exec(ctx, `
+			UPDATE users
+			SET email = COALESCE(NULLIF($2, ''), email),
+			    display_name = COALESCE(NULLIF($3, ''), display_name)
+			WHERE id = $1
+		`, existingID, email, displayName)
+		return existingID, nil
+	}
+
+	newID := uuid.New().String()
+	username := strings.TrimSpace(claims.PreferredUsername)
+	if username == "" {
+		username = email
+	}
+	if username == "" {
+		username = "user-" + claims.Sub[:min(8, len(claims.Sub))]
+	}
+	randPass, _ := randomToken(24)
+	hash, err := bcrypt.GenerateFromPassword([]byte(randPass), bcrypt.DefaultCost)
+	if err != nil {
+		return "", err
+	}
+	_, err = db.Exec(ctx, `
+		INSERT INTO users (id, username, password_hash, email, display_name, role, oidc_issuer, oidc_sub, created_at)
+		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), 'user', $6, $7, NOW())
+	`, newID, username, string(hash), email, displayName, issuer, claims.Sub)
+	if err != nil && (strings.Contains(err.Error(), "unique") || strings.Contains(err.Error(), "duplicate")) {
+		username = username + "-" + newID[:6]
+		_, err = db.Exec(ctx, `
+			INSERT INTO users (id, username, password_hash, email, display_name, role, oidc_issuer, oidc_sub, created_at)
+			VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), 'user', $6, $7, NOW())
+		`, newID, username, string(hash), email, displayName, issuer, claims.Sub)
+	}
+	if err != nil {
+		return "", err
+	}
+	return newID, nil
+}
+
 // --- Ticket Exchange & RP Logout ---
 
 type ExchangeOIDCParams struct {
@@ -624,6 +687,7 @@ type ExchangeOIDCParams struct {
 type ExchangeOIDCResponse struct {
 	Token     string `json:"token"`
 	UserID    string `json:"user_id"`
+	Role      string `json:"role"`
 	LogoutURL string `json:"logout_url"`
 }
 
@@ -642,6 +706,11 @@ func ExchangeOIDC(ctx context.Context, p *ExchangeOIDCParams) (*ExchangeOIDCResp
 		return nil, errs.B().Code(errs.Unauthenticated).Msg("invalid or expired SSO ticket").Err()
 	}
 
+	var role string
+	if err := db.QueryRow(ctx, `SELECT COALESCE(NULLIF(role, ''), 'user') FROM users WHERE id = $1`, userID).Scan(&role); err != nil {
+		role = "user"
+	}
+
 	expiry := 24 * time.Hour
 	if p.Remember {
 		expiry = 30 * 24 * time.Hour
@@ -656,6 +725,7 @@ func ExchangeOIDC(ctx context.Context, p *ExchangeOIDCParams) (*ExchangeOIDCResp
 	return &ExchangeOIDCResponse{
 		Token:     jwtToken,
 		UserID:    userID,
+		Role:      role,
 		LogoutURL: logoutURL,
 	}, nil
 }

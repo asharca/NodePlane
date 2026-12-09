@@ -462,3 +462,112 @@ export function useGatewayAvailableNodes(enabled = true) {
 		staleTime: 60_000,
 	});
 }
+
+// ---------------------------------------------------------------------------
+// Overseas Portal & Admin Approval Hooks
+// ---------------------------------------------------------------------------
+
+export function usePortalMe(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.portalMe(),
+		queryFn: () => client.gateway.GetPortalMe(),
+		enabled,
+		refetchInterval: enabled ? 10_000 : false,
+	});
+}
+
+export function useApplyOverseasAccess() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (p: gateway.ApplyOverseasParams) =>
+			client.gateway.ApplyOverseasAccess(p),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+		},
+	});
+}
+
+export function useToggleOverseasAccess() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (p: gateway.ToggleOverseasParams) =>
+			client.gateway.ToggleOverseasAccess(p),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+		},
+	});
+}
+
+export function useCancelOverseasRequest() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.CancelOverseasRequest(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+		},
+	});
+}
+
+export function useAdminOverseasOverview(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.adminOverseasOverview(),
+		queryFn: () => client.gateway.AdminListOverseasOverview(),
+		enabled,
+		refetchInterval: enabled ? 15_000 : false,
+	});
+}
+
+export function useAdminReviewOverseasRequest() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			params,
+		}: {
+			id: string;
+			params: gateway.AdminReviewRequestParams;
+		}) => client.gateway.AdminReviewOverseasRequest(id, params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayDevices() });
+		},
+	});
+}
+
+export function useAdminUpsertOverseasGrant() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.AdminUpsertGrantParams) =>
+			client.gateway.AdminUpsertOverseasGrant(params),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+		},
+	});
+}
+
+export function useAdminRevokeOverseasGrant() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.AdminRevokeOverseasGrant(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+		},
+	});
+}
+
+export function useAdminSyncOverseasROS() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: () => client.gateway.AdminSyncOverseasROS(),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.adminOverseasOverview() });
+			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+		},
+	});
+}

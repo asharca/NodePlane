@@ -39,9 +39,13 @@ func normalizeTrafficHost(raw string) string {
 var googleVideoRe = regexp.MustCompile(`^rr\d+---sn-[^.]+\.googlevideo\.com$`)
 
 // isNoiseTrafficHost returns true for hosts that are infrastructure noise
-// (OCSP, CRL, connectivity probes, etc.) and should be excluded from analytics.
+// (OCSP, CRL, connectivity probes, reverse DNS, local discovery, NTP, etc.)
+// and should be excluded from analytics.
 func isNoiseTrafficHost(host string) bool {
 	if host == "" {
+		return true
+	}
+	if !strings.Contains(host, ".") {
 		return true
 	}
 	// Exact matches.
@@ -49,16 +53,29 @@ func isNoiseTrafficHost(host string) bool {
 	case "connectivitycheck.gstatic.com",
 		"captive.apple.com",
 		"cp.cloudflare.com",
-		"ctldl.windowsupdate.com":
+		"ctldl.windowsupdate.com",
+		"_dns.resolver.arpa",
+		"time.apple.com",
+		"time.windows.com",
+		"ntp.aliyun.com":
 		return true
 	}
 	// Prefix matches.
 	if strings.HasPrefix(host, "ocsp.") || strings.HasPrefix(host, "crl.") {
 		return true
 	}
-	// Suffix match.
-	if strings.HasSuffix(host, ".lencr.org") {
-		return true
+	// Suffix matches.
+	for _, suf := range []string{
+		".lencr.org",
+		".in-addr.arpa",
+		".ip6.arpa",
+		".local",
+		".lan",
+		".home.arpa",
+	} {
+		if strings.HasSuffix(host, suf) {
+			return true
+		}
 	}
 	// Substring matches.
 	for _, sub := range []string{".ocsp.", ".crl.", "safebrowsing.", "connectivity-check."} {
@@ -99,6 +116,33 @@ var siteRegistry = map[string]siteEntry{
 	"githubcopilot.com":                   {"Copilot", "AI"},
 	"deepseek.com":                        {"DeepSeek", "AI"},
 	"poe.com":                             {"Poe", "AI"},
+	"doubao.com":                          {"豆包", "AI"},
+	"moonshot.cn":                         {"Kimi", "AI"},
+	"tongyi.aliyun.com":                   {"通义千问", "AI"},
+	"qianwen.aliyun.com":                  {"通义千问", "AI"},
+	"yuanbao.tencent.com":                 {"腾讯元宝", "AI"},
+	"chatglm.cn":                          {"智谱清言", "AI"},
+	"zhipuai.cn":                          {"智谱清言", "AI"},
+	"yiyan.baidu.com":                     {"文心一言", "AI"},
+	"coze.cn":                             {"扣子", "AI"},
+
+	// 办公
+	"dingtalk.com":        {"钉钉", "办公"},
+	"feishu.cn":           {"飞书", "办公"},
+	"feishu.net":          {"飞书", "办公"},
+	"larkoffice.com":      {"飞书", "办公"},
+	"work.weixin.qq.com":  {"企业微信", "办公"},
+	"wecom.work":          {"企业微信", "办公"},
+	"wps.cn":              {"WPS / 金山文档", "办公"},
+	"kdocs.cn":            {"WPS / 金山文档", "办公"},
+	"yuque.com":           {"语雀", "办公"},
+	"meeting.tencent.com": {"腾讯会议", "办公"},
+	"voovmeeting.com":     {"腾讯会议", "办公"},
+	"zoom.us":             {"Zoom", "办公"},
+	"figma.com":           {"Figma", "办公"},
+	"notion.so":           {"Notion", "办公"},
+	"lanhuapp.com":        {"蓝湖", "办公"},
+	"mastergo.com":        {"MasterGo", "办公"},
 
 	// 开发
 	"github.com":          {"GitHub", "开发"},
@@ -119,6 +163,10 @@ var siteRegistry = map[string]siteEntry{
 	"pages.dev":           {"Cloudflare", "开发"},
 	"vercel.com":          {"Vercel / Netlify", "开发"},
 	"netlify.com":         {"Vercel / Netlify", "开发"},
+	"csdn.net":            {"CSDN", "开发"},
+	"juejin.cn":           {"掘金", "开发"},
+	"cnblogs.com":         {"博客园", "开发"},
+	"gitee.com":           {"Gitee", "开发"},
 	"gshbzw.com":          {"内部/业务服务", "开发"},
 	"rhdata.cn":           {"内部/业务服务", "开发"},
 	"rhzy.ai":             {"内部/业务服务", "开发"},
@@ -141,9 +189,27 @@ var siteRegistry = map[string]siteEntry{
 	"tiktokcdn.com":  {"TikTok / CapCut", "影音"},
 	"tiktokv.com":    {"TikTok / CapCut", "影音"},
 	"capcutapi.com":  {"TikTok / CapCut", "影音"},
-	"bilibili.com":   {"哔哩哔哩", "影音"},
-	"hdslb.com":      {"哔哩哔哩", "影音"},
-	"twitch.tv":      {"Twitch", "影音"},
+	"bilibili.com":      {"哔哩哔哩", "影音"},
+	"hdslb.com":         {"哔哩哔哩", "影音"},
+	"twitch.tv":         {"Twitch", "影音"},
+	"douyin.com":        {"抖音", "影音"},
+	"douyinvod.com":     {"抖音", "影音"},
+	"douyinpic.com":     {"抖音", "影音"},
+	"iesdouyin.com":     {"抖音", "影音"},
+	"amemv.com":         {"抖音", "影音"},
+	"kuaishou.com":      {"快手", "影音"},
+	"kwimgs.com":        {"快手", "影音"},
+	"iqiyi.com":         {"爱奇艺", "影音"},
+	"qiyipic.com":       {"爱奇艺", "影音"},
+	"v.qq.com":          {"腾讯视频", "影音"},
+	"youku.com":         {"优酷", "影音"},
+	"mgtv.com":          {"芒果TV", "影音"},
+	"music.163.com":     {"网易云音乐", "影音"},
+	"y.qq.com":          {"QQ音乐", "影音"},
+	"huya.com":          {"虎牙", "影音"},
+	"douyu.com":         {"斗鱼", "影音"},
+	"steampowered.com":  {"Steam", "影音"},
+	"steamstatic.com":   {"Steam", "影音"},
 
 	// 社交
 	"x.com":           {"Twitter / X", "社交"},
@@ -163,8 +229,21 @@ var siteRegistry = map[string]siteEntry{
 	"fbcdn.net":       {"Facebook", "社交"},
 	"reddit.com":      {"Reddit", "社交"},
 	"redd.it":         {"Reddit", "社交"},
-	"linkedin.com":    {"LinkedIn", "社交"},
-	"threads.net":     {"Threads", "社交"},
+	"linkedin.com":     {"LinkedIn", "社交"},
+	"threads.net":      {"Threads", "社交"},
+	"weixin.qq.com":    {"微信", "社交"},
+	"wechat.com":       {"微信", "社交"},
+	"qpic.cn":          {"微信", "社交"},
+	"qq.com":           {"QQ", "社交"},
+	"qlogo.cn":         {"QQ", "社交"},
+	"weibo.com":        {"微博", "社交"},
+	"weibo.cn":         {"微博", "社交"},
+	"xiaohongshu.com":  {"小红书", "社交"},
+	"xhscdn.com":       {"小红书", "社交"},
+	"zhihu.com":        {"知乎", "社交"},
+	"zhimg.com":        {"知乎", "社交"},
+	"douban.com":       {"豆瓣", "社交"},
+	"tieba.baidu.com":  {"百度贴吧", "社交"},
 
 	// 搜索
 	"google.com":     {"Google", "搜索"},
@@ -173,6 +252,29 @@ var siteRegistry = map[string]siteEntry{
 	"bing.com":       {"Bing", "搜索"},
 	"baidu.com":      {"百度", "搜索"},
 	"duckduckgo.com": {"DuckDuckGo", "搜索"},
+	"sogou.com":      {"搜狗", "搜索"},
+	"so.com":         {"360搜索", "搜索"},
+	"toutiao.com":    {"今日头条", "搜索"},
+	"sina.com.cn":    {"新浪", "搜索"},
+	"163.com":        {"网易", "搜索"},
+	"sohu.com":       {"搜狐", "搜索"},
+	"ifeng.com":      {"凤凰网", "搜索"},
+
+	// 购物
+	"taobao.com":    {"淘宝 / 天猫", "购物"},
+	"tmall.com":     {"淘宝 / 天猫", "购物"},
+	"jd.com":        {"京东", "购物"},
+	"360buyimg.com": {"京东", "购物"},
+	"pinduoduo.com": {"拼多多", "购物"},
+	"yangkeduo.com": {"拼多多", "购物"},
+	"meituan.com":   {"美团", "购物"},
+	"ele.me":        {"饿了么", "购物"},
+	"ctrip.com":     {"携程", "购物"},
+	"12306.cn":      {"12306", "购物"},
+	"amap.com":      {"高德地图", "购物"},
+	"autonavi.com":  {"高德地图", "购物"},
+	"map.baidu.com": {"百度地图", "购物"},
+	"dianping.com":  {"大众点评", "购物"},
 
 	// 金融
 	"binance.com":   {"Binance", "金融"},
@@ -226,6 +328,9 @@ func classifySite(host, outbound, ruleGroup string) (brand, category string) {
 	}
 	// Fallback.
 	if outbound == "DIRECT" || ruleGroup == "DIRECT" || ruleGroup == "直连优先" {
+		return "", "国内直连"
+	}
+	if ruleGroup == "DNS" && (strings.HasSuffix(host, ".cn") || outbound == "国内直连") {
 		return "", "国内直连"
 	}
 	return "", "其他"

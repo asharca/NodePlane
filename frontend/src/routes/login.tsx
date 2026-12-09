@@ -37,7 +37,7 @@ import {
 export const Route = createFileRoute("/login")({ component: LoginPage });
 
 const OIDC_ERROR_MESSAGES: Record<string, string> = {
-	forbidden: "该账号不在管理员白名单或角色范围内，已被拒绝访问。",
+	forbidden: "该账号不在管理员白名单内，或员工自助门户尚未开启。",
 	sso_denied: "SSO 登录已取消或被拒绝。",
 	state_expired: "登录会话已过期，请重新发起 SSO 登录。",
 	provider_unavailable: "无法连接 SSO 服务，请稍后重试。",
@@ -65,6 +65,8 @@ function LoginPage() {
 	const providerName = authConfigQuery.data?.provider_name || "人和 SSO";
 	const allowPasswordLogin = authConfigQuery.data?.allow_password_login ?? true;
 	const allowRegistration = authConfigQuery.data?.allow_registration ?? false;
+	const allowEmployeePortal =
+		authConfigQuery.data?.allow_employee_portal ?? false;
 	const pending =
 		loginMut.isPending || registerMut.isPending || exchangeMut.isPending;
 
@@ -88,7 +90,9 @@ function LoginPage() {
 				{
 					onSuccess: (resp) => {
 						setToken(resp.token, true);
-						void navigate({ to: "/" });
+						void navigate({
+							to: resp.role === "admin" ? "/" : "/portal",
+						});
 					},
 					onError: (err) => {
 						setError(
@@ -124,7 +128,9 @@ function LoginPage() {
 				{
 					onSuccess: (response) => {
 						setToken(response.token, remember);
-						void navigate({ to: "/" });
+						void navigate({
+							to: response.role === "admin" ? "/" : "/portal",
+						});
 					},
 					onError,
 				},
@@ -218,7 +224,9 @@ function LoginPage() {
 					</div>
 					<p className="mt-2 text-sm leading-6 text-muted-foreground">
 						{mode === "login"
-							? "Sign in with administrator credentials to continue."
+							? allowEmployeePortal
+								? "Sign in with company SSO to manage your device or admin workspace."
+								: "Sign in with administrator credentials to continue."
 							: "Use your invitation to join NodePlane."}
 					</p>
 
@@ -244,7 +252,9 @@ function LoginPage() {
 								}}
 							>
 								<KeyRound className="size-4" />
-								使用 {providerName} 管理员登录
+								{allowEmployeePortal
+									? `使用 ${providerName} 登录`
+									: `使用 ${providerName} 管理员登录`}
 							</Button>
 							{allowPasswordLogin && (
 								<div className="relative py-2">

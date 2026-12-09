@@ -11,6 +11,7 @@ import {
 	Outlet,
 	redirect,
 	Scripts,
+	useNavigate,
 	useRouterState,
 } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
@@ -19,6 +20,7 @@ import { PlatformRulesProvider } from "@/components/platform-rules-context";
 import { Toaster } from "@/components/ui/sonner";
 import { isAuthenticated } from "@/lib/auth";
 import { handleUnauthorized, isApiError } from "@/lib/client";
+import { useMe } from "@/queries";
 import appCss from "../styles.css?url";
 
 // biome-ignore lint/complexity/noBannedTypes: intentionally empty context for TanStack Router
@@ -86,6 +88,39 @@ function RootDocument({ children }: { children: ReactNode }) {
 		</html>
 	);
 }
+function AuthenticatedLayout({ pathname }: { pathname: string }) {
+	const navigate = useNavigate();
+	const { data: me, isLoading } = useMe();
+	const isPortal = pathname === "/portal";
+	const isAdmin = me?.role === "admin";
+
+	useEffect(() => {
+		if (!isLoading && me && !isAdmin && !isPortal) {
+			void navigate({ to: "/portal", replace: true });
+		}
+	}, [isLoading, me, isAdmin, isPortal, navigate]);
+
+	if (isPortal) {
+		return <Outlet />;
+	}
+
+	if (isLoading || !me || !isAdmin) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">
+				正在校验访问权限...
+			</div>
+		);
+	}
+
+	return (
+		<PlatformRulesProvider>
+			<AppShell>
+				<Outlet />
+			</AppShell>
+		</PlatformRulesProvider>
+	);
+}
+
 function RootComponent() {
 	const { location } = useRouterState();
 	// Auth is client-side; keep SSR and the first hydration render identical.
@@ -96,11 +131,7 @@ function RootComponent() {
 		<RootDocument>
 			<QueryClientProvider client={queryClient}>
 				{authed ? (
-					<PlatformRulesProvider>
-						<AppShell>
-							<Outlet />
-						</AppShell>
-					</PlatformRulesProvider>
+					<AuthenticatedLayout pathname={location.pathname} />
 				) : (
 					<div className="flex min-h-dvh items-center justify-center">
 						<Outlet />

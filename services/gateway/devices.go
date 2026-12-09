@@ -18,15 +18,17 @@ import (
 )
 
 type DeviceAlias struct {
-	IP            string `json:"ip"`
-	DisplayName   string `json:"display_name"`
-	CustomName    string `json:"custom_name"`
-	DHCPHostname  string `json:"dhcp_hostname"`
-	RouterComment string `json:"router_comment"`
-	MACAddress    string `json:"mac_address"`
-	Site          string `json:"site"`
-	LastSeen      string `json:"last_seen"`
-	UpdatedAt     string `json:"updated_at"`
+	IP               string `json:"ip"`
+	DisplayName      string `json:"display_name"`
+	CustomName       string `json:"custom_name"`
+	OwnerUserID      string `json:"owner_user_id"`
+	OwnerDisplayName string `json:"owner_display_name"`
+	DHCPHostname     string `json:"dhcp_hostname"`
+	RouterComment    string `json:"router_comment"`
+	MACAddress       string `json:"mac_address"`
+	Site             string `json:"site"`
+	LastSeen         string `json:"last_seen"`
+	UpdatedAt        string `json:"updated_at"`
 }
 
 type DevicesResponse struct {
@@ -52,7 +54,7 @@ type SyncDHCPResponse struct {
 }
 
 func resolveDisplayName(a DeviceAlias) string {
-	for _, s := range []string{a.CustomName, a.RouterComment, a.DHCPHostname} {
+	for _, s := range []string{a.CustomName, a.OwnerDisplayName, a.RouterComment, a.DHCPHostname} {
 		if v := strings.TrimSpace(s); v != "" {
 			return v
 		}
@@ -170,19 +172,31 @@ func loadRouterOSMCPConfig() routerOSMCPConfig {
 }
 
 func callRouterOSMCPRead(ctx context.Context, cfg routerOSMCPConfig, device, command string) (string, error) {
+	return callRouterOSMCPTool(ctx, cfg, "command_read", device, command)
+}
+
+func callRouterOSMCPExecute(ctx context.Context, cfg routerOSMCPConfig, device, command string) (string, error) {
+	return callRouterOSMCPTool(ctx, cfg, "command_execute", device, command)
+}
+
+func callRouterOSMCPTool(ctx context.Context, cfg routerOSMCPConfig, toolName, device, command string) (string, error) {
 	if cfg.URL == "" {
 		return "", fmt.Errorf("ROUTEROS_MCP_URL not configured")
+	}
+	args := map[string]any{
+		"device":  device,
+		"command": command,
+	}
+	if toolName == "command_execute" {
+		args["dry_run"] = false
 	}
 	body, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
 		"params": map[string]any{
-			"name": "command_read",
-			"arguments": map[string]any{
-				"device":  device,
-				"command": command,
-			},
+			"name":      toolName,
+			"arguments": args,
 		},
 	})
 	if err != nil {
@@ -317,7 +331,7 @@ func loadDeviceAliasMap(ctx context.Context) map[string]DeviceAlias {
 		return out
 	}
 	rows, err := db.Query(ctx, `
-		SELECT ip, custom_name, dhcp_hostname, router_comment, mac_address, site, last_seen, updated_at
+		SELECT ip, custom_name, owner_user_id, owner_display_name, dhcp_hostname, router_comment, mac_address, site, last_seen, updated_at
 		FROM gateway_device_aliases
 	`)
 	if err != nil {
@@ -331,7 +345,7 @@ func loadDeviceAliasMap(ctx context.Context) map[string]DeviceAlias {
 			lastSeen *time.Time
 			updAt    time.Time
 		)
-		if err := rows.Scan(&a.IP, &a.CustomName, &a.DHCPHostname, &a.RouterComment, &a.MACAddress, &a.Site, &lastSeen, &updAt); err != nil {
+		if err := rows.Scan(&a.IP, &a.CustomName, &a.OwnerUserID, &a.OwnerDisplayName, &a.DHCPHostname, &a.RouterComment, &a.MACAddress, &a.Site, &lastSeen, &updAt); err != nil {
 			continue
 		}
 		if a.Site == "" {
@@ -345,6 +359,34 @@ func loadDeviceAliasMap(ctx context.Context) map[string]DeviceAlias {
 		out[a.IP] = a
 	}
 	return out
+}
+
+// bindDeviceOwner associates an office LAN device IP with an authenticated user
+// without overwriting any manual custom_name or RouterOS DHCP discovery fields.
+func bindDeviceOwner(ctx context.Context, ip, userID, displayName, site string) {
+	if db == nil {
+		return
+	}
+	ip = strings.TrimSpace(ip)
+	userID = strings.TrimSpace(userID)
+	displayName = strings.TrimSpace(displayName)
+	site = strings.TrimSpace(site)
+	if ip == "" || userID == "" {
+		return
+	}
+	if site == "" {
+		site = inferSiteFromIP(ip)
+	}
+	_, _ = db.Exec(ctx, `
+		INSERT INTO gateway_device_aliases (ip, owner_user_id, owner_display_name, site, last_seen, updated_at)
+		VALUES ($1, $2, $3, $4, NOW(), NOW())
+		ON CONFLICT (ip) DO UPDATE SET
+			owner_user_id      = EXCLUDED.owner_user_id,
+			owner_display_name = CASE WHEN EXCLUDED.owner_display_name <> '' THEN EXCLUDED.owner_display_name ELSE gateway_device_aliases.owner_display_name END,
+			site               = CASE WHEN gateway_device_aliases.site <> '' THEN gateway_device_aliases.site ELSE EXCLUDED.site END,
+			last_seen          = NOW(),
+			updated_at         = NOW()
+	`, ip, userID, displayName, site)
 }
 
 //encore:api auth method=GET path=/gateway/devices

@@ -15,7 +15,7 @@ import (
 
 func TestGetLocalUnlock_OnlyEnabledRules(t *testing.T) {
 	userID := "lu-user-" + uuid.New().String()
-	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID})
+	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID, Role: "admin"})
 	ctx := context.Background()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -29,10 +29,13 @@ function relativeTime(iso: string): string {
 
 const CATEGORY_TONE: Record<string, "info" | "neutral" | "warning" | "success"> = {
 	AI: "info",
+	办公: "info",
 	开发: "neutral",
 	影音: "warning",
 	社交: "info",
 	搜索: "success",
+	购物: "success",
+	金融: "warning",
 	国内直连: "neutral",
 };
 

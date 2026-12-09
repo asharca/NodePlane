@@ -19,7 +19,7 @@ import (
 )
 
 func withAuth() context.Context {
-	et.OverrideAuthInfo(auth.UID("test-user-id"), &authsvc.UserClaims{UserID: "test-user-id"})
+	et.OverrideAuthInfo(auth.UID("test-user-id"), &authsvc.UserClaims{UserID: "test-user-id", Role: "admin"})
 	return context.Background()
 }
 

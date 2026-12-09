@@ -12,10 +12,21 @@ export default defineEventHandler(async (event) => {
 		getHeader(event, "x-forwarded-proto") ||
 		event.url.protocol.replace(/:$/, "") ||
 		"http";
+	const incomingXFF = getHeader(event, "x-forwarded-for");
+	const incomingXRI = getHeader(event, "x-real-ip");
+	const socketIP =
+		(
+			event as {
+				node?: { req?: { socket?: { remoteAddress?: string } } };
+			}
+		).node?.req?.socket?.remoteAddress ?? "";
+	const forwardedFor = incomingXFF || socketIP;
 
 	const headers: Record<string, string> = {};
 	if (forwardedHost) headers["x-forwarded-host"] = forwardedHost;
 	if (forwardedProto) headers["x-forwarded-proto"] = forwardedProto;
+	if (forwardedFor) headers["x-forwarded-for"] = forwardedFor;
+	if (incomingXRI) headers["x-real-ip"] = incomingXRI;
 
 	return proxyRequest(event, target, {
 		headers,

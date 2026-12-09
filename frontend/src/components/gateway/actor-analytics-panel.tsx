@@ -42,10 +42,13 @@ function fmtDateTime(iso: string): string {
 
 const CATEGORY_TONE: Record<string, "info" | "neutral" | "warning" | "success"> = {
 	AI: "info",
+	办公: "info",
 	开发: "neutral",
 	影音: "warning",
 	社交: "info",
 	搜索: "success",
+	购物: "success",
+	金融: "warning",
 	国内直连: "neutral",
 };
 
@@ -261,6 +264,7 @@ function ActorDetail({
 	);
 
 	const [siteMode, setSiteMode] = useState<"brand" | "flat">("brand");
+	const [siteSort, setSiteSort] = useState<"bytes" | "hits">("bytes");
 	const [siteSearch, setSiteSearch] = useState("");
 	const [catFilter, setCatFilter] = useState("");
 	const [expandedBrands, setExpandedBrands] = useState<Set<string>>(
@@ -273,6 +277,11 @@ function ActorDetail({
 		setCatFilter("");
 		setExpandedBrands(new Set());
 	}, [kind, actorKey]);
+
+	const hasAnyBytes = (detail?.top_sites ?? []).some((s) => s.total_bytes > 0);
+	useEffect(() => {
+		setSiteSort(hasAnyBytes ? "bytes" : "hits");
+	}, [kind, actorKey, hasAnyBytes]);
 
 	if (!enabled) {
 		return (
@@ -446,6 +455,8 @@ function ActorDetail({
 				topSites={topSites}
 				siteMode={siteMode}
 				setSiteMode={setSiteMode}
+				siteSort={siteSort}
+				setSiteSort={setSiteSort}
 				siteSearch={siteSearch}
 				setSiteSearch={setSiteSearch}
 				catFilter={catFilter}
@@ -563,6 +574,8 @@ function TopSitesSection({
 	topSites,
 	siteMode,
 	setSiteMode,
+	siteSort,
+	setSiteSort,
 	siteSearch,
 	setSiteSearch,
 	catFilter,
@@ -574,6 +587,8 @@ function TopSitesSection({
 	topSites: gateway.SiteVisitSummary[];
 	siteMode: "brand" | "flat";
 	setSiteMode: (m: "brand" | "flat") => void;
+	siteSort: "bytes" | "hits";
+	setSiteSort: (s: "bytes" | "hits") => void;
 	siteSearch: string;
 	setSiteSearch: (s: string) => void;
 	catFilter: string;
@@ -614,10 +629,12 @@ function TopSitesSection({
 				});
 			}
 		}
-		return Array.from(map.values()).sort(
-			(a, b) => b.total_bytes - a.total_bytes || b.hits - a.hits,
+		return Array.from(map.values()).sort((a, b) =>
+			siteSort === "hits"
+				? b.hits - a.hits || b.total_bytes - a.total_bytes
+				: b.total_bytes - a.total_bytes || b.hits - a.hits,
 		);
-	}, [topSites]);
+	}, [topSites, siteSort]);
 
 	const filteredBrands = useMemo(() => {
 		let list = brandGroups;
@@ -634,7 +651,11 @@ function TopSitesSection({
 	}, [brandGroups, catFilter, siteSearch]);
 
 	const filteredFlat = useMemo(() => {
-		let list = topSites;
+		let list = [...topSites].sort((a, b) =>
+			siteSort === "hits"
+				? b.hits - a.hits || b.total_bytes - a.total_bytes
+				: b.total_bytes - a.total_bytes || b.hits - a.hits,
+		);
 		if (catFilter) list = list.filter((s) => s.category === catFilter);
 		if (siteSearch) {
 			const q = siteSearch.toLowerCase();
@@ -645,7 +666,7 @@ function TopSitesSection({
 			);
 		}
 		return list;
-	}, [topSites, catFilter, siteSearch]);
+	}, [topSites, siteSort, catFilter, siteSearch]);
 
 	const toggleExpand = (brand: string) => {
 		const next = new Set(expandedBrands);
@@ -670,6 +691,20 @@ function TopSitesSection({
 							</TabsTrigger>
 							<TabsTrigger value="flat" className="px-2.5 py-1 text-xs">
 								原始域名明细
+							</TabsTrigger>
+						</TabsList>
+					</Tabs>
+					<Tabs
+						value={siteSort}
+						onValueChange={(v) => setSiteSort(v as "bytes" | "hits")}
+						variant="segment"
+					>
+						<TabsList aria-label="排序方式" wrapperClassName="w-auto">
+							<TabsTrigger value="bytes" className="px-2.5 py-1 text-xs">
+								按流量
+							</TabsTrigger>
+							<TabsTrigger value="hits" className="px-2.5 py-1 text-xs">
+								按次数
 							</TabsTrigger>
 						</TabsList>
 					</Tabs>

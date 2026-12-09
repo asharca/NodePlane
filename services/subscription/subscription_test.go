@@ -12,7 +12,7 @@ import (
 )
 
 func withAuth() context.Context {
-	et.OverrideAuthInfo(auth.UID("test-user-id"), &authsvc.UserClaims{UserID: "test-user-id"})
+	et.OverrideAuthInfo(auth.UID("test-user-id"), &authsvc.UserClaims{UserID: "test-user-id", Role: "admin"})
 	return context.Background()
 }
 
@@ -151,7 +151,7 @@ func TestGetSubscriptionNamesWrongUser(t *testing.T) {
 }
 
 func subCtx(userID string) context.Context {
-	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID})
+	et.OverrideAuthInfo(auth.UID(userID), &authsvc.UserClaims{UserID: userID, Role: "admin"})
 	return context.Background()
 }
 
