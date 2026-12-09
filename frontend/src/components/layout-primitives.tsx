@@ -1,0 +1,328 @@
+/**
+ * Layout primitives built on beUI tokens.
+ * Provides Page, PageHeader, Panel, Field, FieldLabel, FieldHint, FieldError,
+ * Toolbar, SearchInput, Textarea, StatusBadge, IconButton, CopyButton.
+ */
+import { Check, Copy, Search, X } from "lucide-react";
+import {
+	type ComponentProps,
+	type ElementType,
+	type ReactNode,
+	forwardRef,
+	useCallback,
+	useState,
+} from "react";
+import { Button } from "@/components/motion/button";
+import { Input as MotionInput } from "@/components/motion/input";
+import { AnimatedBadge, type AnimatedBadgeStatus } from "@/components/motion/animated-badge";
+import { cn } from "@/lib/utils";
+
+/* ── Page / Panel ─────────────────────────────────────────────────── */
+
+export function Page({
+	as,
+	className,
+	...props
+}: ComponentProps<"div"> & { as?: string }) {
+	const Tag = (as === "section" ? "section" : "div") as ElementType;
+	return (
+		<Tag
+			{...props}
+			className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto p-4 sm:p-6", className)}
+		/>
+	);
+}
+
+export function PageHeader({
+	title,
+	description,
+	actions,
+	headingLevel,
+	className,
+	children,
+	...props
+}: ComponentProps<"div"> & {
+	title?: string;
+	description?: string;
+	actions?: ReactNode;
+	/** Legacy compat: ignored, always renders as appropriate heading. */
+	headingLevel?: number;
+}) {
+	const Heading = headingLevel === 2 ? "h2" : headingLevel === 3 ? "h3" : "h1";
+	return (
+		<div
+			{...props}
+			className={cn("mb-5 flex flex-wrap items-center justify-between gap-3", className)}
+		>
+			{(title || description) && (
+				<div className="min-w-0">
+					{title && <Heading className="text-lg font-semibold">{title}</Heading>}
+					{description && (
+						<p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+					)}
+				</div>
+			)}
+			{children}
+			{actions}
+		</div>
+	);
+}
+
+export function Panel({
+	title,
+	description,
+	actions,
+	as,
+	className,
+	children,
+	...props
+}: Omit<ComponentProps<"section">, "title"> & {
+	title?: string;
+	description?: string;
+	actions?: ReactNode;
+	as?: string;
+}) {
+	const Tag = (as === "div" ? "div" : "section") as ElementType;
+	return (
+		<Tag
+			{...props}
+			className={cn(
+				"rounded-2xl border border-border bg-background p-5",
+				className,
+			)}
+		>
+			{(title || description || actions) && (
+				<div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+					<div className="min-w-0">
+						{title && <h2 className="text-sm font-semibold">{title}</h2>}
+						{description && (
+							<p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+						)}
+					</div>
+					{actions}
+				</div>
+			)}
+			{children}
+		</Tag>
+	);
+}
+
+/* ── Field ────────────────────────────────────────────────────────── */
+
+export function Field({ className, ...props }: ComponentProps<"div">) {
+	return (
+		<div
+			{...props}
+			data-slot="field"
+			className={cn("group/field flex flex-col gap-1.5", className)}
+		/>
+	);
+}
+
+export function FieldLabel({ className, ...props }: ComponentProps<"label">) {
+	return (
+		// biome-ignore lint/a11y/noLabelWithoutControl: htmlFor forwarded via ...props
+		<label
+			{...props}
+			className={cn(
+				"select-none text-sm font-medium leading-none",
+				className,
+			)}
+		/>
+	);
+}
+
+export function FieldHint({ className, ...props }: ComponentProps<"p">) {
+	return (
+		<p
+			{...props}
+			className={cn("text-xs text-muted-foreground", className)}
+		/>
+	);
+}
+
+/** Alias for FieldHint — legacy compat for callers that import FieldDescription. */
+export const FieldDescription = FieldHint;
+
+export function FieldError({ className, ...props }: ComponentProps<"p">) {
+	return (
+		<p
+			{...props}
+			role="alert"
+			className={cn("text-xs text-danger", className)}
+		/>
+	);
+}
+
+/* ── Toolbar / SearchInput ────────────────────────────────────────── */
+
+export function Toolbar({
+	actions,
+	className,
+	children,
+	...props
+}: ComponentProps<"div"> & { actions?: ReactNode }) {
+	return (
+		<div
+			{...props}
+			className={cn(
+				"flex items-center gap-2 border-b border-border px-4 py-2",
+				className,
+			)}
+		>
+			{children}
+			{actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+		</div>
+	);
+}
+
+
+export function SearchInput({
+	className,
+	onClear,
+	...props
+}: ComponentProps<typeof MotionInput> & { onClear?: () => void }) {
+	const clearButton = onClear && props.value ? (
+		<button type="button" onClick={onClear} className="text-muted-foreground hover:text-foreground" aria-label="Clear search">
+			<X className="size-3.5" />
+		</button>
+	) : undefined;
+	return (
+		<MotionInput
+			{...props}
+			leftIcon={<Search className="size-4 text-muted-foreground" />}
+			rightIcon={clearButton}
+			className={cn("max-w-xs", className)}
+		/>
+	);
+}
+
+/* ── Textarea ─────────────────────────────────────────────────────── */
+
+export const Textarea = forwardRef<
+	HTMLTextAreaElement,
+	ComponentProps<"textarea"> & { label?: string; description?: string }
+>(function Textarea({ className, label, description, id, ...props }, ref) {
+	const innerId = id || (label ? `textarea-${label.replace(/\s+/g, "-").toLowerCase()}` : undefined);
+	return (
+		<div className="flex flex-col gap-1.5">
+			{label && (
+				<label htmlFor={innerId} className="select-none text-sm font-medium leading-none">
+					{label}
+				</label>
+			)}
+			<textarea
+				ref={ref}
+				id={innerId}
+				{...props}
+				className={cn(
+					"flex min-h-[80px] w-full rounded-xl border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 disabled:cursor-not-allowed disabled:opacity-50",
+					className,
+				)}
+			/>
+			{description && (
+				<p className="text-xs text-muted-foreground">{description}</p>
+			)}
+		</div>
+	);
+});
+
+/* ── StatusBadge ──────────────────────────────────────────────────── */
+
+const STATUS_MAP: Record<string, AnimatedBadgeStatus> = {
+	success: "success",
+	danger: "danger",
+	warning: "warning",
+	info: "info",
+	neutral: "neutral",
+	loading: "loading",
+};
+
+export function StatusBadge({
+	tone = "neutral",
+	label,
+	children,
+	dot,
+	className,
+}: {
+	tone?: string;
+	/** Shorthand text content. */
+	label?: string;
+	children?: ReactNode;
+	/** Legacy compat: show a leading dot indicator. */
+	dot?: boolean;
+	className?: string;
+}) {
+	return (
+		<AnimatedBadge
+			status={STATUS_MAP[tone] ?? "neutral"}
+			showIcon={dot}
+			pulse={dot}
+			className={className}
+		>
+			{children ?? label}
+		</AnimatedBadge>
+	);
+}
+
+/* ── IconButton ───────────────────────────────────────────────────── */
+
+export function IconButton({
+	label,
+	icon,
+	className,
+	children,
+	...props
+}: ComponentProps<typeof Button> & {
+	/** Accessible label for the icon-only button. */
+	label?: string;
+	icon?: ReactNode;
+}) {
+	return (
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label={label}
+			className={cn("size-8 rounded-lg", className)}
+			{...props}
+		>
+			{icon ?? children}
+		</Button>
+	);
+}
+
+/* ── CopyButton ───────────────────────────────────────────────────── */
+
+export function CopyButton({
+	text,
+	className,
+	label = "Copy",
+}: {
+	text: string;
+	className?: string;
+	label?: string;
+}) {
+	const [copied, setCopied] = useState(false);
+	const copy = useCallback(() => {
+		navigator.clipboard.writeText(text).then(() => {
+			setCopied(true);
+			setTimeout(() => setCopied(false), 1500);
+		});
+	}, [text]);
+
+	return (
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label={label}
+			onClick={copy}
+			className={cn("size-7 rounded-lg", className)}
+		>
+			{copied ? (
+				<Check className="size-3.5 text-success" />
+			) : (
+				<Copy className="size-3.5" />
+			)}
+		</Button>
+	);
+}

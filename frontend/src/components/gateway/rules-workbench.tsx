@@ -12,23 +12,23 @@ import {
 	Undo2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
-import { Badge } from "@/components/asharca/badge";
-import { Button } from "@/components/asharca/button";
-import { EmptyState } from "@/components/asharca/empty-state";
+import { toast } from "@/lib/toast";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
 	Field,
 	FieldDescription,
 	FieldLabel,
-} from "@/components/asharca/field";
-import { IconButton } from "@/components/asharca/icon-button";
-import { Input } from "@/components/asharca/input";
-import { Panel } from "@/components/asharca/panel";
-import { SearchInput } from "@/components/asharca/search-input";
-import { Select } from "@/components/asharca/select";
-import { StatusBadge } from "@/components/asharca/status-badge";
-import { Textarea } from "@/components/asharca/textarea";
-import { Toolbar } from "@/components/asharca/toolbar";
+} from "@/components/layout-primitives";
+import { IconButton } from "@/components/layout-primitives";
+import { Input } from "@/components/ui/input";
+import { Panel } from "@/components/layout-primitives";
+import { SearchInput } from "@/components/layout-primitives";
+import { Select } from "@/components/ui/select";
+import { StatusBadge } from "@/components/layout-primitives";
+import { Textarea } from "@/components/layout-primitives";
+import { Toolbar } from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertAction,
@@ -521,7 +521,7 @@ export function RulesWorkbench({
 						label="搜索分流规则"
 						value={search}
 						onClear={() => setSearch("")}
-						onChange={(e) => setSearch(e.target.value)}
+						onChange={(v) => setSearch(v)}
 						placeholder="搜索域名、CIDR、RULE-SET 或策略组..."
 						className="w-full min-w-[220px] max-w-sm"
 					/>

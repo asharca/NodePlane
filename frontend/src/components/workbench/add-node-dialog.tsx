@@ -1,6 +1,6 @@
 import { Cable, Link2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,9 +220,9 @@ export function AddNodeDialog({
 				</div>
 
 				<DialogFooter className="mt-6">
-					<DialogClose render={<Button variant="outline" />}>
+					<DialogClose><Button variant="outline">
 						Cancel
-					</DialogClose>
+					</Button></DialogClose>
 					<Button
 						variant="success"
 						onClick={handleAdd}

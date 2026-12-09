@@ -1,55 +1,80 @@
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { XIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+/**
+ * Dialog adapter: wraps beUI CenterMorphModal.
+ *
+ * Per UI_LIBRARY.zh-CN.md: use CenterMorphModalContent built-in close button
+ * via closeButtonLabel; do NOT render a manual close button.
+ */
+import type { ComponentProps, ReactNode } from "react";
+import {
+	CenterMorphModal,
+	CenterMorphModalTrigger,
+	CenterMorphModalContent,
+	CenterMorphModalClose,
+} from "@/components/motion/center-morph-modal";
 import { cn } from "@/lib/utils";
-const Dialog = DialogPrimitive.Root;
-const DialogTrigger = DialogPrimitive.Trigger;
-const DialogClose = DialogPrimitive.Close;
+
+function Dialog({
+	open,
+	onOpenChange,
+	children,
+}: {
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
+	children: ReactNode;
+}) {
+	return (
+		<CenterMorphModal open={open} onOpenChange={onOpenChange}>
+			{children}
+		</CenterMorphModal>
+	);
+}
+
+function DialogTrigger({ children }: { children: React.ReactElement }) {
+	return <CenterMorphModalTrigger>{children}</CenterMorphModalTrigger>;
+}
+
+function DialogClose({ children }: { children: React.ReactElement }) {
+	return <CenterMorphModalClose>{children}</CenterMorphModalClose>;
+}
+
 function DialogContent({
 	className,
 	children,
-	...props
-}: DialogPrimitive.Popup.Props) {
+}: {
+	className?: string;
+	children: ReactNode;
+}) {
 	return (
-		<DialogPrimitive.Portal>
-			<DialogPrimitive.Backdrop className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[3px] motion-safe:transition-opacity data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-			<DialogPrimitive.Popup
-				{...props}
-				className={cn(
-					"fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-popover p-5 text-popover-foreground outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[min(88dvh,850px)] sm:w-[calc(100%_-_2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-border sm:p-6 sm:shadow-[var(--shadow-dialog)] motion-safe:transition-[opacity,transform] motion-safe:duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
-					className,
-				)}
-			>
-				{children}
-				<DialogPrimitive.Close
-					aria-label="Close dialog"
-					className="absolute top-3 right-3 grid size-9 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-				>
-					<XIcon className="size-4" />
-				</DialogPrimitive.Close>
-			</DialogPrimitive.Popup>
-		</DialogPrimitive.Portal>
+		<CenterMorphModalContent
+			ariaLabel="Dialog"
+			closeButtonLabel="Close dialog"
+			className={cn("w-full max-w-lg p-6", className)}
+		>
+			{children}
+		</CenterMorphModalContent>
 	);
 }
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+
+function DialogTitle({ className, ...props }: ComponentProps<"h2">) {
 	return (
-		<DialogPrimitive.Title
+		<h2
 			{...props}
+			data-slot="dialog-title"
 			className={cn("pr-9 text-base font-semibold tracking-tight", className)}
 		/>
 	);
 }
-function DialogDescription({
-	className,
-	...props
-}: DialogPrimitive.Description.Props) {
+
+function DialogDescription({ className, ...props }: ComponentProps<"p">) {
 	return (
-		<DialogPrimitive.Description
+		<p
 			{...props}
+			data-slot="dialog-description"
 			className={cn("mt-2 text-sm leading-6 text-muted-foreground", className)}
 		/>
 	);
 }
+
 function DialogFooter({ className, ...props }: ComponentProps<"div">) {
 	return (
 		<div
@@ -61,6 +86,7 @@ function DialogFooter({ className, ...props }: ComponentProps<"div">) {
 		/>
 	);
 }
+
 export {
 	Dialog,
 	DialogClose,

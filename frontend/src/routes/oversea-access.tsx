@@ -8,13 +8,15 @@ import {
 	XCircle,
 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Card } from "@/components/asharca/card";
-import { EmptyState } from "@/components/asharca/empty-state";
-import { Input } from "@/components/asharca/input";
-import { Page, PageHeader } from "@/components/asharca/page";
-import { Panel } from "@/components/asharca/panel";
-import { StatusBadge } from "@/components/asharca/status-badge";
+import { toast } from "@/lib/toast";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Page, PageHeader } from "@/components/layout-primitives";
+import { Panel } from "@/components/layout-primitives";
+import { StatusBadge } from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -414,59 +416,54 @@ export function OverseaAccessScreen() {
 
 													<div className="flex flex-col gap-2 sm:items-end">
 														<div className="flex flex-wrap items-center gap-3 text-xs">
-															<label className="flex cursor-pointer items-center gap-1.5">
-																<input
-																	type="checkbox"
-																	checked={sc.oversea}
-																	onChange={(e) =>
-																		setReviewScopes((prev) => ({
-																			...prev,
-																			[r.id]: {
-																				...sc,
-																				oversea: e.target.checked,
-																			},
-																		}))
-																	}
-																	className="size-3.5 accent-primary"
-																/>
-																<span>批海外节点</span>
-															</label>
-															<label className="flex cursor-pointer items-center gap-1.5">
-																<input
-																	type="checkbox"
-																	checked={sc.zunyi}
-																	onChange={(e) =>
-																		setReviewScopes((prev) => ({
-																			...prev,
-																			[r.id]: {
-																				...sc,
-																				zunyi: e.target.checked,
-																			},
-																		}))
-																	}
-																	className="size-3.5 accent-primary"
-																/>
-																<span>批遵义服务器</span>
-															</label>
-														</div>
-														<div className="flex flex-wrap items-center gap-2">
-															<select
-																aria-label="审批授权时长"
-																value={reviewDurations[r.id] ?? ""}
-																onChange={(e) =>
-																	setReviewDurations((prev) => ({
+															<Checkbox
+																checked={sc.oversea}
+																onCheckedChange={(checked) =>
+																	setReviewScopes((prev) => ({
 																		...prev,
-																		[r.id]: e.target.value,
+																		[r.id]: {
+																			...sc,
+																			oversea: checked,
+																		},
 																	}))
 																}
-																className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+																label="批海外节点"
+															/>
+															<Checkbox
+																checked={sc.zunyi}
+																onCheckedChange={(checked) =>
+																	setReviewScopes((prev) => ({
+																		...prev,
+																		[r.id]: {
+																			...sc,
+																			zunyi: checked,
+																		},
+																	}))
+																}
+																label="批遵义服务器"
+															/>
+														</div>
+														<div className="flex flex-wrap items-center gap-2">
+															<Select
+																value={reviewDurations[r.id] ?? ""}
+																onValueChange={(value) =>
+																	setReviewDurations((prev) => ({
+																		...prev,
+																		[r.id]: value,
+																	}))
+																}
 															>
-																{DURATION_OPTIONS.map((opt) => (
-																	<option key={opt.value} value={opt.value}>
-																		{opt.label}
-																	</option>
-																))}
-															</select>
+																<SelectTrigger className="h-8 w-auto min-w-[6rem] text-xs" aria-label="审批授权时长">
+																	<SelectValue placeholder="选择时长" />
+																</SelectTrigger>
+																<SelectContent>
+																	{DURATION_OPTIONS.map((opt) => (
+																		<SelectItem key={opt.value} value={opt.value}>
+																			{opt.label}
+																		</SelectItem>
+																	))}
+																</SelectContent>
+															</Select>
 															<input
 																type="text"
 																placeholder="可选审批备注"
@@ -773,24 +770,16 @@ export function OverseaAccessScreen() {
 							<div className="grid gap-2 text-sm">
 								<span className="font-medium">授权范围</span>
 								<div className="flex flex-wrap gap-4 text-xs">
-									<label className="flex cursor-pointer items-center gap-2">
-										<input
-											type="checkbox"
-											checked={grantAllowOversea}
-											onChange={(e) => setGrantAllowOversea(e.target.checked)}
-											className="size-4 accent-primary"
-										/>
-										<span>公司海外节点</span>
-									</label>
-									<label className="flex cursor-pointer items-center gap-2">
-										<input
-											type="checkbox"
-											checked={grantAllowZunyi}
-											onChange={(e) => setGrantAllowZunyi(e.target.checked)}
-											className="size-4 accent-primary"
-										/>
-										<span>遵义服务器</span>
-									</label>
+									<Checkbox
+										checked={grantAllowOversea}
+										onCheckedChange={setGrantAllowOversea}
+										label="公司海外节点"
+									/>
+									<Checkbox
+										checked={grantAllowZunyi}
+										onCheckedChange={setGrantAllowZunyi}
+										label="遵义服务器"
+									/>
 								</div>
 							</div>
 							<div className="grid gap-2 text-sm">

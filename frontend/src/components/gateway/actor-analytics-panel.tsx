@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronRight, Pencil, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { EmptyState } from "@/components/asharca/empty-state";
-import { Panel } from "@/components/asharca/panel";
-import { SearchInput } from "@/components/asharca/search-input";
-import { StatusBadge } from "@/components/asharca/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Panel } from "@/components/layout-primitives";
+import { SearchInput } from "@/components/layout-primitives";
+import { StatusBadge } from "@/components/layout-primitives";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -128,7 +128,7 @@ export function ActorAnalyticsPanel({
 						label="搜索人员或设备"
 						placeholder="搜索人员或设备"
 						value={listSearch}
-						onChange={(e) => setListSearch(e.currentTarget.value)}
+						onChange={(v) => setListSearch(v)}
 						onClear={() => setListSearch("")}
 						className="w-48"
 					/>
@@ -733,7 +733,7 @@ function TopSitesSection({
 						label="搜索网站"
 						placeholder="搜索网站"
 						value={siteSearch}
-						onChange={(e) => setSiteSearch(e.currentTarget.value)}
+						onChange={(v) => setSiteSearch(v)}
 						onClear={() => setSiteSearch("")}
 						className="ml-auto w-44"
 					/>

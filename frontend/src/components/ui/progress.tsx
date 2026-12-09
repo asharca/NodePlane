@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
-import { Progress as AsharcaProgress } from "@/components/asharca/progress";
 import { cn } from "@/lib/utils";
+
 export function Progress({
 	value,
 	label = "Check progress",
@@ -10,16 +10,21 @@ export function Progress({
 	value?: number | null;
 	label?: string;
 }) {
+	const pct = typeof value === "number" ? Math.min(100, Math.max(0, value)) : 0;
 	return (
-		<AsharcaProgress
+		<div
 			{...props}
-			label={label}
-			value={value ?? undefined}
-			showValue={false}
-			className={cn(
-				"relative h-1.5 gap-0 [&>div:first-child]:sr-only [&>div:last-child]:h-full",
-				className,
-			)}
-		/>
+			role="progressbar"
+			aria-valuenow={pct}
+			aria-valuemin={0}
+			aria-valuemax={100}
+			aria-label={label}
+			className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+		>
+			<div
+				className="h-full rounded-full bg-[image:var(--color-progress)] transition-[width] duration-300"
+				style={{ width: `${pct}%` }}
+			/>
+		</div>
 	);
 }

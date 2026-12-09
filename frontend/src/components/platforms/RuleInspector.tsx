@@ -1,6 +1,6 @@
 import { BookOpen, ChevronLeft, Loader2, Play, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { IconPickerPopover } from "@/components/platforms/IconPickerPopover";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";

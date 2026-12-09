@@ -31,7 +31,7 @@ describe("node group navigation", () => {
 	it("searches groups and resets empty results", () => {
 		render(list());
 		fireEvent.change(
-			screen.getByRole("searchbox", { name: "Search node groups" }),
+			screen.getByRole("textbox", { name: "Search node groups" }),
 			{ target: { value: "missing" } },
 		);
 		expect(screen.getByText("No matching groups")).toBeTruthy();

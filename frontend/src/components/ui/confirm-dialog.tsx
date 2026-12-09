@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -30,9 +31,9 @@ export function ConfirmDialog({
 				<DialogTitle>{title}</DialogTitle>
 				<DialogDescription>{description}</DialogDescription>
 				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
+					<DialogClose>
+						<Button variant="outline">Cancel</Button>
+					</DialogClose>
 					<Button
 						variant="destructive-solid"
 						loading={pending}

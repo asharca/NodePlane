@@ -24,7 +24,7 @@ vi.mock("@/lib/theme", () => ({
 	useTheme: () => ({ theme: "light", toggle: vi.fn() }),
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/lib/toast", () => ({
 	toast: {
 		success: vi.fn(),
 		error: vi.fn(),

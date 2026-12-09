@@ -1,0 +1,58 @@
+---
+title: 网络架构与权限边界
+description: 梳理客户端请求在 RouterOS、SmartDNS、Mihomo 与 NodePlane 全局 RBAC 之间的完整流向及安全边界。
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Mermaid } from "@/components/mermaid";
+
+<Callout title="设计目标：默认安全、互不干扰" type="info">
+未授权设备默认只能直连国内互联网并访问公司内部 Web 入口；门户认证与 SSO 路径在 DNS 和防火墙两层均有独立保活通道，防止出现「没权限导致打不开申请页」的死锁。
+</Callout>
+
+## 请求与控制流向
+
+```text
+办公设备 (192.168.10.x / 10.0.1.x)
+  ├── DNS 查询 (:53)
+  │     ├── 未开海外权限 ──▶ SmartDNS gui-direct (223.6.6.6 / 120.53.53.53 + 内网域真实 IP)
+  │     └── 已在 OVERSEA-PORTAL-USERS ──▶ SmartDNS gui-office (FakeIP + 海外域名分流)
+  │
+  ├── 访问公司海外节点 / 国际站点
+  │     ├── 未授权 ──▶ 路由器国内直连 / 阻断残留 FakeIP (个人自备加密代理隧道不拦截)
+  │     └── 已授权 ──▶ 10.0.10.4 Mihomo (执行精细分流 + Claude 熔断 + 流量统计)
+  │
+  └── 访问遵义内部服务器 (10.0.0/1/10/200.0/24)
+        ├── 10.0.10.2 / 10.0.1.2 的 DNS 与 80/443 ──▶ 始终放行 (门户/SSO/内网 Web 永不断连)
+        └── 其他主机或端口 (SSH/DB/Redis 等) ──▶ 需设备在 ZUNYI-SERVER-USERS 中放行
+```
+
+## 架构流向图
+
+<Mermaid chart={`graph TD
+  subgraph GUIYANG["贵阳办公网"]
+    GY["贵阳办公设备\n192.168.10.x / 192.168.11.x"]
+  end
+  subgraph ZUNYI["遵义办公网"]
+    ZY["遵义办公设备\n10.0.1.x / 10.0.200.x"]
+  end
+  GY -->|"DNS :53"| SD_GY["SmartDNS\n:5535 gui-direct\n:5536 gui-office"]
+  ZY -->|"DNS :53"| SD_ZY["SmartDNS\n遵义实例"]
+  SD_GY -->|"海外域名 FakeIP"| ROS_GY["RouterOS 贵阳"]
+  SD_ZY -->|"海外域名 FakeIP"| ROS_ZY["RouterOS 遵义"]
+  ROS_GY -->|"OVERSEA-PORTAL-USERS"| MIHOMO["Mihomo 10.0.10.4\n精细分流 + Claude 熔断\n+ 流量统计"]
+  ROS_ZY -->|"OVERSEA-PORTAL-USERS"| MIHOMO
+  ROS_GY -->|"ZUNYI-SERVER-USERS"| ZUNYI_SRV["遵义内部服务器\n10.0.0/1/10/200.0/24"]
+  ROS_ZY -->|"ZUNYI-SERVER-USERS"| ZUNYI_SRV
+  MIHOMO --> PROXY["海外代理节点池"]
+  NP["NodePlane 控制平面\nRBAC + RouterOS MCP"] -->|"写入地址列表"| ROS_GY
+  NP -->|"写入地址列表"| ROS_ZY`} />
+
+## RouterOS 地址列表与 RBAC 角色
+
+| 对象 | 作用 | 管理方式 |
+| --- | --- | --- |
+| `OVERSEA-PORTAL-USERS` | 当前开启公司海外节点的设备 IP 列表（带会话超时期限） | NodePlane 审批/开关自动同步与到期摘除 |
+| `ZUNYI-SERVER-USERS` | 当前开启遵义内网服务器访问权限的设备 IP 列表 | NodePlane 审批/开关自动同步与到期摘除 |
+| `user 角色 (OIDC)` | 仅可调用 /gateway/portal/me、apply、toggle、cancel | 后端全局 RBAC 中间件拦截一切管理员接口与页面 |
+| `admin 角色 (OIDC / 本地)` | 可进入完整控制台、审批台、流量分析、规则管理与门户 | 通过 OIDC 管理员白名单或角色声明识别 |

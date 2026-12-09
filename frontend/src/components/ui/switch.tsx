@@ -1,17 +1,46 @@
-import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { cn } from "@/lib/utils";
-function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
+import { useState } from "react";
+import {
+	Switch as MotionSwitch,
+	type SwitchProps as MotionSwitchProps,
+} from "@/components/motion/switch";
+
+export interface SwitchProps {
+	checked?: boolean;
+	defaultChecked?: boolean;
+	onCheckedChange?: (checked: boolean) => void;
+	disabled?: boolean;
+	label?: string;
+	className?: string;
+	"aria-label"?: string;
+}
+
+/**
+ * Wraps beUI motion/switch. Bridges uncontrolled mode via internal state.
+ */
+export function Switch({
+	checked: controlledChecked,
+	defaultChecked = false,
+	onCheckedChange,
+	disabled,
+	label,
+	className,
+	"aria-label": ariaLabel,
+}: SwitchProps) {
+	const [internal, setInternal] = useState(defaultChecked);
+	const isControlled = controlledChecked !== undefined;
+	const checked = isControlled ? controlledChecked : internal;
+
 	return (
-		<SwitchPrimitive.Root
-			{...props}
-			data-slot="switch"
-			className={cn(
-				"relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-border bg-input outline-none motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-primary data-checked:bg-primary",
-				className,
-			)}
-		>
-			<SwitchPrimitive.Thumb className="block size-[18px] translate-x-0.5 rounded-full bg-white shadow-xs motion-safe:transition-transform data-checked:translate-x-[18px]" />
-		</SwitchPrimitive.Root>
+		<MotionSwitch
+			checked={checked}
+			onCheckedChange={(next: boolean) => {
+				if (!isControlled) setInternal(next);
+				onCheckedChange?.(next);
+			}}
+			disabled={disabled}
+			label={label}
+			ariaLabel={ariaLabel}
+			className={className}
+		/>
 	);
 }
-export { Switch };

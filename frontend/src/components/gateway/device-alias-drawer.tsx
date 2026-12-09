@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Drawer } from "@/components/motion/drawer";
@@ -8,9 +8,9 @@ import {
 	Field,
 	FieldDescription,
 	FieldLabel,
-} from "@/components/asharca/field";
-import { IconButton } from "@/components/asharca/icon-button";
-import { Select } from "@/components/asharca/select";
+} from "@/components/layout-primitives";
+import { IconButton } from "@/components/layout-primitives";
+import { Select } from "@/components/ui/select";
 import { isApiError } from "@/lib/client";
 import { useUpsertDeviceAlias } from "@/queries";
 

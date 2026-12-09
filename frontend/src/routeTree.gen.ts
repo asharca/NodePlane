@@ -18,7 +18,6 @@ import { Route as PortalRouteImport } from './routes/portal'
 import { Route as OverseaAccessRouteImport } from './routes/oversea-access'
 import { Route as MihomoRouteImport } from './routes/mihomo'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as DocsRouteImport } from './routes/docs'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SubscriptionsIndexRouteImport } from './routes/subscriptions/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
@@ -75,11 +74,6 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocsRoute = DocsRouteImport.update({
-  id: '/docs',
-  path: '/docs',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -133,7 +127,6 @@ const SettingsAccountRoute = SettingsAccountRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
   '/oversea-access': typeof OverseaAccessRoute
@@ -155,7 +148,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
   '/oversea-access': typeof OverseaAccessRoute
@@ -177,7 +169,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/mihomo': typeof MihomoRoute
   '/oversea-access': typeof OverseaAccessRoute
@@ -201,7 +192,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/docs'
     | '/login'
     | '/mihomo'
     | '/oversea-access'
@@ -223,7 +213,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/docs'
     | '/login'
     | '/mihomo'
     | '/oversea-access'
@@ -244,7 +233,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/docs'
     | '/login'
     | '/mihomo'
     | '/oversea-access'
@@ -267,7 +255,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  DocsRoute: typeof DocsRoute
   LoginRoute: typeof LoginRoute
   MihomoRoute: typeof MihomoRoute
   OverseaAccessRoute: typeof OverseaAccessRoute
@@ -344,13 +331,6 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs': {
-      id: '/docs'
-      path: '/docs'
-      fullPath: '/docs'
-      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -452,7 +432,6 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  DocsRoute: DocsRoute,
   LoginRoute: LoginRoute,
   MihomoRoute: MihomoRoute,
   OverseaAccessRoute: OverseaAccessRoute,

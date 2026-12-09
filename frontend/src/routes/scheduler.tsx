@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Card } from "@/components/asharca/card";
-import { Page, PageHeader } from "@/components/asharca/page";
-import { SearchInput } from "@/components/asharca/search-input";
+import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
+import { Page, PageHeader } from "@/components/layout-primitives";
+import { SearchInput } from "@/components/layout-primitives";
 import { RequestError } from "@/components/request-state";
 import { ScheduleDialog } from "@/components/schedule-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -143,7 +143,7 @@ function SchedulerPage() {
 									label="Search schedules"
 									value={search}
 									placeholder="Search schedules…"
-									onChange={(event) => setSearch(event.target.value)}
+									onChange={(v) => setSearch(v)}
 									onClear={() => setSearch("")}
 									className="w-full sm:w-60"
 								/>

@@ -6,15 +6,14 @@ import {
 	ExternalLink,
 	LogOut,
 	Menu,
-	Moon,
 	Settings2,
-	Sun,
 	UserRound,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { WorkspaceShell } from "@/components/asharca/workspace-shell";
-import { WorkspaceSidebar } from "@/components/asharca/workspace-sidebar";
+import { WorkspaceSidebarShell } from "@/components/workspace/workspace-sidebar-shell";
+import { WorkspaceSidebar } from "@/components/workspace/workspace-sidebar";
 import { NodePlaneBrand } from "@/components/nodeplane-brand";
+import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -25,7 +24,6 @@ import {
 import { clearToken } from "@/lib/auth";
 import { client } from "@/lib/client";
 import { getWorkspacePage, WORKSPACE_NAV } from "@/lib/navigation";
-import { useTheme } from "@/lib/theme";
 import { useAuthConfig, useGatewayConfig, useMe } from "@/queries";
 
 const SIDEBAR_KEY = "nodeplane:sidebar-collapsed";
@@ -47,7 +45,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 	});
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
-	const { theme, toggle } = useTheme();
 	const { data: me } = useMe();
 	const { data: authConfig } = useAuthConfig();
 	const { data: gatewayConfigResp } = useGatewayConfig();
@@ -103,33 +100,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 			<a href="#main-content" className="skip-link">
 				Skip to content
 			</a>
-			<WorkspaceShell
+			<WorkspaceSidebarShell
 				className="h-dvh"
 				scroll="none"
+				open={!collapsed}
+				onOpenChange={(open) => changeCollapsed(!open)}
+				openMobile={mobileOpen}
+				onOpenMobileChange={setMobileOpen}
 				sidebar={
 					<WorkspaceSidebar
-						variant="inset"
 						title="NodePlane"
 						groups={navigationGroups}
 						activeId={page.id}
-						collapsed={collapsed}
-						onCollapsedChange={changeCollapsed}
-						mobileOpen={mobileOpen}
-						onMobileOpenChange={setMobileOpen}
 						onSelect={(id) => {
 							const target = WORKSPACE_NAV.find((item) => item.id === id);
 							if (target) void navigate({ to: target.to });
 						}}
 						footer={
 							<div className="space-y-2">
-								<Link
-									to="/docs"
-									search={{ topic: "overview" }}
+								<a
+									href="/docs/"
 									className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-background"
 								>
 									<span>使用文档</span>
 									<BookOpen className="size-3.5 text-muted-foreground" />
-								</Link>
+								</a>
 								{celerityUrl && (
 									<a
 										href={celerityUrl}
@@ -186,18 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 							</span>
 						</nav>
 						<div className="flex shrink-0 items-center gap-1.5">
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={
-									theme === "dark"
-										? "Switch to light mode"
-										: "Switch to dark mode"
-								}
-								onClick={toggle}
-							>
-								{theme === "dark" ? <Sun /> : <Moon />}
-							</Button>
+							<ThemeToggle variant="rectangle" />
 							<DropdownMenu>
 								<DropdownMenuTrigger
 									aria-label="Account menu"
@@ -244,7 +228,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 				>
 					{children}
 				</main>
-			</WorkspaceShell>
+			</WorkspaceSidebarShell>
 		</>
 	);
 }

@@ -1,7 +1,7 @@
 import { Icon as IconifyIcon } from "@iconify/react";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { RuleIcon } from "@/components/rule-icon";
 import {
 	Popover,
@@ -78,19 +78,22 @@ export function IconPickerPopover({
 
 	return (
 		<Popover open={open} onOpenChange={(v) => setOpen(v)}>
-			<PopoverTrigger
-				className="group relative flex items-center justify-center rounded-[10px] border border-border bg-card transition-colors hover:border-primary/60"
-				style={{ width: size, height: size }}
-				aria-label="Change icon"
-			>
-				<RuleIcon
-					icon={value}
-					label={name || "?"}
-					size={Math.round(size * 0.55)}
-				/>
-				<span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border border-border bg-popover text-[9px] text-muted-foreground">
-					✎
-				</span>
+			<PopoverTrigger>
+				<button
+					type="button"
+					className="group relative flex items-center justify-center rounded-[10px] border border-border bg-card transition-colors hover:border-primary/60"
+					style={{ width: size, height: size }}
+					aria-label="Change icon"
+				>
+					<RuleIcon
+						icon={value}
+						label={name || "?"}
+						size={Math.round(size * 0.55)}
+					/>
+					<span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border border-border bg-popover text-[9px] text-muted-foreground">
+						✎
+					</span>
+				</button>
 			</PopoverTrigger>
 			<PopoverContent align="start" className="w-80 p-3">
 				<input

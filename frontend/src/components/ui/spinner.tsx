@@ -1,11 +1,12 @@
-import { Loader2 } from "lucide-react";
+import { Loader } from "@/components/motion/loader";
 import { cn } from "@/lib/utils";
 
 export function Spinner({ className }: { className?: string }) {
 	return (
-		<Loader2
-			aria-label="Loading"
-			className={cn("size-4 animate-spin", className)}
+		<Loader
+			variant="spinner"
+			size={16}
+			className={cn("text-muted-foreground", className)}
 		/>
 	);
 }

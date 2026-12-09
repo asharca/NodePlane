@@ -12,11 +12,11 @@ import {
 	Sun,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { Card } from "@/components/asharca/card";
-import { Checkbox } from "@/components/asharca/checkbox";
-import { Input } from "@/components/asharca/input";
-import { StatusBadge } from "@/components/asharca/status-badge";
+import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { StatusBadge } from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -155,12 +155,12 @@ function LoginPage() {
 			<header className="flex items-center justify-between px-6 py-5 sm:px-10">
 				<NodePlaneBrand />
 				<div className="flex items-center gap-2">
-					<Link to="/docs" search={{ topic: "overview" }}>
+					<a href="/docs/">
 						<Button variant="ghost" size="sm">
 							<BookOpen className="size-4" />
 							使用文档
 						</Button>
-					</Link>
+					</a>
 					<Button
 						variant="ghost"
 						size="icon"
@@ -294,7 +294,7 @@ function LoginPage() {
 								required
 								disabled={pending}
 								placeholder="Enter your username"
-								onChange={(event) => setUsername(event.target.value)}
+								onChange={(e) => setUsername(e.target.value)}
 							/>
 							<div className="relative">
 								<Input
@@ -309,7 +309,7 @@ function LoginPage() {
 									disabled={pending}
 									placeholder="Enter your password"
 									className="pr-12"
-									onChange={(event) => setPassword(event.target.value)}
+									onChange={(e) => setPassword(e.target.value)}
 								/>
 								<button
 									type="button"
@@ -334,7 +334,7 @@ function LoginPage() {
 									disabled={pending}
 									autoComplete="off"
 									description="An invitation from your workspace administrator."
-									onChange={(event) => setInviteCode(event.target.value)}
+									onChange={(e) => setInviteCode(e.target.value)}
 								/>
 							)}
 							{mode === "login" && (
@@ -342,7 +342,7 @@ function LoginPage() {
 									label="Remember me"
 									checked={remember}
 									disabled={pending}
-									onChange={(event) => setRemember(event.target.checked)}
+									onCheckedChange={(checked) => setRemember(checked)}
 								/>
 							)}
 							<Button

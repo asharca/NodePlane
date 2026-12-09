@@ -1,0 +1,74 @@
+---
+title: NodePlane 使用文档
+description: 面向人和智源办公网的自助准入审批、全网网站访问分析、节点调度与分流规则使用指南。
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+import { Card, Cards } from "fumadocs-ui/components/card";
+
+<Callout title="文档范围与角色边界" type="info">
+本站无需登录即可浏览。普通员工可直接查看「员工使用指南」完成公司海外节点与遵义服务器的自助申请和开关切换；管理员可查阅「管理员与运维指南」中的审批、SmartDNS 流量分析与精细分流规则。
+</Callout>
+
+## 文档站与快速入口
+
+NodePlane 将办公网准入控制、RouterOS 地址列表联动、Mihomo 代理内核与全网 DNS 访问审计整合在同一个工作台内。所有权限和路由行为以当前线上运行实例为准。
+
+| 入口 | 适用角色 | 主要用途 |
+| --- | --- | --- |
+| [`https://np.rhzy.ai/portal`](https://np.rhzy.ai/portal) | 全体员工 | 自助申请「公司海外节点」或「遵义服务器」，获批后一键开启/关闭 |
+| [`https://np.rhzy.ai/oversea-access`](https://np.rhzy.ai/oversea-access) | 管理员 | 审批员工申请、直接授权测试设备、同步 RouterOS 与查看审计日志 |
+| [`https://np.rhzy.ai/traffic`](https://np.rhzy.ai/traffic) | 管理员 | 按人员与内网设备统计实时/历史访问网站、流量与请求次数 |
+| [`https://np.rhzy.ai/rules`](https://np.rhzy.ai/rules) | 管理员 | 管理平台分流规则与单主机指定节点规则（AND/SRC-IP-CIDR） |
+
+## 员工使用指南
+
+| 文档 | 内容 |
+| --- | --- |
+| [自助门户快速开始](/guides/portal-quickstart/) | 通过 人和 SSO 登录、自动识别办公网 IP、多选申请「公司海外节点 / 遵义服务器」与时长选择 |
+| [权限开关、补充申请与日常使用](/guides/portal-toggle/) | 已批权限的独立开关、补充申请另一项权限、到期/收回处理与个人自备节点说明 |
+
+## 管理员与运维指南
+
+| 文档 | 内容 |
+| --- | --- |
+| [准入审批与设备授权](/admin/admin-approval/) | 审批队列多选放行、直接授权单台测试机、独立开关、收回权限与自动过期回收机制 |
+| [流量查看与全网网站分析](/admin/traffic-analytics/) | 融合 Mihomo、Hysteria2 与 SmartDNS，按流量或按次数下钻个人与内网设备访问站点 |
+| [节点分组、测速与自定义分流](/admin/routing-rules/) | 节点规划、多站点测速、Claude 住宅 IP 熔断保护，以及控制某主机访问某网站走指定节点 |
+
+## 网络架构与排查
+
+| 文档 | 内容 |
+| --- | --- |
+| [网络架构与权限边界](/architecture/architecture/) | 贵阳 / 遵义办公网 DNS 分流、RouterOS 地址列表、门户保活端口与 OIDC 角色隔离 |
+| [常见问题与排查](/architecture/faq/) | IP 识别偏差、切换后 DNS 缓存延时、个人代理放行与 SSH 会话即时断连现象解答 |
+
+## 维护约定
+
+- 默认原则：公司网络仅按需管控「公司海外节点」和「遵义内部服务器资源」，不会拦截员工自备的个人代理节点。
+- 安全原则：门户 Web（80/443）与公司 SSO/DNS 通道始终放行，即使处于受限状态也能正常登录并提交申请。
+- 行为以当前运行代码与路由器策略为准；使用右上方「复制 Markdown」可随时导出本页内容。
+
+<Cards>
+  <Card title="自助门户快速开始" href="/guides/portal-quickstart/">
+    通过 人和 SSO 登录、自动识别办公网 IP、多选申请权限
+  </Card>
+  <Card title="权限开关与日常使用" href="/guides/portal-toggle/">
+    已批权限的独立开关、补充申请、到期处理
+  </Card>
+  <Card title="准入审批与设备授权" href="/admin/admin-approval/">
+    审批队列、直接授权测试机、收回与过期回收
+  </Card>
+  <Card title="流量查看与全网分析" href="/admin/traffic-analytics/">
+    Mihomo + SmartDNS 全网 DNS 访问审计
+  </Card>
+  <Card title="节点分组与自定义分流" href="/admin/routing-rules/">
+    多站点测速、Claude 熔断、主机级分流规则
+  </Card>
+  <Card title="网络架构与权限边界" href="/architecture/architecture/">
+    RouterOS + SmartDNS + Mihomo + RBAC 完整流向
+  </Card>
+  <Card title="常见问题与排查" href="/architecture/faq/">
+    IP 偏差、DNS 缓存、个人代理、SSH 断连
+  </Card>
+</Cards>

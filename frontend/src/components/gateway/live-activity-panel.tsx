@@ -1,7 +1,7 @@
 import { Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Panel } from "@/components/asharca/panel";
-import { SearchInput } from "@/components/asharca/search-input";
+import { Panel } from "@/components/layout-primitives";
+import { SearchInput } from "@/components/layout-primitives";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -232,7 +232,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						label="搜索用户、IP、品牌或域名"
 						placeholder="搜索用户、IP、品牌或域名"
 						value={search}
-						onChange={(e) => setSearch(e.currentTarget.value)}
+						onChange={(v) => setSearch(v)}
 						onClear={() => setSearch("")}
 						className="w-56"
 					/>

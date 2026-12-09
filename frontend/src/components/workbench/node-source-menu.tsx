@@ -1,6 +1,6 @@
 import { Database } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,6 +16,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { isApiError } from "@/lib/client";
 import {
 	useImportNodes,
@@ -99,11 +100,7 @@ export function NodeSourceMenu({
 	return (
 		<>
 			<DropdownMenu>
-				<DropdownMenuTrigger
-					render={
-						<Button variant="outline" size="icon-sm" aria-label="Node source" />
-					}
-				>
+				<DropdownMenuTrigger aria-label="Node source" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
 					<Database size={14} />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end">
@@ -145,9 +142,9 @@ export function NodeSourceMenu({
 						className="mt-3 w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-xs outline-none focus:border-ring"
 					/>
 					<DialogFooter>
-						<DialogClose render={<Button variant="outline" />}>
+						<DialogClose><Button variant="outline">
 							Cancel
-						</DialogClose>
+						</Button></DialogClose>
 						<Button
 							onClick={handleImport}
 							loading={importMut.isPending}
@@ -166,22 +163,25 @@ export function NodeSourceMenu({
 						Route this group's download through one of your existing
 						nodes — for URLs the server can't reach directly.
 					</DialogDescription>
-					<select
-						value={selectedNodeId}
-						onChange={(e) => setSelectedNodeId(e.target.value)}
-						className="mt-3 w-full rounded-md border border-border bg-background p-2 text-sm outline-none focus:border-ring"
-					>
-						<option value="">Direct (no proxy)</option>
-						{(testNodesQuery.data?.nodes ?? []).map((n) => (
-							<option key={n.id} value={n.id}>
-								{n.name}
-							</option>
-						))}
-					</select>
+					<div className="mt-3">
+						<Select value={selectedNodeId} onValueChange={setSelectedNodeId}>
+							<SelectTrigger className="w-full">
+								<SelectValue placeholder="Direct (no proxy)" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="">Direct (no proxy)</SelectItem>
+								{(testNodesQuery.data?.nodes ?? []).map((n) => (
+									<SelectItem key={n.id} value={n.id}>
+										{n.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
 					<DialogFooter>
-						<DialogClose render={<Button variant="outline" />}>
+						<DialogClose><Button variant="outline">
 							Cancel
-						</DialogClose>
+						</Button></DialogClose>
 						<Button onClick={handleSaveProxy} loading={setProxyMut.isPending}>
 							Save
 						</Button>

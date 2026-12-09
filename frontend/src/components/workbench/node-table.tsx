@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 import { RuleIcon } from "@/components/rule-icon";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip } from "@/components/ui/tooltip";
 import { NodeDetailDialog } from "@/components/workbench/node-detail-dialog";
 import type { checker } from "@/lib/client.gen";
@@ -176,11 +177,10 @@ export function NodeTable({
 					>
 						<div className="flex items-center gap-2">
 							{selectable ? (
-								<input
-									type="checkbox"
+								<Checkbox
 									aria-label={`Select ${r.node_name}`}
 									checked={!!selectedIds?.has(r.node_id)}
-									onChange={() => onToggleSelect?.(r.node_id)}
+									onCheckedChange={() => onToggleSelect?.(r.node_id)}
 								/>
 							) : null}
 							<button
@@ -242,14 +242,13 @@ export function NodeTable({
 						<tr className="border-border border-b bg-card">
 							{selectable ? (
 								<th className="w-8 px-2 py-2">
-									<input
-										type="checkbox"
+									<Checkbox
 										aria-label="Select all"
 										checked={!!allSelected}
-										onChange={(e) =>
+										onCheckedChange={(checked) =>
 											onToggleSelectAll?.(
 												results.map((r) => r.node_id),
-												e.target.checked,
+												checked,
 											)
 										}
 									/>
@@ -307,11 +306,10 @@ export function NodeTable({
 							>
 								{selectable ? (
 									<td className="px-2 py-1.5">
-										<input
-											type="checkbox"
+										<Checkbox
 											aria-label={`Select ${r.node_name}`}
 											checked={!!selectedIds?.has(r.node_id)}
-											onChange={() => onToggleSelect?.(r.node_id)}
+											onCheckedChange={() => onToggleSelect?.(r.node_id)}
 										/>
 									</td>
 								) : null}

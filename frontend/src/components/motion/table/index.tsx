@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/motion/checkbox";
 import { cn } from "@/lib/utils";
 import { EditableCell } from "./editable-cell";
+import { OverlayScrollbars } from "./overlay-scrollbars";
 import { RowHandle } from "./row-handle";
 import { SkeletonRows } from "./skeleton-rows";
 import { TableHeader } from "./table-header";
@@ -183,6 +184,12 @@ export function Table<T>({
   const sized =
     orderedColumns.length > 0 &&
     orderedColumns.every((c) => widths[c.key] != null);
+  // In a fixed layout every width-less column splits the leftover equally, the
+  // filler included. While a column is meant to share the remainder, collapse
+  // the filler so it cannot claim a share as a blank strip on the right.
+  const fillerCollapsed = orderedColumns.some(
+    (c) => widths[c.key] == null && (!c.width || c.width === "auto"),
+  );
 
   const rootFontSize = useRootFontSize();
   // In a container narrower than the columns, `table-layout: fixed` shrinks
@@ -272,14 +279,14 @@ export function Table<T>({
   return (
     <div
       className={cn(
-        "w-full overflow-hidden border border-border bg-background text-sm",
+        "group/scroller relative w-full overflow-hidden border border-border bg-background text-sm",
         className,
       )}
     >
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="overflow-auto"
+        className="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         style={{ height }}
       >
         <table
@@ -298,8 +305,8 @@ export function Table<T>({
                 <col key={column.key} style={width ? { width } : undefined} />
               );
             })}
-            {/* Empty filler owns the leftover space — no gap, content unpinned. */}
-            <col />
+            {/* Empty filler owns the leftover space only once no column shares it. */}
+            <col style={fillerCollapsed ? { width: 0 } : undefined} />
           </colgroup>
 
           <TableHeader
@@ -445,6 +452,7 @@ export function Table<T>({
           </tbody>
         </table>
       </div>
+      <OverlayScrollbars scrollRef={scrollRef} topInset={rowHeight} />
       {hasRowMenu && activeRow ? (
         <RowHandle
           rowEl={activeRowEl}

@@ -146,15 +146,7 @@ export function DetailHeader({
 				<ExportPopover subscriptionId={sub.id} />
 
 				<DropdownMenu>
-					<DropdownMenuTrigger
-						render={
-							<Button
-								variant="outline"
-								size="icon-sm"
-							aria-label="Node group actions"
-							/>
-						}
-					>
+					<DropdownMenuTrigger aria-label="Node group actions" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
 						<MoreHorizontal size={14} />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">

@@ -1,5 +1,5 @@
 import { CircleAlert, RotateCcw } from "lucide-react";
-import { EmptyState } from "@/components/asharca/empty-state";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 export function RequestError({
 	title = "Unable to load this view",

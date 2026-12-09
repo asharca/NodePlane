@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BellOff, Plus, Send } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { NotifyChannelDialog } from "@/components/notify-channel-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

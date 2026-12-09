@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CheckOptionsFields } from "@/components/check-options-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,18 +89,16 @@ export function RunCheckButton({
 				<Play size={13} /> Run Check
 			</Button>
 			<Popover open={open} onOpenChange={setOpen}>
-				<PopoverTrigger
-					render={
-						<Button
-							variant="success"
-							size="icon"
-							aria-label="Check options"
-							className="rounded-l-none border-white/20 border-l"
-							disabled={disabled || triggerMut.isPending}
-						/>
-					}
-				>
-					<ChevronDown size={14} />
+				<PopoverTrigger>
+					<Button
+						variant="success"
+						size="icon"
+						aria-label="Check options"
+						className="rounded-l-none border-white/20 border-l"
+						disabled={disabled || triggerMut.isPending}
+					>
+						<ChevronDown size={14} />
+					</Button>
 				</PopoverTrigger>
 				<PopoverContent className="w-80">
 					<CheckOptionsFields

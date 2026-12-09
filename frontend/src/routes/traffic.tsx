@@ -9,14 +9,14 @@ import {
 	X,
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
-import { Card } from "@/components/asharca/card";
-import { EmptyState } from "@/components/asharca/empty-state";
-import { IconButton } from "@/components/asharca/icon-button";
-import { Page, PageHeader } from "@/components/asharca/page";
-import { Panel } from "@/components/asharca/panel";
-import { Progress } from "@/components/asharca/progress";
-import { StatusBadge } from "@/components/asharca/status-badge";
+import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/layout-primitives";
+import { Page, PageHeader } from "@/components/layout-primitives";
+import { Panel } from "@/components/layout-primitives";
+import { Progress } from "@/components/ui/progress";
+import { StatusBadge } from "@/components/layout-primitives";
 import { LineChart } from "@/components/charts/line-chart";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
@@ -343,7 +343,7 @@ function TrafficPage() {
 						Math.round((r.total_bytes / maxRowTotal) * 100),
 					);
 					return (
-						<Progress label={`${r.label} 占比`} value={pct} showValue={false} />
+						<Progress label={`${r.label} 占比`} value={pct} />
 					);
 				},
 			},
@@ -447,7 +447,6 @@ function TrafficPage() {
 						<Progress
 							label={`${a.account} 占比`}
 							value={pct}
-							showValue={false}
 						/>
 					);
 				},

@@ -15,13 +15,13 @@ import {
 	Undo2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { Card } from "@/components/asharca/card";
-import { EmptyState } from "@/components/asharca/empty-state";
-import { Input } from "@/components/asharca/input";
-import { Panel } from "@/components/asharca/panel";
-import { StatusBadge } from "@/components/asharca/status-badge";
-import { Textarea } from "@/components/asharca/textarea";
+import { toast } from "@/lib/toast";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Panel } from "@/components/layout-primitives";
+import { StatusBadge } from "@/components/layout-primitives";
+import { Textarea } from "@/components/layout-primitives";
 import {
 	Alert,
 	AlertContent,
@@ -32,6 +32,7 @@ import {
 import { NodePlaneBrand } from "@/components/nodeplane-brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken } from "@/lib/auth";
 import { client, isApiError } from "@/lib/client";
@@ -307,12 +308,12 @@ export function PortalScreen() {
 								{data.user.email ? ` (${data.user.email})` : ""}
 							</span>
 						)}
-						<Link to="/docs" search={{ topic: "portal-quickstart" }}>
+						<a href="/docs/">
 							<Button variant="ghost" size="sm">
 								<BookOpen className="size-3.5" />
 								使用文档
 							</Button>
-						</Link>
+						</a>
 						{data?.user.role === "admin" && (
 							<Link to="/">
 								<Button variant="outline" size="sm">
@@ -640,42 +641,20 @@ export function PortalScreen() {
 																</Button>
 															</div>
 															<div className="grid gap-2 sm:grid-cols-2">
-																<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background p-3 text-xs">
-																	<input
-																		type="checkbox"
-																		checked={requestOversea}
-																		onChange={(e) =>
-																			setRequestOversea(e.target.checked)
-																		}
-																		className="mt-0.5 size-4 accent-primary"
-																	/>
-																	<div>
-																		<p className="font-medium text-foreground">
-																			公司海外节点
-																		</p>
-																		<p className="text-muted-foreground">
-																			海外技术文档、GitHub、AI 工具等
-																		</p>
-																	</div>
-																</label>
-																<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-background p-3 text-xs">
-																	<input
-																		type="checkbox"
-																		checked={requestZunyiServer}
-																		onChange={(e) =>
-																			setRequestZunyiServer(e.target.checked)
-																		}
-																		className="mt-0.5 size-4 accent-primary"
-																	/>
-																	<div>
-																		<p className="font-medium text-foreground">
-																			遵义服务器
-																		</p>
-																		<p className="text-muted-foreground">
-																			遵义内网服务器 SSH、数据库、运维端口
-																		</p>
-																	</div>
-																</label>
+																<Checkbox
+																	checked={requestOversea}
+																	onCheckedChange={setRequestOversea}
+																	label="公司海外节点"
+																	description="海外技术文档、GitHub、AI 工具等"
+																	className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+																/>
+																<Checkbox
+																	checked={requestZunyiServer}
+																	onCheckedChange={setRequestZunyiServer}
+																	label="遵义服务器"
+																	description="遵义内网服务器 SSH、数据库、运维端口"
+																	className="w-full rounded-xl border border-border bg-background p-3 text-xs"
+																/>
 															</div>
 															<div className="flex flex-wrap items-center gap-1.5">
 																{DURATION_OPTIONS.map((opt) => (
@@ -795,42 +774,20 @@ export function PortalScreen() {
 												选择需要申请的权限范围（可多选）
 											</span>
 											<div className="grid gap-3 sm:grid-cols-2">
-												<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs">
-													<input
-														type="checkbox"
-														checked={requestOversea}
-														onChange={(e) =>
-															setRequestOversea(e.target.checked)
-														}
-														className="mt-0.5 size-4 accent-primary"
-													/>
-													<div>
-														<p className="font-medium text-foreground">
-															公司海外节点
-														</p>
-														<p className="text-muted-foreground">
-															查阅海外技术文档、GitHub、AI 工具等
-														</p>
-													</div>
-												</label>
-												<label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-muted/20 p-3 text-xs">
-													<input
-														type="checkbox"
-														checked={requestZunyiServer}
-														onChange={(e) =>
-															setRequestZunyiServer(e.target.checked)
-														}
-														className="mt-0.5 size-4 accent-primary"
-													/>
-													<div>
-														<p className="font-medium text-foreground">
-															遵义服务器
-														</p>
-														<p className="text-muted-foreground">
-															连接遵义内网服务器 SSH、数据库与运维服务
-														</p>
-													</div>
-												</label>
+												<Checkbox
+													checked={requestOversea}
+													onCheckedChange={setRequestOversea}
+													label="公司海外节点"
+													description="查阅海外技术文档、GitHub、AI 工具等"
+													className="w-full rounded-xl border border-border bg-muted/20 p-3 text-xs"
+												/>
+												<Checkbox
+													checked={requestZunyiServer}
+													onCheckedChange={setRequestZunyiServer}
+													label="遵义服务器"
+													description="连接遵义内网服务器 SSH、数据库与运维服务"
+													className="w-full rounded-xl border border-border bg-muted/20 p-3 text-xs"
+												/>
 											</div>
 										</div>
 

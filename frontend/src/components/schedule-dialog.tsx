@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CheckOptionsFields } from "@/components/check-options-fields";
 import { CronPicker } from "@/components/cron-picker";
 import { Button } from "@/components/ui/button";

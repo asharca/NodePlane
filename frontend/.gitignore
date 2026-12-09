@@ -10,6 +10,13 @@ build
 .tanstack
 *.tsbuildinfo
 
+# Docs site build & copied static bundle
+docs-site/node_modules
+docs-site/.next
+docs-site/.source
+docs-site/out
+public/docs
+
 # Environment variables
 .env
 .env*.local

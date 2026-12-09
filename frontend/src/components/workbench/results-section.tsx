@@ -186,16 +186,19 @@ export function ResultsSection({
 					Alive only
 				</button>
 				<Popover>
-					<PopoverTrigger
-						className={cn(
-							"inline-flex items-center gap-1 rounded-full border px-3 py-1 font-medium text-xs outline-none transition-colors",
-							platforms.length > 0
-								? "border-info-line bg-info-muted text-info"
-								: "border-border text-muted-foreground hover:bg-secondary",
-						)}
-					>
-						Unlocks{platforms.length > 0 ? ` (${platforms.length})` : ""}
-						<ChevronDown size={12} />
+					<PopoverTrigger>
+						<button
+							type="button"
+							className={cn(
+								"inline-flex items-center gap-1 rounded-full border px-3 py-1 font-medium text-xs outline-none transition-colors",
+								platforms.length > 0
+									? "border-info-line bg-info-muted text-info"
+									: "border-border text-muted-foreground hover:bg-secondary",
+							)}
+						>
+							Unlocks{platforms.length > 0 ? ` (${platforms.length})` : ""}
+							<ChevronDown size={12} />
+						</button>
 					</PopoverTrigger>
 					<PopoverContent className="w-72">
 						<p className="mb-2 font-medium text-foreground text-xs">

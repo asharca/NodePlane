@@ -18,8 +18,10 @@ export function ExportPopover({ subscriptionId }: { subscriptionId: string }) {
 
 	return (
 		<Popover>
-			<PopoverTrigger render={<Button variant="outline" size="sm" />}>
-				<Download size={13} /> Export
+			<PopoverTrigger>
+				<Button variant="outline" size="sm">
+					<Download size={13} /> Export
+				</Button>
 			</PopoverTrigger>
 			<PopoverContent className="w-96">
 				<p className="mb-2 font-medium text-foreground text-xs">

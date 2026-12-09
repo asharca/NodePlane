@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CronPicker } from "@/components/cron-picker";
 import { RulePlatformIcon } from "@/components/rule-icon";
 import { Button } from "@/components/ui/button";

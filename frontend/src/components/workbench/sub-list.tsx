@@ -1,6 +1,6 @@
 import { Inbox, Plus, SearchX } from "lucide-react";
 import { useState } from "react";
-import { SearchInput } from "@/components/asharca/search-input";
+import { SearchInput } from "@/components/layout-primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -73,7 +73,7 @@ export function SubList({
 					label="Search node groups"
 					placeholder="Search groups…"
 					value={search}
-					onChange={(event) => setSearch(event.target.value)}
+					onChange={(v) => setSearch(v)}
 					onClear={() => setSearch("")}
 					className="h-9"
 				/>

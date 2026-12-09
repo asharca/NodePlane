@@ -14,10 +14,11 @@ import {
 	useNavigate,
 	useRouterState,
 } from "@tanstack/react-router";
+import { ThemeProvider } from "next-themes";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { PlatformRulesProvider } from "@/components/platform-rules-context";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/components/toaster";
 import { isAuthenticated } from "@/lib/auth";
 import { handleUnauthorized, isApiError } from "@/lib/client";
 import { useMe } from "@/queries";
@@ -45,9 +46,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 		if (typeof window === "undefined") return;
 		const authed = isAuthenticated();
 		const isLoginPage = location.pathname === "/login";
-		const isDocsPage =
-			location.pathname === "/docs" || location.pathname.startsWith("/docs/");
-		if (!authed && !isLoginPage && !isDocsPage) throw redirect({ to: "/login" });
+		if (!authed && !isLoginPage) throw redirect({ to: "/login" });
 		if (authed && isLoginPage) throw redirect({ to: "/" });
 	},
 	head: () => ({
@@ -128,23 +127,27 @@ function RootComponent() {
 	// Auth is client-side; keep SSR and the first hydration render identical.
 	const [mounted, setMounted] = useState(false);
 	useEffect(() => setMounted(true), []);
-	const isDocsPage =
-		location.pathname === "/docs" || location.pathname.startsWith("/docs/");
 	const authed = mounted && isAuthenticated() && location.pathname !== "/login";
 	return (
 		<RootDocument>
-			<QueryClientProvider client={queryClient}>
-				{isDocsPage ? (
-					<Outlet />
-				) : authed ? (
-					<AuthenticatedLayout pathname={location.pathname} />
-				) : (
-					<div className="flex min-h-dvh items-center justify-center">
-						<Outlet />
-					</div>
-				)}
-				<Toaster richColors />
-			</QueryClientProvider>
+			<ThemeProvider
+				attribute="class"
+				defaultTheme="system"
+				enableSystem
+				disableTransitionOnChange
+				storageKey="theme"
+			>
+				<QueryClientProvider client={queryClient}>
+					{authed ? (
+						<AuthenticatedLayout pathname={location.pathname} />
+					) : (
+						<div className="flex min-h-dvh items-center justify-center">
+							<Outlet />
+						</div>
+					)}
+					<Toaster />
+				</QueryClientProvider>
+			</ThemeProvider>
 		</RootDocument>
 	);
 }

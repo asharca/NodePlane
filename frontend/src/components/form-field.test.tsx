@@ -5,7 +5,7 @@ import { FormField } from "./form-field";
 import { Input } from "./ui/input";
 import { CopyButton } from "./copy-button";
 const mocks = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock("sonner", () => ({ toast: { error: mocks.error } }));
+vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error } }));
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 afterEach(() => {
 	cleanup(); vi.clearAllMocks();

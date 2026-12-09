@@ -1,0 +1,23 @@
+---
+title: 流量查看与全网网站分析
+description: 了解 /traffic 如何汇总 Mihomo、Hysteria2 与全网 SmartDNS 查询日志，实现按人、按内网设备及按访问次数/流量的精细化网站分析。
+---
+
+import { Callout } from "fumadocs-ui/components/callout";
+
+<Callout title="全网覆盖，不止代理流量" type="info">
+即便办公网设备未开启海外代理（仅直连访问国内站点），贵阳与遵义所有走路由器 DNS 的解析行为都会被 SmartDNS sidecar 每 30 秒分钟级聚合入库，与 Mihomo 代理流量互补。
+</Callout>
+
+## 按流量与按次数双维度分析
+
+- 按流量排序：聚焦实际产生代理或隧道上下行字节数的主机与站点（例如视频、下载、AI API 大载荷、Git 拉取等）。
+- 按次数排序：聚焦通过 SmartDNS 捕获到的域名解析频次，能够完整还原直连办公网页（微信、企业邮箱、国内文档、百度等）与正在活跃访问的站点。
+- 国内站点自动归纳：系统会先识别主流国内办公、AI、社交、影音、电商域名及 .cn 域，排除 .in-addr.arpa / .local 等内网噪声后再呈现在人员详情中。
+
+## 人员与设备归属绑定
+
+为避免审计页面只看到冷冰冰的内网 IP（例如 192.168.10.x），系统通过两条路径自动建立「人 ↔ 设备」关联：
+
+- 自助门户自动绑定：员工登录 /portal 或管理员审批其申请后，系统会自动将 SSO 姓名写入 gateway\_device\_aliases.owner\_display\_name。
+- 手动备注兜底：在 /traffic 设备抽屉中仍可手动修改设备别名、备注或切换基础设施标记。

@@ -1,26 +1,52 @@
-import type { ElementType, ReactNode } from "react";
-import { EmptyState as AsharcaEmptyState } from "@/components/asharca/empty-state";
+import { isValidElement, type ElementType, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
 export function EmptyState({
-	icon: Icon,
+	icon,
 	title,
 	description,
 	action,
+	actions,
 	className,
 }: {
-	icon?: ElementType;
+	/** Accepts a component type (e.g. `icon={Users}`) or a JSX element (e.g. `icon={<Users />}`). */
+	icon?: ElementType | ReactNode;
 	title: string;
 	description?: string;
 	action?: ReactNode;
+	/** Alias for `action` — legacy compat. */
+	actions?: ReactNode;
 	className?: string;
 }) {
+	const resolvedAction = action ?? actions;
+
+	let iconContent: ReactNode = null;
+	if (icon) {
+		if (isValidElement(icon)) {
+			iconContent = icon;
+		} else {
+			const Icon = icon as ElementType;
+			iconContent = <Icon className="size-5" />;
+		}
+	}
+
 	return (
-		<AsharcaEmptyState
-			icon={Icon ? <Icon /> : undefined}
-			title={title}
-			description={description}
-			actions={action}
-			className={cn("m-4 [&>p]:max-w-sm [&>p]:text-sm", className)}
-		/>
+		<div
+			className={cn(
+				"m-4 flex flex-col items-center justify-center gap-3 py-12 text-center",
+				className,
+			)}
+		>
+			{iconContent && (
+				<div className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+					{iconContent}
+				</div>
+			)}
+			<p className="text-sm font-medium">{title}</p>
+			{description && (
+				<p className="max-w-sm text-sm text-muted-foreground">{description}</p>
+			)}
+			{resolvedAction && <div className="mt-1">{resolvedAction}</div>}
+		</div>
 	);
 }

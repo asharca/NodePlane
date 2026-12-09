@@ -19,22 +19,22 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
 	Card,
 	CardContent,
 	CardDescription,
 	CardHeader,
 	CardTitle,
-} from "@/components/asharca/card";
-import { CopyButton } from "@/components/asharca/copy-button";
-import { EmptyState } from "@/components/asharca/empty-state";
-import { IconButton } from "@/components/asharca/icon-button";
-import { Page, PageHeader } from "@/components/asharca/page";
-import { Panel } from "@/components/asharca/panel";
-import { SearchInput } from "@/components/asharca/search-input";
-import { StatusBadge } from "@/components/asharca/status-badge";
-import { Toolbar } from "@/components/asharca/toolbar";
+} from "@/components/ui/card";
+import { CopyButton } from "@/components/layout-primitives";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/layout-primitives";
+import { Page, PageHeader } from "@/components/layout-primitives";
+import { Panel } from "@/components/layout-primitives";
+import { SearchInput } from "@/components/layout-primitives";
+import { StatusBadge } from "@/components/layout-primitives";
+import { Toolbar } from "@/components/layout-primitives";
 import { Sparkline } from "@/components/charts/sparkline";
 import {
 	DeviceAliasDrawer,
@@ -684,7 +684,7 @@ function MihomoPage() {
 										label="搜索策略组"
 										value={proxySearch}
 										onClear={() => setProxySearch("")}
-										onChange={(e) => setProxySearch(e.target.value)}
+										onChange={(v) => setProxySearch(v)}
 										placeholder="搜索策略组或节点名称..."
 										className="w-full min-w-[220px] max-w-sm"
 									/>
@@ -804,7 +804,7 @@ function MihomoPage() {
 											label="搜索规则集"
 											value={ruleProviderSearch}
 											onClear={() => setRuleProviderSearch("")}
-											onChange={(e) => setRuleProviderSearch(e.target.value)}
+											onChange={(v) => setRuleProviderSearch(v)}
 											placeholder="筛选规则集名称或 behavior..."
 											className="max-w-sm"
 										/>
@@ -901,7 +901,7 @@ function MihomoPage() {
 										label="搜索实时连接"
 										value={connSearch}
 										onClear={() => setConnSearch("")}
-										onChange={(e) => setConnSearch(e.target.value)}
+										onChange={(v) => setConnSearch(v)}
 										placeholder="过滤域名、源 IP、出站节点、规则组..."
 										className="max-w-sm"
 									/>

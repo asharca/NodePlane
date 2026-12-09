@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { Bell, Download, Route as RouteIcon, Settings2, Tags, UserRound } from "lucide-react";
-import { Page, PageHeader } from "@/components/asharca/page";
+import { Page, PageHeader } from "@/components/layout-primitives";
 export const Route = createFileRoute("/settings")({
 	component: SettingsLayout,
 });

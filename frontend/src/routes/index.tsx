@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { z } from "zod";
 import { RequestError } from "@/components/request-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
