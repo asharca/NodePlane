@@ -26,16 +26,16 @@ type Subscription = subscription.Subscription;
 type JobSummary = checker.JobSummary;
 
 function jobLabel(j: JobSummary): string {
-	const when = new Date(j.created_at).toLocaleString(undefined, {
-		month: "short",
+	const when = new Date(j.created_at).toLocaleString("zh-CN", {
+		month: "numeric",
 		day: "numeric",
 		hour: "2-digit",
 		minute: "2-digit",
 	});
 	if (j.status === "running" || j.status === "queued") {
-		return `${when} · running`;
+		return `${when} · 检测中`;
 	}
-	if (j.status === "failed") return `${when} · failed`;
+	if (j.status === "failed") return `${when} · 失败`;
 	return `${when} · ${j.available}/${j.total}`;
 }
 
@@ -69,7 +69,7 @@ export function DetailHeader({
 			<button
 				type="button"
 				onClick={onBack}
-				aria-label="Back to list"
+				aria-label="返回列表"
 				className="rounded-md p-1 text-muted-foreground hover:bg-secondary md:hidden"
 			>
 				<ArrowLeft size={16} />
@@ -78,15 +78,15 @@ export function DetailHeader({
 			<div className="min-w-0 flex-1 basis-48">
 				<div className="flex min-w-0 items-center gap-2">
 					<h1 className="truncate font-semibold text-[15px] text-foreground">
-						{sub.name || (sub.kind === "node" ? "Single node" : sub.url)}
+						{sub.name || (sub.kind === "node" ? "单节点" : sub.url)}
 					</h1>
 					<Badge tone={sub.kind === "node" ? "info" : "neutral"}>
-						{sub.kind === "node" ? "Single node" : "Subscription"}
+						{sub.kind === "node" ? "单节点" : "订阅"}
 					</Badge>
 				</div>
 				<div className="flex items-center gap-1">
 					<p className="truncate font-mono text-[11px] text-muted-foreground">
-						{sub.kind === "node" ? "Direct share link" : sub.url}
+						{sub.kind === "node" ? "直连分享链接" : sub.url}
 					</p>
 					{sub.url ? <CopyButton text={sub.url} /> : null}
 				</div>
@@ -102,7 +102,7 @@ export function DetailHeader({
 					>
 						<SelectTrigger
 							size="sm"
-							aria-label="Check history"
+							aria-label="历史检测记录"
 							className="max-w-52 text-xs"
 						>
 							<SelectValue />
@@ -112,7 +112,7 @@ export function DetailHeader({
 							alignItemWithTrigger={false}
 							className="w-auto min-w-56"
 						>
-							<SelectItem value="latest">Latest result</SelectItem>
+							<SelectItem value="latest">最新结果</SelectItem>
 							{jobs.map((j) => (
 								<SelectItem key={j.id} value={j.id}>
 									{jobLabel(j)}
@@ -128,11 +128,11 @@ export function DetailHeader({
 							variant="success"
 							size="sm"
 							onClick={() => setAddNodeOpen(true)}
-							aria-label="Add node"
-							title="Add node"
+							aria-label="添加节点"
+							title="添加节点"
 						>
 							<Cable size={13} />
-							<span className="hidden sm:inline">Add node</span>
+							<span className="hidden sm:inline">添加节点</span>
 						</Button>
 
 						<NodeSourceMenu
@@ -146,19 +146,19 @@ export function DetailHeader({
 				<ExportPopover subscriptionId={sub.id} />
 
 				<DropdownMenu>
-					<DropdownMenuTrigger aria-label="Node group actions" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
+					<DropdownMenuTrigger aria-label="分组操作" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
 						<MoreHorizontal size={14} />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem onClick={onEdit}>Edit</DropdownMenuItem>
+						<DropdownMenuItem onClick={onEdit}>编辑分组</DropdownMenuItem>
 						<DropdownMenuItem onClick={onToggleEnabled}>
-							{sub.enabled ? "Disable" : "Enable"}
+							{sub.enabled ? "停用" : "启用"}
 						</DropdownMenuItem>
 						<DropdownMenuItem
 							onClick={onDelete}
 							className="text-danger focus:text-danger"
 						>
-							Delete
+							删除
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>

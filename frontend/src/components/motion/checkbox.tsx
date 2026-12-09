@@ -104,7 +104,7 @@ export function Checkbox({
               }
               aria-hidden
             >
-              <title>{indeterminate ? "Partially selected" : "Selected"}</title>
+              <title>{indeterminate ? "部分选中" : "已选中"}</title>
               <motion.path
                 d={path}
                 initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}

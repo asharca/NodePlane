@@ -17,20 +17,20 @@ export const Route = createFileRoute("/settings/account")({
 });
 
 const profileSchema = z.object({
-	username: z.string().min(1, "Username is required"),
+	username: z.string().min(1, "请输入用户名"),
 	display_name: z.string(),
-	email: z.union([z.string().email("Invalid email"), z.literal("")]),
+	email: z.union([z.string().email("邮箱格式不正确"), z.literal("")]),
 });
 type ProfileValues = z.infer<typeof profileSchema>;
 
 const passwordSchema = z
 	.object({
-		current_password: z.string().min(1, "Required"),
-		new_password: z.string().min(8, "At least 8 characters"),
-		confirm_password: z.string().min(1, "Required"),
+		current_password: z.string().min(1, "请输入当前密码"),
+		new_password: z.string().min(8, "新密码至少需要 8 位字符"),
+		confirm_password: z.string().min(1, "请确认新密码"),
 	})
 	.refine((v) => v.new_password === v.confirm_password, {
-		message: "Passwords do not match",
+		message: "两次输入的密码不一致",
 		path: ["confirm_password"],
 	});
 type PasswordValues = z.infer<typeof passwordSchema>;
@@ -84,8 +84,8 @@ function AccountSettingsPage() {
 
 	const onProfile = (values: ProfileValues) => {
 		updateMut.mutate(values, {
-			onSuccess: () => toast.success("Profile saved"),
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Failed to save"),
+			onSuccess: () => toast.success("个人资料已保存"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "保存失败"),
 		});
 	};
 
@@ -97,11 +97,11 @@ function AccountSettingsPage() {
 			},
 			{
 				onSuccess: () => {
-					toast.success("Password changed");
+					toast.success("登录密码已修改");
 					passwordForm.reset();
 				},
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Failed to change password"),
+					toast.error(isApiError(e) ? e.message : "修改密码失败"),
 			},
 		);
 	};
@@ -122,20 +122,20 @@ function AccountSettingsPage() {
 		<div className="space-y-4">
 			<form onSubmit={profileForm.handleSubmit(onProfile)}>
 				<Section
-					title="Profile"
-					description="Your account name and contact details."
+					title="个人资料"
+					description="管理您的登录账号名称及联系方式。"
 				>
-					<Field label="Username" error={pErr.username?.message}>
+					<Field label="用户名" error={pErr.username?.message}>
 						<Input
 							{...profileForm.register("username")}
 							autoComplete="username"
 						/>
 					</Field>
 					<div className="grid gap-3 sm:grid-cols-2">
-						<Field label="Display name" error={pErr.display_name?.message}>
+						<Field label="显示名称" error={pErr.display_name?.message}>
 							<Input {...profileForm.register("display_name")} />
 						</Field>
-						<Field label="Email" error={pErr.email?.message}>
+						<Field label="电子邮箱" error={pErr.email?.message}>
 							<Input
 								{...profileForm.register("email")}
 								type="email"
@@ -149,7 +149,7 @@ function AccountSettingsPage() {
 							variant="success"
 							loading={updateMut.isPending}
 						>
-							Save profile
+							保存资料
 						</Button>
 					</div>
 				</Section>
@@ -157,11 +157,11 @@ function AccountSettingsPage() {
 
 			<form onSubmit={passwordForm.handleSubmit(onPassword)}>
 				<Section
-					title="Password"
-					description="Change the password you use to sign in."
+					title="修改密码"
+					description="更新用于本地登录控制面板的密码。"
 				>
 					<Field
-						label="Current password"
+						label="当前密码"
 						error={wErr.current_password?.message}
 					>
 						<Input
@@ -171,7 +171,7 @@ function AccountSettingsPage() {
 						/>
 					</Field>
 					<div className="grid gap-3 sm:grid-cols-2">
-						<Field label="New password" error={wErr.new_password?.message}>
+						<Field label="新密码" error={wErr.new_password?.message}>
 							<Input
 								type="password"
 								autoComplete="new-password"
@@ -179,7 +179,7 @@ function AccountSettingsPage() {
 							/>
 						</Field>
 						<Field
-							label="Confirm new password"
+							label="确认新密码"
 							error={wErr.confirm_password?.message}
 						>
 							<Input
@@ -195,7 +195,7 @@ function AccountSettingsPage() {
 							variant="success"
 							loading={passwordMut.isPending}
 						>
-							Change password
+							修改密码
 						</Button>
 					</div>
 				</Section>

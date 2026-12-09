@@ -61,7 +61,7 @@ describe("AddNodeDialog", () => {
 	it("enables Add node after entering a share link", () => {
 		renderDialog();
 		const add = screen.getByRole("button", {
-			name: "Add node",
+			name: "添加节点",
 		}) as HTMLButtonElement;
 		expect(add.disabled).toBe(true);
 
@@ -75,7 +75,7 @@ describe("AddNodeDialog", () => {
 	it("enables Add node from the standalone entry", () => {
 		renderStandaloneDialog();
 		const add = screen.getByRole("button", {
-			name: "Add node",
+			name: "添加节点",
 		}) as HTMLButtonElement;
 
 		fireEvent.input(screen.getByPlaceholderText("vmess://..."), {
@@ -90,7 +90,7 @@ describe("AddNodeDialog", () => {
 		fireEvent.input(screen.getByPlaceholderText("vmess://..."), {
 			target: { value: "vmess://eyJ2IjoiMiJ9" },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Add node" }));
+		fireEvent.click(screen.getByRole("button", { name: "添加节点" }));
 
 		expect(mutate).toHaveBeenCalledWith(
 			{ content: "vmess://eyJ2IjoiMiJ9", append: true },
@@ -109,9 +109,9 @@ describe("NodeGroupDialog", () => {
 			</QueryClientProvider>,
 		);
 
-		fireEvent.click(screen.getByRole("button", { name: /Single node/ }));
+		fireEvent.click(screen.getByRole("button", { name: /单节点/ }));
 		const add = screen.getByRole("button", {
-			name: "Add group",
+			name: "创建分组",
 		}) as HTMLButtonElement;
 		expect(add.disabled).toBe(true);
 

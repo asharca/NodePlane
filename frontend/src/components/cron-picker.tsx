@@ -1,4 +1,4 @@
-import cronstrue from "cronstrue";
+import cronstrue from "cronstrue/i18n";
 import { useEffect, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -76,20 +76,20 @@ function buildCron(parsed: ParsedCron): string {
 
 const MINUTE_OPTIONS = [0, 5, 10, 15, 20, 30, 45];
 const WEEKDAY_OPTIONS = [
-	{ value: 1, label: "Monday" },
-	{ value: 2, label: "Tuesday" },
-	{ value: 3, label: "Wednesday" },
-	{ value: 4, label: "Thursday" },
-	{ value: 5, label: "Friday" },
-	{ value: 6, label: "Saturday" },
-	{ value: 0, label: "Sunday" },
+	{ value: 1, label: "周一" },
+	{ value: 2, label: "周二" },
+	{ value: 3, label: "周三" },
+	{ value: 4, label: "周四" },
+	{ value: 5, label: "周五" },
+	{ value: 6, label: "周六" },
+	{ value: 0, label: "周日" },
 ];
 const PERIOD_OPTIONS: { value: Period; label: string }[] = [
-	{ value: "hour", label: "hour" },
-	{ value: "day", label: "day" },
-	{ value: "week", label: "week" },
-	{ value: "month", label: "month" },
-	{ value: "custom", label: "custom…" },
+	{ value: "hour", label: "小时" },
+	{ value: "day", label: "天" },
+	{ value: "week", label: "周" },
+	{ value: "month", label: "月" },
+	{ value: "custom", label: "自定义…" },
 ];
 
 function pad(n: number): string {
@@ -140,7 +140,11 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 	let description = "";
 	try {
 		if (value) {
-			description = cronstrue.toString(value, { verbose: false });
+			description = cronstrue.toString(value, {
+				locale: "zh_CN",
+				verbose: false,
+				use24HourTimeFormat: true,
+			});
 		}
 	} catch {
 		// invalid cron — skip
@@ -150,7 +154,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 		enabled || !allowDisable ? (
 			<div className="space-y-1">
 				<div className="flex flex-wrap items-center gap-1.5 text-sm">
-					<span className="text-muted-foreground">Every</span>
+					<span className="text-muted-foreground">每</span>
 
 					<Select
 						value={activePeriod}
@@ -170,7 +174,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 
 					{activePeriod === "hour" && (
 						<>
-							<span className="text-muted-foreground">at minute</span>
+							<span className="text-muted-foreground">第</span>
 							<Select
 								value={String(parsed.minute)}
 								onValueChange={(v) => updateParsed({ minute: Number(v) })}
@@ -181,7 +185,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 								<SelectContent>
 									{MINUTE_OPTIONS.map((m) => (
 										<SelectItem key={m} value={String(m)}>
-											{pad(m)}
+											{pad(m)} 分
 										</SelectItem>
 									))}
 								</SelectContent>
@@ -191,7 +195,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 
 					{activePeriod === "day" && (
 						<>
-							<span className="text-muted-foreground">at</span>
+							<span className="text-muted-foreground">的</span>
 							<HourSelect
 								value={parsed.hour}
 								onChange={(h) => updateParsed({ hour: h })}
@@ -221,7 +225,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 									))}
 								</SelectContent>
 							</Select>
-							<span className="text-muted-foreground">at</span>
+							<span className="text-muted-foreground">的</span>
 							<HourSelect
 								value={parsed.hour}
 								onChange={(h) => updateParsed({ hour: h })}
@@ -236,7 +240,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 
 					{activePeriod === "month" && (
 						<>
-							<span className="text-muted-foreground">on day</span>
+							<span className="text-muted-foreground">第</span>
 							<Select
 								value={String(parsed.monthday)}
 								onValueChange={(v) => updateParsed({ monthday: Number(v) })}
@@ -247,12 +251,12 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 								<SelectContent>
 									{Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
 										<SelectItem key={d} value={String(d)}>
-											{d}
+											{d} 日
 										</SelectItem>
 									))}
 								</SelectContent>
 							</Select>
-							<span className="text-muted-foreground">at</span>
+							<span className="text-muted-foreground">的</span>
 							<HourSelect
 								value={parsed.hour}
 								onChange={(h) => updateParsed({ hour: h })}
@@ -292,7 +296,7 @@ export function CronPicker({ value, onChange, allowDisable }: CronPickerProps) {
 					checked={enabled}
 					onCheckedChange={(v) => handleEnable(v === true)}
 				/>
-				<span className="text-muted-foreground text-sm">Enable</span>
+				<span className="text-muted-foreground text-sm">启用</span>
 			</label>
 			{enabled && builder}
 		</div>

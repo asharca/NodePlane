@@ -113,7 +113,7 @@ export function RuleInspector({
 		} catch {
 			setTestResult({
 				ok: false,
-				error: "Request failed",
+				error: "请求失败",
 				duration_ms: 0,
 				status_code: 0,
 				final_url: "",
@@ -144,10 +144,10 @@ export function RuleInspector({
 				{
 					// Stay on the rule after saving instead of closing the inspector.
 					onSuccess: () => {
-						toast.success("Rule saved");
+						toast.success("规则已保存");
 						onSaved(rule.id);
 					},
-					onError: () => toast.error("Failed to save"),
+					onError: () => toast.error("保存失败"),
 				},
 			);
 		} else {
@@ -164,10 +164,10 @@ export function RuleInspector({
 				{
 					// Switch from draft to editing the freshly created rule.
 					onSuccess: (created) => {
-						toast.success("Rule created");
+						toast.success("规则已创建");
 						onSaved(created.id);
 					},
-					onError: () => toast.error("Failed to create"),
+					onError: () => toast.error("创建失败"),
 				},
 			);
 		}
@@ -175,13 +175,13 @@ export function RuleInspector({
 
 	function remove() {
 		if (!rule) return;
-		if (!confirm(`Delete rule "${rule.name}"?`)) return;
+		if (!confirm(`确认删除规则“${rule.name}”？`)) return;
 		deleteMut.mutate(rule.id, {
 			onSuccess: () => {
-				toast.success("Rule deleted");
+				toast.success("规则已删除");
 				onClose();
 			},
-			onError: () => toast.error("Failed to delete"),
+			onError: () => toast.error("删除失败"),
 		});
 	}
 
@@ -196,7 +196,7 @@ export function RuleInspector({
 						type="button"
 						onClick={onMobileBack}
 						className="-ml-1 rounded p-1 text-muted-foreground hover:text-foreground lg:hidden"
-						aria-label="Back to list"
+						aria-label="返回列表"
 					>
 						<ChevronLeft size={18} />
 					</button>
@@ -211,7 +211,7 @@ export function RuleInspector({
 					<input
 						value={name}
 						onChange={(e) => setName(e.target.value)}
-						placeholder="Rule name"
+						placeholder="规则名称"
 						className="w-full bg-transparent font-semibold text-base focus:outline-none"
 					/>
 					<div className="mt-0.5">
@@ -225,7 +225,7 @@ export function RuleInspector({
 								onChange={(e) =>
 									setRuleKey(e.target.value.toLowerCase().replace(/\s+/g, "_"))
 								}
-								placeholder="key"
+								placeholder="规则标识（英文 key）"
 								className="h-6 w-32 rounded border border-border bg-background px-1.5 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
 							/>
 						)}
@@ -260,7 +260,7 @@ export function RuleInspector({
 						)}
 						aria-pressed={showDocs}
 					>
-						<BookOpen size={12} /> Docs
+						<BookOpen size={12} /> 文档
 					</button>
 					<Switch
 						checked={enabled}
@@ -271,7 +271,7 @@ export function RuleInspector({
 							type="button"
 							onClick={remove}
 							className="rounded-md p-1.5 text-muted-foreground hover:bg-secondary hover:text-danger"
-							aria-label="Delete rule"
+							aria-label="删除规则"
 						>
 							<Trash2 size={15} />
 						</button>
@@ -307,9 +307,9 @@ export function RuleInspector({
 								value={testNodeId}
 								onChange={(e) => setTestNodeId(e.target.value)}
 								className="h-7 max-w-[170px] rounded-lg border border-border bg-background px-2 text-muted-foreground text-xs focus:outline-none"
-								title="Node to test through"
+								title="选择测试所走节点"
 							>
-								<option value="">Direct (no proxy)</option>
+								<option value="">直连（不使用代理）</option>
 								{testNodes.map((n) => (
 									<option key={n.id} value={n.id}>
 										{n.name}
@@ -327,7 +327,7 @@ export function RuleInspector({
 								) : (
 									<Play size={11} />
 								)}
-								{testing ? "Running…" : "Run test"}
+								{testing ? "测试中…" : "运行测试"}
 							</button>
 						</div>
 						<div ref={consoleRef}>
@@ -358,23 +358,23 @@ export function RuleInspector({
 				{isEdit && rule?.is_default && rule.customized && (
 					<>
 						<span className="rounded bg-warning-muted px-1.5 py-0.5 text-[11px] text-warning">
-							Modified
+							已自定义
 						</span>
 						<button
 							type="button"
 							onClick={() =>
 								resetMut.mutate(rule.id, {
 									onSuccess: () => {
-										toast.success("Reset to default");
+										toast.success("已恢复默认规则");
 										onClose();
 									},
-									onError: () => toast.error("Failed to reset"),
+									onError: () => toast.error("恢复默认失败"),
 								})
 							}
 							disabled={resetMut.isPending}
 							className="rounded-md border border-border px-2.5 py-1 text-muted-foreground text-xs hover:bg-secondary disabled:opacity-50"
 						>
-							Reset to default
+							恢复默认
 						</button>
 					</>
 				)}
@@ -386,7 +386,7 @@ export function RuleInspector({
 					disabled={saving || !canSave}
 				>
 					{saving && <Loader2 size={11} className="animate-spin" />}
-					{isEdit ? "Save changes" : "Create rule"}
+					{isEdit ? "保存修改" : "创建规则"}
 				</Button>
 			</div>
 		</div>

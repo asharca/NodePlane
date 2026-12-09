@@ -198,9 +198,9 @@ export const StatefulButton = forwardRef<HTMLButtonElement, StatefulButtonProps>
   {
     state = "idle",
     children,
-    loadingText = "Loading",
-    successText = "Done",
-    errorText = "Try again",
+    loadingText = "加载中",
+    successText = "完成",
+    errorText = "重试",
     icon,
     disabled,
     ...rest

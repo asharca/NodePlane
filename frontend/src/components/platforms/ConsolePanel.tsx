@@ -117,12 +117,12 @@ function StatusBar({
 	return (
 		<div className="flex flex-wrap items-center gap-3 border-white/5 border-b px-3 py-1.5">
 			<span className="font-semibold text-[#858585] text-[10px] uppercase tracking-wider">
-				Test
+				测试控制台
 			</span>
 			{loading && (
 				<span className="flex items-center gap-1.5 text-[#858585]">
 					<Loader2 size={11} className="animate-spin" />
-					Running…
+					正在运行…
 				</span>
 			)}
 			{!loading && result && (
@@ -134,7 +134,7 @@ function StatusBar({
 								: "rounded bg-[#f14c4c]/15 px-1.5 py-0.5 font-medium text-[#f14c4c]"
 						}
 					>
-						{result.ok ? "✓ PASS" : "✗ FAIL"}
+						{result.ok ? "✓ 通过" : "✗ 失败"}
 					</span>
 					{result.status_code > 0 && (
 						<span
@@ -147,10 +147,10 @@ function StatusBar({
 					)}
 					{result.duration_ms > 0 && (
 						<span className="flex items-center gap-1 text-[#858585]">
-							<Clock size={9} /> {result.duration_ms}ms total
+							<Clock size={9} /> 总耗时 {result.duration_ms}ms
 						</span>
 					)}
-					<span className="text-[#858585]">{stepCount} steps</span>
+					<span className="text-[#858585]">{stepCount} 步</span>
 					{result.final_url && (
 						<span className="truncate text-[#9cdcfe]" title={result.final_url}>
 							→ {result.final_url}
@@ -161,7 +161,7 @@ function StatusBar({
 			<span className="flex-1" />
 			{nodeLabel && (
 				<span className="rounded bg-white/5 px-1.5 py-0.5 text-[#858585] text-[10px]">
-					via {nodeLabel}
+					经由 {nodeLabel}
 				</span>
 			)}
 			{result?.error && (
@@ -192,10 +192,10 @@ function TabBar({
 		count?: number;
 		disabled?: boolean;
 	}> = [
-		{ id: "trace", label: "Trace", count: counts.trace },
-		{ id: "body", label: "Body", count: counts.body },
-		{ id: "rendered", label: "Rendered", disabled: !canRender },
-		{ id: "headers", label: "Headers", count: counts.headers },
+		{ id: "trace", label: "执行追踪", count: counts.trace },
+		{ id: "body", label: "响应体", count: counts.body },
+		{ id: "rendered", label: "网页预览", disabled: !canRender },
+		{ id: "headers", label: "响应头", count: counts.headers },
 	];
 
 	return (
@@ -249,7 +249,7 @@ function TraceView({
 	if (steps.length === 0) {
 		return (
 			<p className="px-3 py-6 text-center text-[#858585]">
-				No debug steps captured.
+				未捕获到调试步骤。
 			</p>
 		);
 	}
@@ -261,7 +261,7 @@ function TraceView({
 				{trace && (
 					<div className="border-white/5 border-b px-3 py-1.5">
 						<span className="text-[#858585] text-[10px]">
-							{trace.platform || "rule"} ·{" "}
+							{trace.platform || "规则"} ·{" "}
 						</span>
 						<span
 							className={
@@ -270,7 +270,7 @@ function TraceView({
 									: "font-medium text-[#f14c4c]"
 							}
 						>
-							{trace.result ? "UNLOCKED" : "BLOCKED"}
+							{trace.result ? "已解锁" : "未解锁"}
 						</span>
 					</div>
 				)}
@@ -290,7 +290,7 @@ function TraceView({
 				{steps[selected] ? (
 					<StepDetail step={steps[selected]} />
 				) : (
-					<p className="px-3 py-4 text-[#858585]">Select a step.</p>
+					<p className="px-3 py-4 text-[#858585]">请选择一个步骤。</p>
 				)}
 			</div>
 		</div>
@@ -377,7 +377,7 @@ function HTTPRequestDetail({ details }: { details: Record<string, unknown> }) {
 	return (
 		<div className="space-y-2 p-3">
 			<DetailRow
-				label="Method"
+				label="请求方法"
 				value={String(details.method ?? "GET")}
 				mono
 				color="#569cd6"
@@ -389,11 +389,11 @@ function HTTPRequestDetail({ details }: { details: Record<string, unknown> }) {
 				color="#9cdcfe"
 			/>
 			<HeadersBlock
-				title="Request Headers"
+				title="请求头"
 				headers={details.headers as Record<string, string> | undefined}
 			/>
 			{typeof details.body === "string" && details.body.length > 0 && (
-				<CollapsibleBody title="Request Body" body={details.body} defaultOpen />
+				<CollapsibleBody title="请求体" body={details.body} defaultOpen />
 			)}
 		</div>
 	);
@@ -415,7 +415,7 @@ function HTTPResponseDetail({ details }: { details: Record<string, unknown> }) {
 		<div className="space-y-2 p-3">
 			<div className="flex flex-wrap gap-3">
 				<DetailInline
-					label="Status"
+					label="状态码"
 					value={status > 0 ? String(status) : "—"}
 					color={
 						status === 0 ? "#858585" : status < 400 ? "#4ec9b0" : "#f14c4c"
@@ -423,22 +423,22 @@ function HTTPResponseDetail({ details }: { details: Record<string, unknown> }) {
 				/>
 				{duration != null && (
 					<DetailInline
-						label="Duration"
+						label="耗时"
 						value={`${duration} ms`}
 						color="#858585"
 					/>
 				)}
 				{size != null && (
-					<DetailInline label="Size" value={humanBytes(size)} color="#858585" />
+					<DetailInline label="大小" value={humanBytes(size)} color="#858585" />
 				)}
 			</div>
 			{finalURL && (
-				<DetailRow label="Final URL" value={finalURL} mono color="#9cdcfe" />
+				<DetailRow label="最终 URL" value={finalURL} mono color="#9cdcfe" />
 			)}
-			<HeadersBlock title="Response Headers" headers={headers} />
+			<HeadersBlock title="响应头" headers={headers} />
 			{body.length > 0 && (
 				<CollapsibleBody
-					title="Response Body"
+					title="响应体"
 					body={body}
 					defaultOpen={body.length < 5000}
 				/>
@@ -450,7 +450,7 @@ function HTTPResponseDetail({ details }: { details: Record<string, unknown> }) {
 function KeyValueDetail({ details }: { details: Record<string, unknown> }) {
 	const keys = Object.keys(details);
 	if (keys.length === 0) {
-		return <p className="px-3 py-4 text-[#858585]">No details.</p>;
+		return <p className="px-3 py-4 text-[#858585]">暂无详细信息。</p>;
 	}
 	return (
 		<div className="space-y-1.5 p-3">
@@ -632,7 +632,7 @@ function BodyView({
 	);
 
 	if (body.length === 0) {
-		return <p className="px-3 py-6 text-center text-[#858585]">No body.</p>;
+		return <p className="px-3 py-6 text-center text-[#858585]">无响应内容。</p>;
 	}
 
 	return (
@@ -642,13 +642,13 @@ function BodyView({
 				<input
 					value={q}
 					onChange={(e) => setQ(e.target.value)}
-					placeholder="Search body…"
+					placeholder="搜索响应内容…"
 					className="h-6 flex-1 rounded border border-white/5 bg-[#252526] px-2 text-[#d4d4d4] text-[11px] focus:outline-none focus:ring-1 focus:ring-[#569cd6]"
 				/>
 				<button
 					type="button"
 					onClick={() => setCaseSensitive((c) => !c)}
-					title="Case sensitive"
+					title="区分大小写"
 					className={[
 						"flex h-6 w-6 items-center justify-center rounded text-[11px]",
 						caseSensitive
@@ -660,7 +660,7 @@ function BodyView({
 				</button>
 				{q && (
 					<span className="text-[#858585] text-[10px]">
-						{matchCount} match{matchCount === 1 ? "" : "es"}
+						{matchCount} 处匹配
 					</span>
 				)}
 				{q && (
@@ -776,7 +776,7 @@ function RenderedView({
 
 	if (!body) {
 		return (
-			<p className="px-3 py-6 text-center text-[#858585]">No body to render.</p>
+			<p className="px-3 py-6 text-center text-[#858585]">无可渲染的响应体。</p>
 		);
 	}
 
@@ -786,12 +786,12 @@ function RenderedView({
 				<Eye size={11} className="text-[#858585]" />
 				<span className="text-[#858585] text-[10px]">
 					{runScripts
-						? "Sandboxed preview · scripts ON (opaque origin)"
-						: "Sandboxed preview · scripts OFF"}
+						? "沙盒预览 · 已启用脚本（隔离源）"
+						: "沙盒预览 · 脚本已禁用"}
 				</span>
 				{!looksLikeHTML && (
 					<span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">
-						No HTML detected — showing as plain text
+						未检测到 HTML — 按纯文本显示
 					</span>
 				)}
 				{baseURL && (
@@ -800,14 +800,14 @@ function RenderedView({
 						title={baseURL}
 						style={{ maxWidth: 220 }}
 					>
-						base: {baseURL}
+						基准 URL：{baseURL}
 					</span>
 				)}
 				<span className="flex-1" />
 				<label
 					className="flex cursor-pointer items-center gap-1 text-[10px]"
 					style={{ color: runScripts ? "#f14c4c" : "#858585" }}
-					title="Untrusted scripts run in an opaque origin (cannot touch this app). Still: only enable when you trust the page."
+					title="不受信任的脚本会在隔离源中运行（无法访问主应用），仍建议仅对可信页面开启。"
 				>
 					<input
 						type="checkbox"
@@ -815,7 +815,7 @@ function RenderedView({
 						onChange={(e) => setRunScripts(e.target.checked)}
 						className="h-3 w-3 cursor-pointer"
 					/>
-					Scripts
+					脚本
 					{runScripts && <span className="text-[9px]">⚠</span>}
 				</label>
 				<label className="flex cursor-pointer items-center gap-1 text-[#858585] text-[10px]">
@@ -825,7 +825,7 @@ function RenderedView({
 						onChange={(e) => setShowImages(e.target.checked)}
 						className="h-3 w-3 cursor-pointer"
 					/>
-					Images
+					图片
 				</label>
 				<button
 					type="button"
@@ -862,7 +862,7 @@ function RenderedView({
 					transformOrigin: "top left",
 					width: zoom === 100 ? "100%" : `${10000 / zoom}%`,
 				}}
-				title="Response preview"
+				title="响应预览"
 			/>
 		</div>
 	);
@@ -936,7 +936,7 @@ function findHeader(headers: Record<string, string>, key: string): string {
 
 function HeadersView({ entries }: { entries: [string, string][] }) {
 	if (entries.length === 0) {
-		return <p className="px-3 py-6 text-center text-[#858585]">No headers.</p>;
+		return <p className="px-3 py-6 text-center text-[#858585]">无响应头。</p>;
 	}
 	return (
 		<div className="overflow-auto" style={{ maxHeight: "55vh" }}>
@@ -977,7 +977,7 @@ function CopyButton({ text }: { text: string }) {
 			className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[#858585] text-[10px] hover:bg-white/10 hover:text-[#d4d4d4]"
 		>
 			{copied ? <Check size={9} /> : <Copy size={9} />}
-			{copied ? "Copied" : "Copy"}
+			{copied ? "已复制" : "复制"}
 		</button>
 	);
 }

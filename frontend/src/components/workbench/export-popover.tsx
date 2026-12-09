@@ -20,12 +20,12 @@ export function ExportPopover({ subscriptionId }: { subscriptionId: string }) {
 		<Popover>
 			<PopoverTrigger>
 				<Button variant="outline" size="sm">
-					<Download size={13} /> Export
+					<Download size={13} /> 导出
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent className="w-96">
 				<p className="mb-2 font-medium text-foreground text-xs">
-					Node group URLs
+					分组订阅链接
 				</p>
 				{apiKeyQuery.isLoading ? (
 					<Spinner />
@@ -46,7 +46,7 @@ export function ExportPopover({ subscriptionId }: { subscriptionId: string }) {
 							);
 						})}
 						<p className="pt-1 text-[11px] text-muted-foreground">
-							All-group URLs live in Settings → Export API.
+							全分组聚合导出地址可在「系统设置 → 导出接口」中查看。
 						</p>
 					</div>
 				)}

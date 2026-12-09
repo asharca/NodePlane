@@ -223,7 +223,7 @@ export function TableHeader<T>({
                   checked={allSelected}
                   indeterminate={!allSelected && someSelected}
                   onCheckedChange={onToggleAll}
-                  aria-label="Select all rows"
+                  aria-label="全选"
                   className="size-6"
                 />
               </div>
@@ -404,7 +404,7 @@ export function TableHeader<T>({
                   );
                 }}
                 role="group"
-                aria-label="Selection actions"
+                aria-label="批量操作"
                 initial={{ opacity: 0, y: reduce ? 0 : 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.16, ease: EASE_OUT }}
@@ -414,7 +414,7 @@ export function TableHeader<T>({
                   role="status"
                   className="shrink-0 font-medium tabular-nums"
                 >
-                  {selectedCount} selected
+                  已选 {selectedCount} 项
                 </span>
                 <div className="flex items-center gap-2">
                   {selectionActions}

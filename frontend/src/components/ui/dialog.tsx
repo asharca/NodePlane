@@ -46,8 +46,8 @@ function DialogContent({
 }) {
 	return (
 		<CenterMorphModalContent
-			ariaLabel="Dialog"
-			closeButtonLabel="Close dialog"
+			ariaLabel="对话框"
+			closeButtonLabel="关闭弹窗"
 			className={cn("w-full max-w-lg p-6", className)}
 		>
 			{children}

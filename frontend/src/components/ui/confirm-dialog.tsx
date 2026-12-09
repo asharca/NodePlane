@@ -13,7 +13,7 @@ export function ConfirmDialog({
 	onOpenChange,
 	title,
 	description,
-	confirmLabel = "Delete",
+	confirmLabel = "删除",
 	pending = false,
 	onConfirm,
 }: {
@@ -32,7 +32,7 @@ export function ConfirmDialog({
 				<DialogDescription>{description}</DialogDescription>
 				<DialogFooter>
 					<DialogClose>
-						<Button variant="outline">Cancel</Button>
+						<Button variant="outline">取消</Button>
 					</DialogClose>
 					<Button
 						variant="destructive-solid"

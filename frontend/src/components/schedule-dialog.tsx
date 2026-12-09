@@ -32,9 +32,9 @@ type ScheduledJob = scheduler.ScheduledJob;
 type Subscription = subscription.Subscription;
 
 const PRESETS = [
-	{ label: "Every 6h", expr: "0 */6 * * *" },
-	{ label: "Every 12h", expr: "0 */12 * * *" },
-	{ label: "Daily 4:00", expr: "0 4 * * *" },
+	{ label: "每 6 小时", expr: "0 */6 * * *" },
+	{ label: "每 12 小时", expr: "0 */12 * * *" },
+	{ label: "每天 04:00", expr: "0 4 * * *" },
 ] as const;
 
 // Create + edit share this dialog. scheduler.Create upserts on
@@ -94,11 +94,11 @@ export function ScheduleDialog({
 			},
 			{
 				onSuccess: () => {
-					toast.success(editing ? "Schedule updated" : "Schedule created");
+					toast.success(editing ? "定时任务已更新" : "定时任务已创建");
 					onOpenChange(false);
 				},
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Failed to save schedule"),
+					toast.error(isApiError(e) ? e.message : "保存定时任务失败"),
 			},
 		);
 	}
@@ -106,21 +106,21 @@ export function ScheduleDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-lg">
-				<DialogTitle>{editing ? "Edit schedule" : "New schedule"}</DialogTitle>
+				<DialogTitle>{editing ? "编辑定时任务" : "新建定时任务"}</DialogTitle>
 				<DialogDescription>
-					Run automatic checks for a node group on a cron schedule.
+					按设定的 Cron 周期自动对指定节点分组发起检测。
 				</DialogDescription>
 
 				<div className="mt-4 space-y-4">
 					<div className="space-y-1.5">
-						<Label className="text-xs">Node group</Label>
+						<Label className="text-xs">节点分组</Label>
 						<Select
 							value={subId}
 							onValueChange={(v) => v && setSubId(v)}
 							disabled={!!editing}
 						>
-							<SelectTrigger aria-label="Node group" className="w-full">
-								<SelectValue placeholder="Choose a node group…" />
+							<SelectTrigger aria-label="节点分组" className="w-full">
+								<SelectValue placeholder="选择一个节点分组…" />
 							</SelectTrigger>
 							<SelectContent>
 								{subs
@@ -135,7 +135,7 @@ export function ScheduleDialog({
 					</div>
 
 					<div className="space-y-1.5">
-						<Label className="text-xs">Schedule</Label>
+						<Label className="text-xs">执行周期</Label>
 						<div className="flex flex-wrap gap-1.5">
 							{PRESETS.map((p) => (
 								<button
@@ -158,11 +158,11 @@ export function ScheduleDialog({
 							{describeCron(cron)}
 							{next ? (
 								<>
-									{" · next: "}
-									<span className="tabular-nums">{next.toLocaleString()}</span>
+									{" · 下次运行："}
+									<span className="tabular-nums">{next.toLocaleString("zh-CN")}</span>
 								</>
 							) : (
-								<span className="text-danger"> · invalid expression</span>
+								<span className="text-danger"> · Cron 表达式无效</span>
 							)}
 						</p>
 					</div>
@@ -176,7 +176,7 @@ export function ScheduleDialog({
 
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
+						取消
 					</Button>
 					<Button
 						variant="success"
@@ -184,7 +184,7 @@ export function ScheduleDialog({
 						disabled={!subId || !next}
 						onClick={submit}
 					>
-						{editing ? "Save" : "Create"}
+						{editing ? "保存" : "创建"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

@@ -7,9 +7,9 @@ import { RuleIcon } from "@/components/rule-icon";
 import { readIconAsDataUrl, validateIconFile } from "@/lib/iconUpload";
 
 const QUICK_SETS = [
-	{ label: "Brands", prefix: "simple-icons" },
+	{ label: "品牌", prefix: "simple-icons" },
 	{ label: "Logos", prefix: "logos" },
-	{ label: "Generic", prefix: "lucide" },
+	{ label: "通用", prefix: "lucide" },
 ];
 
 export function IconDisplay({
@@ -96,7 +96,7 @@ export function IconPickerInput({
 			onChange(await readIconAsDataUrl(file));
 			setOpen(false);
 		} catch {
-			toast.error("Could not read file");
+			toast.error("读取文件失败");
 		}
 	};
 
@@ -142,14 +142,14 @@ export function IconPickerInput({
 				<input
 					value={value}
 					onChange={(e) => onChange(e.target.value)}
-					placeholder="emoji, URL, or icon:name"
+					placeholder="emoji、URL 或 icon:name"
 					className="h-7 w-36 rounded border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
 				/>
 				<button
 					type="button"
 					onClick={() => setOpen((o) => !o)}
 					className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-secondary"
-					title="Search Iconify"
+					title="搜索 Iconify 图标"
 				>
 					<Search size={11} />
 				</button>
@@ -160,7 +160,7 @@ export function IconPickerInput({
 					<input
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
-						placeholder="Search icons (e.g. netflix, youtube…)"
+						placeholder="搜索图标（如 netflix、youtube…）"
 						className="mb-2 h-7 w-full rounded border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
 						// biome-ignore lint/a11y/noAutofocus: intentional — picker opens on button click
 						autoFocus
@@ -172,13 +172,13 @@ export function IconPickerInput({
 							onClick={() => fileRef.current?.click()}
 							className="rounded border border-border px-2 py-1 text-muted-foreground text-xs hover:bg-secondary"
 						>
-							Upload SVG/PNG
+							上传 SVG/PNG
 						</button>
 						{QUICK_SETS.map((s) => (
 							<button
 								key={s.prefix}
 								type="button"
-								onClick={() => setQuery(`${s.label} `)}
+								onClick={() => setQuery(`${s.prefix}:`)}
 								className="rounded border border-border px-2 py-1 text-muted-foreground text-xs hover:bg-secondary"
 							>
 								{s.label}
@@ -223,16 +223,16 @@ export function IconPickerInput({
 
 					{!searching && results.length === 0 && query && (
 						<p className="py-3 text-center text-muted-foreground text-xs">
-							No results
+							未找到图标
 						</p>
 					)}
 
 					{!query && (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Powered by Iconify · 200k+ icons
+							由 Iconify 提供支持 · 20 万+ 图标
 							<br />
 							<span className="text-foreground/50">
-								Try: simple-icons:netflix · logos:youtube
+								示例：simple-icons:netflix · logos:youtube
 							</span>
 						</p>
 					)}

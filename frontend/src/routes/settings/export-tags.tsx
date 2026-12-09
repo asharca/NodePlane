@@ -82,8 +82,8 @@ function ExportTagsPage() {
 			},
 		};
 		updateMut.mutate(next, {
-			onSuccess: () => toast.success("Export tags saved"),
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Failed to save"),
+			onSuccess: () => toast.success("导出标签设置已保存"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "保存失败"),
 		});
 	}
 
@@ -94,7 +94,7 @@ function ExportTagsPage() {
 	return (
 		<div className="space-y-4">
 			<p className="text-muted-foreground text-xs">
-				Tags appended to node names in every export, e.g.{" "}
+				导出订阅时附加到节点名称末尾的标签，预览效果：{" "}
 				<code className="rounded bg-secondary px-1 font-mono">
 					{buildPreview()}
 				</code>
@@ -102,17 +102,17 @@ function ExportTagsPage() {
 
 			<section className="space-y-3 rounded-lg border border-border bg-card p-4">
 				<div className="flex items-center justify-between gap-3 text-sm">
-					<span>Detected country</span>
+					<span>显示识别地区</span>
 					<Switch
-						aria-label="Detected country"
+						aria-label="显示识别地区"
 						checked={showCountry}
 						onCheckedChange={(v) => setShowCountry(v === true)}
 					/>
 				</div>
 				<div className="flex items-center justify-between gap-3 text-sm">
-					<span>Speed</span>
+					<span>显示测速结果</span>
 					<Switch
-						aria-label="Speed"
+						aria-label="显示测速结果"
 						checked={showSpeed}
 						onCheckedChange={(v) => setShowSpeed(v === true)}
 					/>
@@ -120,14 +120,14 @@ function ExportTagsPage() {
 			</section>
 
 			<section className="rounded-lg border border-border bg-card p-4">
-				<p className="mb-3 font-medium text-foreground text-sm">Platforms</p>
+				<p className="mb-3 font-medium text-foreground text-sm">平台解锁标签</p>
 				<div className="space-y-2">
 					{tagKeys.map((key) => {
 						const t = tags[key];
 						return (
 							<div key={key} className="flex items-center gap-3">
 								<Switch
-									aria-label={`Include ${labelFor(key)} tag`}
+									aria-label={`导出时包含 ${labelFor(key)} 标签`}
 									checked={t?.enabled ?? true}
 									onCheckedChange={(v) => setTag(key, { enabled: v === true })}
 								/>
@@ -152,7 +152,7 @@ function ExportTagsPage() {
 
 			<div className="flex justify-end">
 				<Button variant="success" loading={updateMut.isPending} onClick={save}>
-					Save export tags
+					保存导出标签
 				</Button>
 			</div>
 		</div>

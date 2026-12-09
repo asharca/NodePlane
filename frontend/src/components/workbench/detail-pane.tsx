@@ -111,17 +111,17 @@ export function DetailPane({
 				onSuccess: (resp) => {
 					toast.success(
 						nodeIds.length === 0
-							? "Check started"
-							: `Checking ${nodeIds.length} node${nodeIds.length > 1 ? "s" : ""}`,
+							? "检测任务已启动"
+							: `正在检测选中的 ${nodeIds.length} 个节点`,
 					);
 					onRunStarted(resp.job_id);
 				},
 				onError: (e) => {
 					if (isApiError(e) && (e.code === "failed_precondition" || e.status === 409 || e.status === 412)) {
-						toast.error("A check is already running for this node group");
+						toast.error("该节点分组已有检测任务正在运行");
 						return;
 					}
-					toast.error(isApiError(e) ? e.message : "Failed to start check");
+					toast.error(isApiError(e) ? e.message : "启动检测失败");
 				},
 			},
 		);
@@ -138,8 +138,8 @@ export function DetailPane({
 	const handleCancel = () => {
 		if (!activeJobId) return;
 		cancelMut.mutate(activeJobId, {
-			onSuccess: () => toast.success("Check cancelled"),
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Cancel failed"),
+			onSuccess: () => toast.success("检测任务已取消"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "取消失败"),
 		});
 	};
 
@@ -148,7 +148,7 @@ export function DetailPane({
 			{ nodeId, enabled },
 			{
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Failed to update node"),
+					toast.error(isApiError(e) ? e.message : "更新节点状态失败"),
 			},
 		);
 	};
@@ -220,7 +220,17 @@ export function DetailPane({
 										: "info"
 							}
 						>
-							{job.status}
+							{job.status === "completed"
+								? "已完成"
+								: job.status === "failed"
+									? "失败"
+									: job.status === "cancelled"
+										? "已取消"
+										: job.status === "running"
+											? "检测中"
+											: job.status === "queued"
+												? "排队中"
+												: job.status}
 						</Badge>
 						<span className="text-muted-foreground tabular-nums">
 							{new Date(job.created_at).toLocaleString()}
@@ -250,11 +260,11 @@ export function DetailPane({
 					) : nodeResults.length === 0 ? (
 						<EmptyState
 							icon={PlayCircle}
-							title="No nodes yet"
+							title="暂无节点"
 						description={
 							sub.kind === "node"
-								? "The direct node will appear here after it is imported."
-								: "Refresh from the URL or import nodes to populate this list, then run a check."
+								? "导入直连分享链接后，节点会显示在这里。"
+								: "点击右上角「节点来源」刷新订阅或手动导入节点后，再发起检测。"
 						}
 						/>
 					) : (
@@ -275,8 +285,8 @@ export function DetailPane({
 				) : noChecksYet ? (
 					<EmptyState
 						icon={PlayCircle}
-						title="No checks yet"
-						description="Run your first check to see node availability, latency and unlocks."
+						title="暂无检测记录"
+						description="发起首次检测后即可查看节点可用性、延迟与平台解锁情况。"
 					/>
 				) : (
 					<ResultsSection
@@ -307,7 +317,7 @@ function ExportLogsDisclosure({ subscriptionId }: { subscriptionId: string }) {
 				className="flex w-full items-center justify-between px-4 py-2.5 text-muted-foreground text-xs transition-colors hover:text-foreground"
 			>
 				<span className="inline-flex items-center gap-2">
-					<Download size={13} strokeWidth={1.5} /> Export requests
+					<Download size={13} strokeWidth={1.5} /> 订阅拉取记录
 				</span>
 				{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 			</button>
@@ -317,7 +327,7 @@ function ExportLogsDisclosure({ subscriptionId }: { subscriptionId: string }) {
 						<Skeleton className="h-4 w-40" />
 					) : logs.length === 0 ? (
 						<p className="text-muted-foreground text-xs">
-							No export requests yet.
+							暂无外部拉取记录。
 						</p>
 					) : (
 						<div className="space-y-1">

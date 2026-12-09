@@ -120,8 +120,8 @@ function LoginPage() {
 				isApiError(err)
 					? err.message
 					: mode === "login"
-						? "Unable to sign in. Please try again."
-						: "Unable to create your account. Please try again.",
+						? "登录失败，请稍后重试。"
+						: "创建账号失败，请稍后重试。",
 			);
 		if (mode === "login")
 			loginMut.mutate(
@@ -141,7 +141,7 @@ function LoginPage() {
 				{ username: username.trim(), password, invite_code: inviteCode.trim() },
 				{
 					onSuccess: () => {
-						toast.success("Account created — please sign in");
+						toast.success("账号已创建，请登录");
 						setMode("login");
 						setPassword("");
 					},
@@ -165,7 +165,7 @@ function LoginPage() {
 						variant="ghost"
 						size="icon"
 						aria-label={
-							theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+							theme === "dark" ? "切换为浅色模式" : "切换为深色模式"
 						}
 						onClick={toggle}
 					>
@@ -176,33 +176,32 @@ function LoginPage() {
 			<div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-5 py-8 sm:px-10 lg:grid-cols-2 lg:gap-20">
 				<section className="hidden py-10 lg:block">
 					<p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-primary">
-						The NodePlane workspace
+						NodePlane 工作台
 					</p>
-					<h1 className="max-w-lg text-5xl font-semibold leading-[1.12] tracking-[-0.04em]">
-						A clearer view of
+					<h1 className="max-w-lg text-5xl font-semibold leading-[1.16] tracking-[-0.03em]">
+						办公网络全景
 						<br />
-						<span className="text-primary">your network.</span>
+						<span className="text-primary">尽在掌控。</span>
 					</h1>
 					<p className="mt-6 max-w-md text-base leading-8 text-muted-foreground">
-						Unified subscriptions, quality-gated exports, Mihomo live control and
-						traffic analytics in one admin workspace.
+						将节点订阅、测速质量门控、Mihomo 实时分流与全网流量分析统一在同一个控制台中管理。
 					</p>
 					<div className="mt-10 space-y-6">
 						{[
 							{
 								icon: Layers3,
-								title: "One place for every node",
-								text: "Organize remote subscriptions and enforce quality gates.",
+								title: "节点分组与测速准入",
+								text: "集中管理远程订阅，通过多站点延迟与吞吐测速自动筛选可用节点。",
 							},
 							{
 								icon: Radar,
-								title: "Mihomo control & isolation",
-								text: "Switch groups, refresh providers and audit Claude residential isolation.",
+								title: "Mihomo 控制与住宅隔离",
+								text: "实时切换策略组、刷新节点提供者，并严格审计 Claude 住宅出口隔离。",
 							},
 							{
 								icon: CalendarClock,
-								title: "Traffic & automation",
-								text: "Schedule repeat checks, auto-sync Mihomo and inspect traffic trends.",
+								title: "流量画像与定时调度",
+								text: "按用户与设备统计实时访问网站，定时自动检测并幂等同步至网关。",
 							},
 						].map(({ icon: Icon, title, text }) => (
 							<div key={title} className="flex items-start gap-4">
@@ -225,7 +224,7 @@ function LoginPage() {
 				<Card className="mx-auto w-full max-w-md p-6 shadow-[var(--shadow-popover)] sm:p-8">
 					<div className="flex items-center justify-between gap-2">
 						<h2 className="text-2xl font-semibold tracking-tight">
-							{mode === "login" ? "Welcome back" : "Create your account"}
+							{mode === "login" ? "欢迎回来" : "创建账号"}
 						</h2>
 						{oidcEnabled && mode === "login" && (
 							<StatusBadge tone="success" label="SSO 就绪" />
@@ -234,9 +233,9 @@ function LoginPage() {
 					<p className="mt-2 text-sm leading-6 text-muted-foreground">
 						{mode === "login"
 							? allowEmployeePortal
-								? "Sign in with company SSO to manage your device or admin workspace."
-								: "Sign in with administrator credentials to continue."
-							: "Use your invitation to join NodePlane."}
+								? "使用公司统一 SSO 登录，前往自助门户管理本机权限或进入管理控制台。"
+								: "请使用管理员账号凭据登录管理控制台。"
+							: "请输入管理员提供的邀请码以注册账号。"}
 					</p>
 
 					{error && (
@@ -287,18 +286,18 @@ function LoginPage() {
 							className={oidcEnabled && mode === "login" ? "space-y-5" : "mt-7 space-y-5"}
 						>
 							<Input
-								label="Username"
+								label="用户名"
 								name="username"
 								value={username}
 								autoComplete="username"
 								required
 								disabled={pending}
-								placeholder="Enter your username"
+								placeholder="请输入用户名"
 								onChange={(e) => setUsername(e.target.value)}
 							/>
 							<div className="relative">
 								<Input
-									label="Password"
+									label="密码"
 									name="password"
 									type={showPassword ? "text" : "password"}
 									value={password}
@@ -307,13 +306,13 @@ function LoginPage() {
 									}
 									required
 									disabled={pending}
-									placeholder="Enter your password"
+									placeholder="请输入密码"
 									className="pr-12"
 									onChange={(e) => setPassword(e.target.value)}
 								/>
 								<button
 									type="button"
-									aria-label={showPassword ? "Hide password" : "Show password"}
+									aria-label={showPassword ? "隐藏密码" : "显示密码"}
 									aria-pressed={showPassword}
 									onClick={() => setShowPassword((value) => !value)}
 									className="absolute top-8 right-1.5 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
@@ -327,19 +326,19 @@ function LoginPage() {
 							</div>
 							{mode === "register" && allowRegistration && (
 								<Input
-									label="Invite code"
+									label="邀请码"
 									name="invite-code"
 									value={inviteCode}
 									required
 									disabled={pending}
 									autoComplete="off"
-									description="An invitation from your workspace administrator."
+									description="请向工作区管理员获取注册邀请码。"
 									onChange={(e) => setInviteCode(e.target.value)}
 								/>
 							)}
 							{mode === "login" && (
 								<Checkbox
-									label="Remember me"
+									label="保持登录状态"
 									checked={remember}
 									disabled={pending}
 									onCheckedChange={(checked) => setRemember(checked)}
@@ -357,7 +356,7 @@ function LoginPage() {
 									(mode === "register" && !inviteCode.trim())
 								}
 							>
-								{mode === "login" ? "Sign in" : "Create account"}
+								{mode === "login" ? "登录" : "创建账号"}
 								<ArrowRight className="size-4" />
 							</Button>
 						</form>
@@ -376,15 +375,15 @@ function LoginPage() {
 								}}
 							>
 								{mode === "login"
-									? "Have an invitation? Create an account"
-									: "Already have an account? Sign in"}
+									? "已有邀请码？注册账号"
+									: "已有账号？返回登录"}
 							</Button>
 						</div>
 					)}
 				</Card>
 			</div>
 			<footer className="px-5 py-6 text-center text-xs text-muted-foreground">
-				NodePlane · Your network, in focus.
+				NodePlane · 办公网络统一控制面板
 			</footer>
 		</main>
 	);

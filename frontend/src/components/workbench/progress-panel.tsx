@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils";
 import type { InflightNode, SSEConnection, SSEProgress } from "@/queries";
 
 const PHASE_LABELS: Record<string, string> = {
-	latency: "Latency",
-	speed: "Speed test",
-	upload: "Upload",
-	region: "Region",
-	streaming: "Streaming",
+	latency: "延迟检测",
+	speed: "下载测速",
+	upload: "上传测速",
+	region: "地区识别",
+	streaming: "平台解锁",
 };
 
 function formatElapsed(startedAt: number): string {
@@ -66,7 +66,7 @@ export function ProgressPanel({
 			: null;
 	const etaLabel =
 		eta !== null
-			? ` · ~${String(Math.floor(eta / 60)).padStart(2, "0")}:${String(eta % 60).padStart(2, "0")} left`
+			? ` · 预计剩余 ${String(Math.floor(eta / 60)).padStart(2, "0")}:${String(eta % 60).padStart(2, "0")}`
 			: "";
 
 	return (
@@ -78,14 +78,14 @@ export function ProgressPanel({
 					<Spinner className="size-3.5 text-info" />
 				)}
 				<span className="font-medium text-foreground text-sm">
-					{reconnecting ? "Reconnecting…" : "Checking nodes…"}
+					{reconnecting ? "正在重新连接…" : "正在检测节点…"}
 				</span>
 				<span className="text-muted-foreground text-xs tabular-nums">
 					{current} / {done || "?"}
 				</span>
 				<span className="ml-auto text-xs tabular-nums">
-					<b className="text-success">{aliveSoFar}</b>{" "}
-					<span className="text-muted-foreground">alive so far</span>
+					已可用 <b className="text-success">{aliveSoFar}</b>{" "}
+					<span className="text-muted-foreground">个</span>
 				</span>
 				<Button
 					variant="outline"
@@ -94,7 +94,7 @@ export function ProgressPanel({
 					onClick={onCancel}
 					className="text-danger"
 				>
-					Cancel
+					取消检测
 				</Button>
 			</div>
 
@@ -107,10 +107,10 @@ export function ProgressPanel({
 					className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
 				>
 					{logOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-					Live log ({inflight.length + logEntries.length})
+					实时日志（{inflight.length + logEntries.length}）
 				</button>
 				<span className="tabular-nums">
-					elapsed {formatElapsed(startedAtRef.current)}
+					已耗时 {formatElapsed(startedAtRef.current)}
 					{etaLabel}
 				</span>
 			</div>

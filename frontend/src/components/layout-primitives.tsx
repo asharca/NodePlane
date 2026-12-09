@@ -183,7 +183,7 @@ export function SearchInput({
 	...props
 }: ComponentProps<typeof MotionInput> & { onClear?: () => void }) {
 	const clearButton = onClear && props.value ? (
-		<button type="button" onClick={onClear} className="text-muted-foreground hover:text-foreground" aria-label="Clear search">
+		<button type="button" onClick={onClear} className="text-muted-foreground hover:text-foreground" aria-label="清空搜索">
 			<X className="size-3.5" />
 		</button>
 	) : undefined;
@@ -296,7 +296,7 @@ export function IconButton({
 export function CopyButton({
 	text,
 	className,
-	label = "Copy",
+	label = "复制",
 }: {
 	text: string;
 	className?: string;

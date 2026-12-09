@@ -136,25 +136,24 @@ export function ResultsSection({
 			{/* Summary chips */}
 			<div className="flex flex-wrap gap-2">
 				<Chip>
-					<b className="text-success">{alive.length}</b> alive
+					可用 <b className="text-success">{alive.length}</b>
 				</Chip>
 				<Chip>
-					<b className="text-danger">{results.length - alive.length}</b> dead
+					不可用 <b className="text-danger">{results.length - alive.length}</b>
 				</Chip>
 				{avgLatency > 0 ? (
 					<Chip>
-						avg <b>{avgLatency}ms</b>
+						平均延迟 <b>{avgLatency}ms</b>
 					</Chip>
 				) : null}
 				{peakSpeed > 0 ? (
 					<Chip>
-						⬇{" "}
+						峰值下载{" "}
 						<b>
 							{peakSpeed >= 1024
 								? `${(peakSpeed / 1024).toFixed(1)} MB/s`
 								: `${peakSpeed} KB/s`}
-						</b>{" "}
-						peak
+						</b>
 					</Chip>
 				) : null}
 				{unlockCounts.map((e) => (
@@ -169,7 +168,7 @@ export function ResultsSection({
 				<Input
 					value={text}
 					onChange={(e) => setText(e.target.value)}
-					placeholder="Filter nodes…"
+					placeholder="筛选节点名称…"
 					className="h-7 w-44 text-xs"
 				/>
 				<button
@@ -183,7 +182,7 @@ export function ResultsSection({
 							: "border-border text-muted-foreground hover:bg-secondary",
 					)}
 				>
-					Alive only
+					仅看可用
 				</button>
 				<Popover>
 					<PopoverTrigger>
@@ -196,13 +195,13 @@ export function ResultsSection({
 									: "border-border text-muted-foreground hover:bg-secondary",
 							)}
 						>
-							Unlocks{platforms.length > 0 ? ` (${platforms.length})` : ""}
+							解锁筛选{platforms.length > 0 ? ` (${platforms.length})` : ""}
 							<ChevronDown size={12} />
 						</button>
 					</PopoverTrigger>
 					<PopoverContent className="w-72">
 						<p className="mb-2 font-medium text-foreground text-xs">
-							Show nodes unlocking
+							仅显示已解锁以下平台的节点
 						</p>
 						<div className="flex flex-wrap gap-1.5">
 							{platformKeys.map((key) => (
@@ -231,7 +230,7 @@ export function ResultsSection({
 						onClick={() => onCheck([...selected])}
 						className="ml-auto rounded-full border border-info-line bg-info-muted px-3 py-1 font-medium text-info text-xs transition-colors disabled:opacity-40"
 					>
-						Check selected{selected.size > 0 ? ` (${selected.size})` : ""}
+						检测选中节点{selected.size > 0 ? ` (${selected.size})` : ""}
 					</button>
 				) : null}
 				<span
@@ -240,15 +239,15 @@ export function ResultsSection({
 						selectable && onCheck ? "" : "ml-auto",
 					)}
 				>
-					{visible.length} of {results.length} shown
+					显示 {visible.length} / {results.length} 个
 				</span>
 			</div>
 
 			{visible.length === 0 ? (
 				<EmptyState
 					icon={SearchX}
-					title="No nodes match"
-					description="Loosen the filters above."
+					title="没有匹配的节点"
+					description="请放宽上方的筛选条件后重试。"
 				/>
 			) : (
 				<NodeTable

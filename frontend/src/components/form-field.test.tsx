@@ -38,7 +38,7 @@ describe("clipboard feedback", () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 		render(<CopyButton text="fixture-value" />);
-		fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
+		fireEvent.click(screen.getByRole("button", { name: "复制到剪贴板" }));
 		await waitFor(() => expect(screen.getByRole("status").textContent).toBe("已复制"));
 		expect(writeText).toHaveBeenCalledWith("fixture-value");
 		expect(mocks.error).not.toHaveBeenCalled();
@@ -46,8 +46,8 @@ describe("clipboard feedback", () => {
 	it("reports denied clipboard permission instead of claiming it copied", async () => {
 		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
 		render(<CopyButton text="fixture-value" />);
-		fireEvent.click(screen.getByRole("button", { name: "Copy to clipboard" }));
-		await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("Could not copy to clipboard"));
+		fireEvent.click(screen.getByRole("button", { name: "复制到剪贴板" }));
+		await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("无法复制到剪贴板"));
 		expect(screen.getByRole("status").textContent).toBe("复制失败");
 	});
 });

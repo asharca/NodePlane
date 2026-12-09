@@ -48,8 +48,8 @@ export function WorkbenchOverview({
 			<Page as="div" className="max-w-6xl lg:p-8">
 				<PageHeader
 					headingLevel={2}
-					title="Your network, at a glance"
-					description="One workspace for your subscriptions, node checks and automation."
+					title="网络概览"
+					description="集中管理节点订阅、质量检测与自动化调度。"
 					actions={
 						<div className="flex flex-wrap items-center gap-2">
 							<Button
@@ -73,7 +73,7 @@ export function WorkbenchOverview({
 							</Button>
 							<Button onClick={onAdd}>
 								<Plus className="size-4" />
-								Add node group
+								新建节点分组
 							</Button>
 						</div>
 					}
@@ -87,28 +87,28 @@ export function WorkbenchOverview({
 				) : (
 					<div className="grid gap-4 sm:grid-cols-3">
 						<Card>
-							<p className="text-xs text-muted-foreground">Node groups</p>
+							<p className="text-xs text-muted-foreground">节点分组</p>
 							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
 								{stats.total}
 							</p>
 							<p className="mt-2 text-xs text-muted-foreground">
-								{stats.enabled} enabled · {stats.total - stats.enabled} paused
+								{stats.enabled} 个已启用 · {stats.total - stats.enabled} 个已暂停
 							</p>
 						</Card>
 						<Card>
 							<p className="text-xs text-muted-foreground">
-								Checks in progress
+								进行中的检测
 							</p>
 							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
 								{summaryError ? "—" : stats.running}
 							</p>
 							<p className="mt-2 text-xs text-muted-foreground">
-								Running or queued in the latest snapshot
+								当前运行或排队中的检测任务
 							</p>
 						</Card>
 						<Card>
 							<p className="text-xs text-muted-foreground">
-								Available in completed checks
+								最近检测可用节点
 							</p>
 							<p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
 								{summaryError || !stats.completed ? "—" : stats.available}
@@ -119,15 +119,15 @@ export function WorkbenchOverview({
 								</span>
 							</p>
 							<p className="mt-2 text-xs text-muted-foreground">
-								Latest completed snapshots, not live health
+								基于最近一次完整检测快照，非实时状态
 							</p>
 						</Card>
 					</div>
 				)}
 				{summaryError && (
 					<RequestError
-						title="Check summaries are unavailable"
-						description="Your groups are still available. Retry to load their latest check status."
+						title="检测摘要暂不可用"
+						description="节点分组列表仍可正常查看，点击重试以获取最新检测状态。"
 						onRetry={onRetry}
 					/>
 				)}
@@ -137,14 +137,13 @@ export function WorkbenchOverview({
 							<Layers3 className="size-6" />
 						</div>
 						<h2 className="text-xl font-semibold tracking-tight">
-							Bring your nodes together.
+							汇集并管理您的节点
 						</h2>
 						<p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
-							Add a subscription URL or a direct node link. Run a check to
-							inspect availability, latency, transfer speed and platform access.
+							添加远程订阅地址或单个分享链接，一键发起检测即可查看节点可用性、延迟、下载吞吐与平台解锁详情。
 						</p>
 						<Button className="mt-6" onClick={onAdd}>
-							Create your first group
+							创建第一个节点分组
 							<ArrowRight className="size-4" />
 						</Button>
 					</Card>
@@ -152,9 +151,9 @@ export function WorkbenchOverview({
 					!loading && (
 						<Card padded={false} className="overflow-hidden">
 							<div className="flex items-center justify-between border-b border-border px-5 py-4">
-								<h2 className="text-sm font-semibold">Open a node group</h2>
+								<h2 className="text-sm font-semibold">快速进入节点分组</h2>
 								<span className="text-xs text-muted-foreground">
-									{Math.min(subs.length, 6)} shown
+									显示 {Math.min(subs.length, 6)} 个
 								</span>
 							</div>
 							<div className="divide-y divide-border">
@@ -180,7 +179,7 @@ export function WorkbenchOverview({
 											</span>
 										</span>
 										<Badge tone={sub.enabled ? "success" : "neutral"}>
-											{sub.enabled ? "Enabled" : "Paused"}
+											{sub.enabled ? "已启用" : "已暂停"}
 										</Badge>
 										<ArrowRight
 											aria-hidden="true"
@@ -196,22 +195,22 @@ export function WorkbenchOverview({
 					{[
 						{
 							icon: ShieldCheck,
-							title: "Inspect connectivity",
+							title: "检测连通性与解锁",
 							description:
-								"Select a group to check nodes and inspect detailed results.",
+								"选择任意节点分组发起测速，逐一查看延迟、带宽与流媒体解锁情况。",
 						},
 						{
 							icon: CalendarClock,
-							title: "Automate your checks",
+							title: "定时自动检测",
 							description:
-								"Use schedules to repeat checks without manual runs.",
+								"配置 Cron 定时检测任务，定期刷新节点质量并自动同步。",
 							to: "/scheduler" as const,
 						},
 						{
 							icon: Radar,
-							title: "Make rules your own",
+							title: "自定义平台规则",
 							description:
-								"Inspect and test the rules used for platform detection.",
+								"查看、编辑并实时调试用于检测平台解锁状态的判定规则。",
 							to: "/rules" as const,
 						},
 					].map(({ icon: Icon, title, description, to }) => (
@@ -229,7 +228,7 @@ export function WorkbenchOverview({
 									to={to}
 									className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary"
 								>
-									Open
+									立即前往
 									<ArrowRight className="size-3" />
 								</Link>
 							)}

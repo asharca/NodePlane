@@ -186,7 +186,7 @@ export function ThemeToggle({
   return (
     <button
       type="button"
-      aria-label={mounted && isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={mounted && isDark ? "切换为浅色模式" : "切换为深色模式"}
       onClick={toggle}
       className={cn("flex items-center justify-center", className)}
       {...rest}

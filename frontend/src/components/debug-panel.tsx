@@ -124,7 +124,7 @@ function DebugPlatformEntry({ trace }: { trace: DebugTrace }) {
 						color: trace.result ? "var(--success)" : "var(--danger)",
 					}}
 				>
-					{trace.result ? "✓ UNLOCKED" : "✗ BLOCKED"}
+					{trace.result ? "✓ 已解锁" : "✗ 未解锁"}
 				</span>
 			</button>
 			{open && (
@@ -151,7 +151,7 @@ function DebugNodeEntry({ node }: { node: NodeDebug }) {
 				{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
 				<span style={{ color: "var(--color-code)" }}>{node.node_name}</span>
 				<span className="text-muted-foreground">
-					({node.traces.length} platforms)
+					({node.traces.length} 个平台)
 				</span>
 			</button>
 			{open && (
@@ -178,10 +178,10 @@ export function DebugPanel({ data }: { data: NodeDebug[] }) {
 				className="flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-sm transition-colors hover:bg-white/[0.02]"
 			>
 				{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-				<span>Debug</span>
+				<span>调试日志</span>
 				<span className="font-normal text-muted-foreground text-xs">
-					({data.length} nodes, {data.reduce((n, d) => n + d.traces.length, 0)}{" "}
-					traces)
+					（{data.length} 个节点，{data.reduce((n, d) => n + d.traces.length, 0)}{" "}
+					条追踪）
 				</span>
 			</button>
 			{open && (

@@ -52,7 +52,7 @@ function NotifySettingsPage() {
 			},
 			{
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Failed to update"),
+					toast.error(isApiError(e) ? e.message : "更新失败"),
 			},
 		);
 
@@ -60,8 +60,8 @@ function NotifySettingsPage() {
 		testMut.mutate(
 			{ id: ch.id, params: { report_type: "check" } },
 			{
-				onSuccess: () => toast.success(`Test sent to "${ch.name}"`),
-				onError: (e) => toast.error(e instanceof Error ? e.message : "Test failed"),
+				onSuccess: () => toast.success(`测试消息已发送至“${ch.name}”`),
+				onError: (e) => toast.error(e instanceof Error ? e.message : "测试发送失败"),
 			},
 		);
 
@@ -69,10 +69,10 @@ function NotifySettingsPage() {
 		if (!deleting) return;
 		deleteMut.mutate(deleting.id, {
 			onSuccess: () => {
-				toast.success("Channel deleted");
+				toast.success("通知渠道已删除");
 				setDeleting(null);
 			},
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Delete failed"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "删除失败"),
 		});
 	};
 
@@ -80,8 +80,7 @@ function NotifySettingsPage() {
 		<div className="space-y-4">
 			<div className="flex items-center justify-between">
 				<p className="text-muted-foreground text-xs">
-					Channels receive check reports, platform alerts and scheduled unlock
-					summaries.
+					通知渠道用于接收检测完成报告、平台失效告警与定时解锁摘要。
 				</p>
 				<Button
 					variant="success"
@@ -91,7 +90,7 @@ function NotifySettingsPage() {
 						setDialogOpen(true);
 					}}
 				>
-					<Plus size={13} /> Add channel
+					<Plus size={13} /> 添加渠道
 				</Button>
 			</div>
 
@@ -104,11 +103,11 @@ function NotifySettingsPage() {
 				<div className="rounded-lg border border-border">
 					<EmptyState
 						icon={BellOff}
-						title="No channels yet"
-						description="Add a webhook, Telegram bot or email recipient to get notified after checks."
+						title="暂未配置通知渠道"
+						description="添加 Webhook、Telegram 机器人或邮件收件人，即可在检测完成后自动接收通知。"
 						action={
 							<Button variant="success" onClick={() => setDialogOpen(true)}>
-								Add channel
+								添加渠道
 							</Button>
 						}
 					/>
@@ -137,21 +136,29 @@ function NotifySettingsPage() {
 									{ch.name}
 								</span>
 								<span className="text-muted-foreground text-xs">
-									{ch.on_check_complete ? "check reports" : ""}
+									{ch.on_check_complete ? "检测完成报告" : ""}
 									{ch.platform_alerts?.length
-										? ` · ${ch.platform_alerts.length} platform alerts`
+										? ` · ${ch.platform_alerts.length} 项平台告警`
 										: ""}
-									{ch.unlock_cron ? " · scheduled report" : ""}
+									{ch.unlock_cron ? " · 定时解锁报告" : ""}
 								</span>
 							</button>
-							<Badge tone="info">{ch.type}</Badge>
+							<Badge tone="info">
+								{ch.type === "email"
+									? "邮件"
+									: ch.type === "telegram"
+										? "Telegram"
+										: ch.type === "webhook"
+											? "Webhook"
+											: ch.type}
+							</Badge>
 							<Button
 								variant="outline"
 								size="sm"
 								loading={testMut.isPending && testMut.variables?.id === ch.id}
 								onClick={() => handleTest(ch)}
 							>
-								<Send size={12} /> Test
+								<Send size={12} /> 测试
 							</Button>
 							<Button
 								variant="ghost"
@@ -159,7 +166,7 @@ function NotifySettingsPage() {
 								className="text-danger"
 								onClick={() => setDeleting(ch)}
 							>
-								Delete
+								删除
 							</Button>
 						</div>
 					))}
@@ -174,8 +181,8 @@ function NotifySettingsPage() {
 			<ConfirmDialog
 				open={!!deleting}
 				onOpenChange={(o) => !o && setDeleting(null)}
-				title={`Delete channel "${deleting?.name ?? ""}"?`}
-				description="This channel stops receiving all notifications. This cannot be undone."
+				title={`删除渠道“${deleting?.name ?? ""}”？`}
+				description="删除后该渠道将立即停止接收所有通知，且无法恢复。"
 				pending={deleteMut.isPending}
 				onConfirm={handleDelete}
 			/>

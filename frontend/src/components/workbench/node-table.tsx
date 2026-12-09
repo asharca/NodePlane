@@ -109,7 +109,7 @@ function EnableToggle({
 	if (!onToggleEnabled) return null;
 	return (
 		<Tooltip
-			content={r.enabled ? "Exclude from exports" : "Include in exports"}
+			content={r.enabled ? "导出时排除此节点" : "导出时包含此节点"}
 		>
 			<button
 				type="button"
@@ -178,7 +178,7 @@ export function NodeTable({
 						<div className="flex items-center gap-2">
 							{selectable ? (
 								<Checkbox
-									aria-label={`Select ${r.node_name}`}
+									aria-label={`选择 ${r.node_name}`}
 									checked={!!selectedIds?.has(r.node_id)}
 									onCheckedChange={() => onToggleSelect?.(r.node_id)}
 								/>
@@ -191,7 +191,7 @@ export function NodeTable({
 								{r.node_name}
 							</button>
 							<Badge tone={r.alive ? "success" : "danger"}>
-								{r.alive ? "alive" : "dead"}
+								{r.alive ? "可用" : "不可用"}
 							</Badge>
 							<EnableToggle r={r} onToggleEnabled={onToggleEnabled} />
 							{onCheckNode ? (
@@ -201,7 +201,7 @@ export function NodeTable({
 									onClick={() => onCheckNode(r.node_id)}
 									className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
 								>
-									Check
+									测速
 								</button>
 							) : null}
 						</div>
@@ -243,7 +243,7 @@ export function NodeTable({
 							{selectable ? (
 								<th className="w-8 px-2 py-2">
 									<Checkbox
-										aria-label="Select all"
+										aria-label="全选"
 										checked={!!allSelected}
 										onCheckedChange={(checked) =>
 											onToggleSelectAll?.(
@@ -254,43 +254,43 @@ export function NodeTable({
 									/>
 								</th>
 							) : null}
-							<th className="w-8 px-2 py-2" aria-label="Enabled" />
+							<th className="w-8 px-2 py-2" aria-label="是否导出" />
 							<SortHeader
-								label="Node"
+								label="节点名称"
 								myKey="name"
 								sortKey={sortKey}
 								sortDir={sortDir}
 								onSort={onSort}
 							/>
 							<SortHeader
-								label="Latency"
+								label="延迟"
 								myKey="latency"
 								sortKey={sortKey}
 								sortDir={sortDir}
 								onSort={onSort}
 							/>
 							<SortHeader
-								label="↓ Speed"
+								label="↓ 下载"
 								myKey="speed"
 								sortKey={sortKey}
 								sortDir={sortDir}
 								onSort={onSort}
 							/>
 							<th className="hidden px-3 py-2 text-left font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px] lg:table-cell">
-								↑ Upload
+								↑ 上传
 							</th>
 							<th className="hidden px-3 py-2 text-left font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px] lg:table-cell">
-								Traffic
+								流量
 							</th>
 							<th className="hidden px-3 py-2 text-left font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px] xl:table-cell">
-								Country
+								地区
 							</th>
 							<th className="px-3 py-2 text-left font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-								Unlocks
+								解锁平台
 							</th>
 							{onCheckNode ? (
 								<th className="px-3 py-2 text-right font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-									Check
+									操作
 								</th>
 							) : null}
 						</tr>
@@ -307,7 +307,7 @@ export function NodeTable({
 								{selectable ? (
 									<td className="px-2 py-1.5">
 										<Checkbox
-											aria-label={`Select ${r.node_name}`}
+											aria-label={`选择 ${r.node_name}`}
 											checked={!!selectedIds?.has(r.node_id)}
 											onCheckedChange={() => onToggleSelect?.(r.node_id)}
 										/>
@@ -362,7 +362,7 @@ export function NodeTable({
 											onClick={() => onCheckNode(r.node_id)}
 											className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
 										>
-											Check
+											测速
 										</button>
 									</td>
 								) : null}

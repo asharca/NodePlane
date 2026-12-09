@@ -40,19 +40,19 @@ export function CheckOptionsFields({
 	return (
 		<div className="space-y-3">
 			<p className="rounded-md bg-secondary px-2 py-1.5 text-[11px] text-muted-foreground">
-				Connectivity + latency: always tested.
+				连通性与延迟：每次检测均会自动测试。
 			</p>
 
 			<div className="flex items-center justify-between">
 				<p className="font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-					Check options
+					检测选项
 				</p>
 				<button
 					type="button"
 					onClick={aliveOnly}
 					className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary"
 				>
-					Alive only
+					仅测存活
 				</button>
 			</div>
 
@@ -64,8 +64,8 @@ export function CheckOptionsFields({
 							onChange({ ...value, speed_test: v === true })
 						}
 					/>
-					Speed test{" "}
-					<span className="text-muted-foreground text-xs">(download)</span>
+					下载测速{" "}
+					<span className="text-muted-foreground text-xs">（吞吐速率）</span>
 				</label>
 				<label className="flex cursor-pointer items-center gap-2 text-sm">
 					<Checkbox
@@ -74,7 +74,7 @@ export function CheckOptionsFields({
 							onChange({ ...value, upload_speed_test: v === true })
 						}
 					/>
-					Upload test
+					上传测速
 				</label>
 				{showDebug ? (
 					<label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -82,7 +82,7 @@ export function CheckOptionsFields({
 							checked={value.debug}
 							onCheckedChange={(v) => onChange({ ...value, debug: v === true })}
 						/>
-						Debug mode
+						调试模式
 					</label>
 				) : null}
 			</div>
@@ -90,14 +90,14 @@ export function CheckOptionsFields({
 			<div>
 				<div className="mb-1.5 flex items-center justify-between">
 					<p className="font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-						Media platforms
+						流媒体 / 平台解锁
 					</p>
 					<button
 						type="button"
 						onClick={selectAll}
 						className="text-[11px] text-muted-foreground hover:text-foreground"
 					>
-						All
+						全选
 					</button>
 				</div>
 				<div className="flex flex-wrap gap-1.5">

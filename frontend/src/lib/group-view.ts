@@ -11,14 +11,14 @@ type Snapshot = Pick<
 export function groupSourceLabel(
 	group: Pick<subscription.Subscription, "kind" | "url">,
 ): string {
-	if (group.kind === "node") return "Direct share link";
+	if (group.kind === "node") return "直连分享链接";
 	try {
 		const url = new URL(group.url);
 		return ["https:", "http:"].includes(url.protocol)
 			? url.host
-			: "Remote subscription";
+			: "远程订阅";
 	} catch {
-		return "Remote subscription";
+		return "远程订阅";
 	}
 }
 export function groupDisplayName(
@@ -26,7 +26,7 @@ export function groupDisplayName(
 ): string {
 	return (
 		group.name?.trim() ||
-		(group.kind === "node" ? "Single node" : groupSourceLabel(group))
+		(group.kind === "node" ? "单节点" : groupSourceLabel(group))
 	);
 }
 export function filterGroups<T extends GroupPreview>(
@@ -39,7 +39,7 @@ export function filterGroups<T extends GroupPreview>(
 		(group) =>
 			(filter === "all" ||
 				(filter === "enabled" ? group.enabled : !group.enabled)) &&
-			`${groupDisplayName(group)} ${groupSourceLabel(group)} ${group.kind === "node" ? "single node" : "subscription"}`
+			`${groupDisplayName(group)} ${groupSourceLabel(group)} ${group.kind === "node" ? "单节点 single node" : "订阅 subscription"}`
 				.toLowerCase()
 				.includes(query),
 	);
@@ -66,10 +66,10 @@ export function summarizeGroups(
 }
 export function relativeTime(iso: string): string {
 	const value = new Date(iso).getTime();
-	if (!Number.isFinite(value)) return "Unknown time";
+	if (!Number.isFinite(value)) return "时间未知";
 	const minutes = Math.floor(Math.max(0, Date.now() - value) / 60_000);
-	if (minutes < 1) return "just now";
-	if (minutes < 60) return `${minutes}m ago`;
-	if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
-	return `${Math.floor(minutes / 1440)}d ago`;
+	if (minutes < 1) return "刚刚";
+	if (minutes < 60) return `${minutes} 分钟前`;
+	if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`;
+	return `${Math.floor(minutes / 1440)} 天前`;
 }

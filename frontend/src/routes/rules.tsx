@@ -65,7 +65,7 @@ function RulesPage() {
 	if (rulesQuery.isError && !rulesQuery.data)
 		return (
 			<RequestError
-				title="Platform rules could not be loaded"
+				title="平台检测规则加载失败"
 				onRetry={() => void rulesQuery.refetch()}
 				retrying={rulesQuery.isFetching}
 			/>
@@ -112,19 +112,19 @@ function RulesPage() {
 								icon={Radar}
 								title={
 									rules.length === 0
-										? "Define your first detection rule"
-										: "Inspect a platform rule"
+										? "创建第一条平台检测规则"
+										: "查看并调试平台规则"
 								}
 								description={
 									rules.length === 0
-										? "Built-in rules seed automatically. Create a rule to detect a custom platform."
-										: "Choose a rule to review its conditions, edit its script and test a response."
+										? "内置规则会自动初始化，你也可以新建规则检测自定义平台。"
+										: "从左侧选择规则以编辑条件或脚本，并可选择指定节点实时测试响应。"
 								}
 								className="w-full max-w-lg bg-muted/20 py-12"
 								action={
 									<Button onClick={startNew}>
 										<Plus className="size-4" />
-										Create rule
+										新建规则
 									</Button>
 								}
 							/>

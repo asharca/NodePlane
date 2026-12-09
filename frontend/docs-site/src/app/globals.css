@@ -1,3 +1,29 @@
 @import "tailwindcss";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
+
+@layer base {
+  html {
+    font-family:
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      "Noto Sans CJK SC",
+      "Segoe UI",
+      sans-serif;
+    text-rendering: optimizeLegibility;
+  }
+
+  .prose {
+    line-height: 1.75;
+    letter-spacing: 0.005em;
+  }
+
+  .prose :is(h1, h2, h3, h4) {
+    letter-spacing: -0.01em;
+  }
+}

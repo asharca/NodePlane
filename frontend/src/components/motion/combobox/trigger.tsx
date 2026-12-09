@@ -53,7 +53,7 @@ export interface ComboboxValueProps {
 }
 
 export function ComboboxValue({
-  placeholder = "Select an option",
+  placeholder = "请选择",
   children,
   className,
 }: ComboboxValueProps) {
@@ -92,13 +92,13 @@ export function ComboboxInput({
   ref,
   className,
   wrapperClassName,
-  "aria-label": ariaLabel = "Search options",
+  "aria-label": ariaLabel = "搜索选项",
   onChange,
   onClick,
   onFocus,
   onKeyDown,
   onPointerDown,
-  placeholder = "Search…",
+  placeholder = "搜索…",
   ...props
 }: ComboboxInputProps) {
   const context = useComboboxContext("ComboboxInput");

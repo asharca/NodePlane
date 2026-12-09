@@ -56,7 +56,7 @@ export function Loader({
   variant = "spinner",
   size = 32,
   speed = 1,
-  label = "Loading",
+  label = "加载中",
   className,
 }: LoaderProps) {
   const reduce = useReducedMotion() ?? false;
@@ -252,7 +252,7 @@ function Morph({ size, speed, reduce }: PartProps) {
           : { duration: speed * 5, ease: EASE_IN_OUT, repeat: Infinity }
       }
     >
-      <title>Loading</title>
+      <title>加载中</title>
       <motion.path
         fill="currentColor"
         d={MORPH_PATHS[0]}
@@ -355,7 +355,7 @@ function Metaballs({ size, speed, reduce }: PartProps) {
   const id = useId().replace(/:/g, "");
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" role="img">
-      <title>Loading</title>
+      <title>加载中</title>
       <defs>
         <filter id={id}>
           <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b" />

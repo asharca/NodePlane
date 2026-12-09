@@ -199,7 +199,7 @@ export function CenterMorphModalContent({
   ariaDescribedBy,
   dismissible = true,
   showCloseButton = true,
-  closeButtonLabel = "Close modal",
+  closeButtonLabel = "关闭弹窗",
   dismissLabel,
   initialFocus = "first-control",
   radius = 30,

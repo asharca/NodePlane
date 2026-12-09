@@ -41,20 +41,19 @@ function ExportSettingsPage() {
 	const handleRegenerate = () =>
 		regenMut.mutate(undefined, {
 			onSuccess: () => {
-				toast.success("API key regenerated — old links stop working");
+				toast.success("API Key 已重置 — 旧导出链接已立即失效");
 				setConfirmOpen(false);
 			},
 			onError: (e) =>
-				toast.error(isApiError(e) ? e.message : "Failed to regenerate"),
+				toast.error(isApiError(e) ? e.message : "重置失败"),
 		});
 
 	return (
 		<div className="space-y-4">
 			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
-				<h2 className="font-semibold text-foreground text-sm">API Key</h2>
+				<h2 className="font-semibold text-foreground text-sm">API 密钥</h2>
 				<p className="mt-0.5 mb-3 text-muted-foreground text-xs">
-					Authenticates export URLs. Regenerating invalidates all existing
-					links.
+					用于鉴权订阅导出地址。重新生成后，所有历史导出链接将立即失效。
 				</p>
 				{apiKeyQuery.isLoading ? (
 					<Skeleton className="h-8 w-full" />
@@ -70,7 +69,7 @@ function ExportSettingsPage() {
 							className="text-danger"
 							onClick={() => setConfirmOpen(true)}
 						>
-							<RefreshCw size={12} /> Regenerate
+							<RefreshCw size={12} /> 重新生成
 						</Button>
 					</div>
 				)}
@@ -78,10 +77,10 @@ function ExportSettingsPage() {
 
 			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
 				<h2 className="font-semibold text-foreground text-sm">
-					Node group URLs
+					节点分组导出地址
 				</h2>
 				<p className="mt-0.5 mb-3 text-muted-foreground text-xs">
-					Use these links in your proxy client.
+					可将下列订阅链接导入 Mihomo 或代理客户端中使用。
 				</p>
 				<div className="flex flex-wrap items-center gap-2">
 					<Select value={subId} onValueChange={(v) => v && setSubId(v)}>
@@ -89,7 +88,7 @@ function ExportSettingsPage() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="all">All node groups</SelectItem>
+							<SelectItem value="all">全部节点分组</SelectItem>
 							{subs.map((s) => (
 								<SelectItem key={s.id} value={s.id}>
 									{s.name || s.url}
@@ -123,25 +122,25 @@ function ExportSettingsPage() {
 
 			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
 				<h2 className="mb-2 font-semibold text-foreground text-sm">
-					Parameters
+					请求参数说明
 				</h2>
 				<table className="w-full text-muted-foreground text-xs">
 					<tbody>
 						<tr>
 							<td className="py-1 pr-4 font-mono text-primary">token</td>
-							<td>Your API key (required)</td>
+							<td>您的 API 密钥（必填）</td>
 						</tr>
 						<tr>
 							<td className="py-1 pr-4 font-mono text-primary">target</td>
 							<td>
-								<code>clash</code> (default) · <code>base64</code> ·{" "}
+								<code>clash</code>（默认）· <code>base64</code> ·{" "}
 								<code>routeros</code>
 							</td>
 						</tr>
 						<tr>
 							<td className="py-1 pr-4 font-mono text-primary">list</td>
 							<td>
-								RouterOS address-list name (default <code>clash_servers</code>)
+								RouterOS 地址列表名称（默认 <code>clash_servers</code>）
 							</td>
 						</tr>
 					</tbody>
@@ -151,9 +150,9 @@ function ExportSettingsPage() {
 			<ConfirmDialog
 				open={confirmOpen}
 				onOpenChange={setConfirmOpen}
-				title="Regenerate API key?"
-				description="Every existing export link stops working immediately. Proxy clients using the old key must be updated."
-				confirmLabel="Regenerate"
+				title="确认重新生成 API 密钥？"
+				description="重新生成后，所有现有导出链接会立即失效，使用旧密钥的客户端需要同步更新。"
+				confirmLabel="重新生成"
 				pending={regenMut.isPending}
 				onConfirm={handleRegenerate}
 			/>

@@ -386,7 +386,7 @@ function MobileSidebar({
     >
       <motion.button
         type="button"
-        aria-label="Close sidebar"
+        aria-label="关闭侧栏"
         tabIndex={context.openMobile ? 0 : -1}
         initial={false}
         animate={{ opacity: context.openMobile ? 1 : 0 }}
@@ -641,7 +641,7 @@ export const AnimatedSidebarClose = forwardRef<
       {...props}
       ref={forwardedRef}
       type={type}
-      aria-label={props["aria-label"] ?? "Close sidebar"}
+      aria-label={props["aria-label"] ?? "关闭侧栏"}
       onClick={(event) => {
         onClick?.(event);
         if (event.defaultPrevented) return;
@@ -676,8 +676,8 @@ export const AnimatedSidebarRail = forwardRef<
       ref={forwardedRef}
       type={type}
       data-side={panel.side}
-      aria-label={props["aria-label"] ?? "Toggle sidebar"}
-      title="Toggle sidebar"
+      aria-label={props["aria-label"] ?? "切换侧栏"}
+      title="切换侧栏"
       tabIndex={-1}
       onClick={(event) => {
         onClick?.(event);

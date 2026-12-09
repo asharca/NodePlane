@@ -105,32 +105,32 @@ export function NodeDetailDialog({
 							{result.node_name}
 						</DialogTitle>
 						<DialogDescription>
-							{result.alive ? "Alive" : "Dead"} · {result.node_type || "—"}
+							{result.alive ? "可用" : "不可用"} · {result.node_type || "—"}
 						</DialogDescription>
 
 						<div className="mt-4 space-y-4">
 							<div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
 								<section>
 									<p className="mb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-										Identity
+										节点信息
 									</p>
-									<Row label="Protocol">{result.node_type || "—"}</Row>
-									<Row label="Server">
+									<Row label="协议">{result.node_type || "—"}</Row>
+									<Row label="服务器">
 										<span className="font-mono">
 											{result.server ? `${result.server}:${result.port}` : "—"}
 										</span>
 									</Row>
-									<Row label="Exit IP">
+									<Row label="出口 IP">
 										<span className="font-mono">{result.ip || "—"}</span>
 									</Row>
-									<Row label="Country">{result.country || "—"}</Row>
+									<Row label="国家 / 地区">{result.country || "—"}</Row>
 								</section>
 
 								<section>
 									<p className="mb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-										Performance
+										性能指标
 									</p>
-									<Row label="Latency">
+									<Row label="延迟">
 										{result.alive ? (
 											<span
 												className={toneText[latencyTone(result.latency_ms)]}
@@ -141,23 +141,23 @@ export function NodeDetailDialog({
 											"—"
 										)}
 									</Row>
-									<Row label="Download">
+									<Row label="下载速度">
 										{result.alive && result.speed_kbps
 											? formatSpeed(result.speed_kbps)
 											: "—"}
 									</Row>
-									<Row label="Upload">
+									<Row label="上传速度">
 										{result.alive && result.upload_speed_kbps
 											? formatSpeed(result.upload_speed_kbps)
 											: "—"}
 									</Row>
-									<Row label="Traffic">{formatBytes(result.traffic_bytes)}</Row>
+									<Row label="流量消耗">{formatBytes(result.traffic_bytes)}</Row>
 								</section>
 							</div>
 
 							<section>
 								<p className="mb-1.5 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-									Platforms
+									平台解锁详情
 								</p>
 								<div className="grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
 									{platformRows(result, rules).map((p) => (
@@ -183,7 +183,7 @@ export function NodeDetailDialog({
 															: "border-border text-muted-foreground",
 													)}
 												>
-													{p.status || (p.unlocked ? "Yes" : "No")}
+													{p.status || (p.unlocked ? "已解锁" : "不支持")}
 												</span>
 											</span>
 										</div>
@@ -194,7 +194,7 @@ export function NodeDetailDialog({
 							<section>
 								<details>
 									<summary className="cursor-pointer font-medium text-[11px] text-muted-foreground uppercase tracking-[0.4px]">
-										Raw config
+										原始配置
 									</summary>
 									<div className="mt-2 flex items-start gap-2">
 										<pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-secondary p-2 font-mono text-[11px] text-foreground">

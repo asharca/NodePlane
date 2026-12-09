@@ -51,8 +51,8 @@ export function NodeSourceMenu({
 
 	const handleRefresh = () => {
 		refreshMut.mutate(undefined, {
-			onSuccess: (r) => toast.success(`Refreshed ${r.count} nodes`),
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Refresh failed"),
+			onSuccess: (r) => toast.success(`已刷新 ${r.count} 个节点`),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "刷新失败"),
 		});
 	};
 
@@ -60,9 +60,9 @@ export function NodeSourceMenu({
 		testMut.mutate(undefined, {
 			onSuccess: (r) =>
 				r.ok
-					? toast.success(`Reachable — ${r.count} nodes`)
-					: toast.error(r.error || "Could not fetch node group"),
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Test failed"),
+					? toast.success(`订阅地址可达，共解析 ${r.count} 个节点`)
+					: toast.error(r.error || "无法拉取该节点分组"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "测试失败"),
 		});
 	};
 
@@ -71,11 +71,11 @@ export function NodeSourceMenu({
 		if (!text) return;
 		importMut.mutate(text, {
 			onSuccess: (r) => {
-				toast.success(`Imported ${r.count} nodes`);
+				toast.success(`已导入 ${r.count} 个节点`);
 				setContent("");
 				setImportOpen(false);
 			},
-			onError: (e) => toast.error(isApiError(e) ? e.message : "Import failed"),
+			onError: (e) => toast.error(isApiError(e) ? e.message : "导入失败"),
 		});
 	};
 
@@ -88,11 +88,11 @@ export function NodeSourceMenu({
 			{ id: subscriptionId, config },
 			{
 				onSuccess: () => {
-					toast.success(config ? `Fetching via ${node?.name}` : "Direct fetch");
+					toast.success(config ? `已设置通过 ${node?.name} 拉取` : "已切换为直连拉取");
 					setProxyOpen(false);
 				},
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Could not save"),
+					toast.error(isApiError(e) ? e.message : "保存失败"),
 			},
 		);
 	};
@@ -100,7 +100,7 @@ export function NodeSourceMenu({
 	return (
 		<>
 			<DropdownMenu>
-				<DropdownMenuTrigger aria-label="Node source" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
+				<DropdownMenuTrigger aria-label="节点来源" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
 					<Database size={14} />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end">
@@ -108,29 +108,28 @@ export function NodeSourceMenu({
 						disabled={!hasUrl || refreshMut.isPending}
 						onClick={handleRefresh}
 					>
-						Refresh from URL
+						从订阅链接刷新
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						disabled={!hasUrl || testMut.isPending}
 						onClick={handleTest}
 					>
-						Test URL
+						测试订阅连通性
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => setProxyOpen(true)}>
-						{viaNode ? "Fetch via node ✓" : "Fetch via node…"}
+						{viaNode ? "通过节点拉取 ✓" : "通过节点拉取…"}
 					</DropdownMenuItem>
 					<DropdownMenuItem onClick={() => setImportOpen(true)}>
-						Import nodes…
+						导入节点…
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
 
 			<Dialog open={importOpen} onOpenChange={setImportOpen}>
 				<DialogContent>
-					<DialogTitle>Import nodes</DialogTitle>
+					<DialogTitle>导入节点</DialogTitle>
 					<DialogDescription>
-						Paste Clash YAML (proxies:) or a V2Ray / base64 payload. This
-						replaces this group's node list.
+						粘贴 Clash YAML（proxies:）或 V2Ray / Base64 订阅内容，将替换当前分组下的节点列表。
 					</DialogDescription>
 					<textarea
 						value={content}
@@ -143,14 +142,14 @@ export function NodeSourceMenu({
 					/>
 					<DialogFooter>
 						<DialogClose><Button variant="outline">
-							Cancel
+							取消
 						</Button></DialogClose>
 						<Button
 							onClick={handleImport}
 							loading={importMut.isPending}
 							disabled={!content.trim()}
 						>
-							Import
+							导入
 						</Button>
 					</DialogFooter>
 				</DialogContent>
@@ -158,18 +157,17 @@ export function NodeSourceMenu({
 
 			<Dialog open={proxyOpen} onOpenChange={setProxyOpen}>
 				<DialogContent>
-					<DialogTitle>Fetch via node</DialogTitle>
+					<DialogTitle>通过节点拉取订阅</DialogTitle>
 					<DialogDescription>
-						Route this group's download through one of your existing
-						nodes — for URLs the server can't reach directly.
+						当服务器无法直连目标订阅 URL 时，可指定通过已有节点中转拉取。
 					</DialogDescription>
 					<div className="mt-3">
 						<Select value={selectedNodeId} onValueChange={setSelectedNodeId}>
 							<SelectTrigger className="w-full">
-								<SelectValue placeholder="Direct (no proxy)" />
+								<SelectValue placeholder="直连（不使用代理）" />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value="">Direct (no proxy)</SelectItem>
+								<SelectItem value="">直连（不使用代理）</SelectItem>
 								{(testNodesQuery.data?.nodes ?? []).map((n) => (
 									<SelectItem key={n.id} value={n.id}>
 										{n.name}
@@ -180,10 +178,10 @@ export function NodeSourceMenu({
 					</div>
 					<DialogFooter>
 						<DialogClose><Button variant="outline">
-							Cancel
+							取消
 						</Button></DialogClose>
 						<Button onClick={handleSaveProxy} loading={setProxyMut.isPending}>
-							Save
+							保存
 						</Button>
 					</DialogFooter>
 				</DialogContent>

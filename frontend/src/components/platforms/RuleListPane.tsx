@@ -179,14 +179,14 @@ export function RuleListPane({
 					<input
 						value={q}
 						onChange={(e) => setQ(e.target.value)}
-						placeholder="Search rules…"
+						placeholder="搜索规则…"
 						className="h-7 w-full bg-transparent text-sm focus:outline-none"
 					/>
 				</div>
 				<button
 					type="button"
 					onClick={onNew}
-					aria-label="New rule"
+					aria-label="新建规则"
 					className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90"
 				>
 					<Plus size={16} />
@@ -194,20 +194,20 @@ export function RuleListPane({
 			</div>
 			<div className="flex-1 overflow-y-auto p-1.5">
 				<Group
-					label="Built-in"
+					label="内置规则"
 					rules={builtin}
 					selectedId={selectedId}
 					onSelect={onSelect}
 				/>
 				<Group
-					label="Custom"
+					label="自定义规则"
 					rules={custom}
 					selectedId={selectedId}
 					onSelect={onSelect}
 				/>
 				{filtered.length === 0 && (
 					<p className="px-2 py-6 text-center text-muted-foreground text-xs">
-						No matching rules.
+						没有匹配的规则。
 					</p>
 				)}
 			</div>

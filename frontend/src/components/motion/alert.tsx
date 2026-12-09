@@ -219,7 +219,7 @@ export function AlertClose({ className, children, onClick, ...props }: AlertClos
   return (
     <motion.button
       type="button"
-      aria-label="Dismiss alert"
+      aria-label="关闭提示"
       {...props}
       tabIndex={props.tabIndex ?? 0}
       data-slot="alert-close"

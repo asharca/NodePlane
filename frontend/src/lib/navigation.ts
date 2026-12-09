@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 
 export const WORKSPACE_NAV = [
-	{ id: "groups", to: "/", label: "Node groups", icon: Layers3 },
-	{ id: "mihomo", to: "/mihomo", label: "Mihomo", icon: Route },
-	{ id: "traffic", to: "/traffic", label: "Traffic", icon: Activity },
+	{ id: "groups", to: "/", label: "节点分组", icon: Layers3 },
+	{ id: "mihomo", to: "/mihomo", label: "Mihomo 分流", icon: Route },
+	{ id: "traffic", to: "/traffic", label: "流量分析", icon: Activity },
 	{ id: "shares", to: "/shares", label: "用户节点", icon: Share2 },
 	{
 		id: "oversea-access",
@@ -23,14 +23,14 @@ export const WORKSPACE_NAV = [
 	{
 		id: "scheduler",
 		to: "/scheduler",
-		label: "Scheduler",
+		label: "定时检测",
 		icon: CalendarClock,
 	},
-	{ id: "rules", to: "/rules", label: "Platform rules", icon: Radar },
+	{ id: "rules", to: "/rules", label: "平台规则", icon: Radar },
 	{
 		id: "settings",
 		to: "/settings/general",
-		label: "Settings",
+		label: "系统设置",
 		icon: Settings2,
 	},
 ] as const;

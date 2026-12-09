@@ -45,33 +45,33 @@ export function SubList({
 	const [filter, setFilter] = useState<GroupFilter>("all");
 	const visible = filterGroups(subs, search, filter);
 	const filters = [
-		{ id: "all", label: "All" },
-		{ id: "enabled", label: "Enabled" },
-		{ id: "paused", label: "Paused" },
+		{ id: "all", label: "全部" },
+		{ id: "enabled", label: "已启用" },
+		{ id: "paused", label: "已暂停" },
 	] as const;
 	return (
 		<section
-			aria-label="Node groups"
+			aria-label="节点分组"
 			className="flex h-full min-h-0 flex-col bg-card/60"
 		>
 			<div className="shrink-0 space-y-4 p-4">
 				<div className="flex items-center justify-between gap-2">
 					<div className="flex items-center gap-2">
-						<h1 className="text-sm font-semibold">Node groups</h1>
+						<h1 className="text-sm font-semibold">节点分组</h1>
 						<Badge>{loading ? "…" : subs.length}</Badge>
 					</div>
 					<Button
 						size="icon-sm"
-						aria-label="Add node group"
-						title="Add node group"
+						aria-label="新建节点分组"
+						title="新建节点分组"
 						onClick={onAdd}
 					>
 						<Plus className="size-4" />
 					</Button>
 				</div>
 				<SearchInput
-					label="Search node groups"
-					placeholder="Search groups…"
+					label="搜索节点分组"
+					placeholder="搜索分组名称或来源…"
 					value={search}
 					onChange={(v) => setSearch(v)}
 					onClear={() => setSearch("")}
@@ -79,7 +79,7 @@ export function SubList({
 				/>
 				<div
 					role="group"
-					aria-label="Filter node groups"
+					aria-label="筛选节点分组"
 					className="flex gap-1 rounded-xl border border-border/60 bg-muted/60 p-1"
 				>
 					{filters.map(({ id, label }) => (
@@ -118,11 +118,11 @@ export function SubList({
 				) : visible.length === 0 ? (
 					<EmptyState
 						icon={subs.length ? SearchX : Inbox}
-						title={subs.length ? "No matching groups" : "Your first node group"}
+						title={subs.length ? "没有匹配的分组" : "创建你的第一个节点分组"}
 						description={
 							subs.length
-								? "Try a different name or reset the filters."
-								: "Add a subscription or a direct node to get started."
+								? "尝试更换关键词或重置筛选条件。"
+								: "添加远程订阅链接或单个分享节点即可开始。"
 						}
 						className="m-0 border-0 px-2 py-8"
 						action={
@@ -135,12 +135,12 @@ export function SubList({
 										setFilter("all");
 									}}
 								>
-									Reset filters
+									重置筛选
 								</Button>
 							) : (
 								<Button size="sm" onClick={onAdd}>
 									<Plus className="size-3.5" />
-									Add group
+									新建分组
 								</Button>
 							)
 						}
@@ -175,7 +175,7 @@ export function SubList({
 									</span>
 									{!sub.enabled && (
 										<span className="text-[10px] text-muted-foreground">
-											Paused
+											已暂停
 										</span>
 									)}
 								</div>
@@ -184,7 +184,7 @@ export function SubList({
 								</p>
 								<div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-4">
 									<Badge tone={sub.kind === "node" ? "info" : "neutral"}>
-										{sub.kind === "node" ? "Single node" : "Subscription"}
+										{sub.kind === "node" ? "单节点" : "订阅"}
 									</Badge>
 									<span
 										className={cn(
@@ -198,24 +198,24 @@ export function SubList({
 											? percent !== null
 												? `${percent}%`
 												: latest?.status === "queued"
-													? "Queued"
-													: "Running"
+													? "排队中"
+													: "检测中"
 											: latest?.status === "failed"
-												? "Check failed"
+												? "检测失败"
 												: latest?.status === "completed"
-													? `${latest.available}/${latest.total} alive`
-													: "Not checked"}
+													? `${latest.available}/${latest.total} 可用`
+													: "尚未检测"}
 									</span>
 								</div>
 								{running && percent !== null ? (
 									<Progress
 										value={percent}
-										label={`Checking ${groupDisplayName(sub)}`}
+										label={`正在检测 ${groupDisplayName(sub)}`}
 										className="mt-3 h-1"
 									/>
 								) : latest?.finished_at ? (
 									<p className="mt-2 pl-4 text-[10px] text-muted-foreground">
-										Checked {relativeTime(latest.finished_at)}
+										最近检测：{relativeTime(latest.finished_at)}
 									</p>
 								) : null}
 							</button>
@@ -226,8 +226,8 @@ export function SubList({
 			<footer className="flex shrink-0 items-center justify-between border-t border-border/60 px-4 py-3 text-[11px] text-muted-foreground">
 				<span>
 					{loading
-						? "Loading groups…"
-						: `${visible.length} of ${subs.length} groups`}
+						? "正在加载分组…"
+						: `共 ${subs.length} 个分组（当前显示 ${visible.length} 个）`}
 				</span>
 				<span>NodePlane</span>
 			</footer>

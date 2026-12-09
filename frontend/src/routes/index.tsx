@@ -86,10 +86,10 @@ function WorkbenchPage() {
 			{
 				onSuccess: () =>
 					toast.success(
-						selected.enabled ? "Node group disabled" : "Node group enabled",
+						selected.enabled ? "已停用节点分组" : "已启用节点分组",
 					),
 				onError: (error) =>
-					toast.error(isApiError(error) ? error.message : "Failed to update"),
+					toast.error(isApiError(error) ? error.message : "更新失败"),
 			},
 		);
 	}
@@ -97,18 +97,18 @@ function WorkbenchPage() {
 		if (!selected) return;
 		deleteMut.mutate(selected.id, {
 			onSuccess: () => {
-				toast.success("Node group deleted");
+				toast.success("节点分组已删除");
 				setDeleteOpen(false);
 				void select(null);
 			},
 			onError: (error) =>
-				toast.error(isApiError(error) ? error.message : "Delete failed"),
+				toast.error(isApiError(error) ? error.message : "删除失败"),
 		});
 	}
 	if (subsQuery.isError && !subsQuery.data)
 		return (
 			<RequestError
-				title="Unable to load node groups"
+				title="无法加载节点分组"
 				onRetry={() => void subsQuery.refetch()}
 				retrying={subsQuery.isFetching}
 			/>
@@ -176,9 +176,9 @@ function WorkbenchPage() {
 			<ConfirmDialog
 				open={deleteOpen}
 				onOpenChange={setDeleteOpen}
-				title={`Delete "${selected ? groupDisplayName(selected) : ""}"?`}
-				description="This removes the node group, all of its nodes and the entire check history. This cannot be undone."
-				confirmLabel="Delete"
+				title={`删除“${selected ? groupDisplayName(selected) : ""}”？`}
+				description="此操作将移除该节点分组、其中的全部节点及所有历史检测记录，且不可撤销。"
+				confirmLabel="删除"
 				pending={deleteMut.isPending}
 				onConfirm={handleDelete}
 			/>

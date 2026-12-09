@@ -2,8 +2,8 @@ import { CircleAlert, RotateCcw } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 export function RequestError({
-	title = "Unable to load this view",
-	description = "Your data could not be loaded. Check the connection and try again.",
+	title = "无法加载此视图",
+	description = "数据加载失败，请检查网络连接后重试。",
 	onRetry,
 	retrying = false,
 }: {
@@ -22,7 +22,7 @@ export function RequestError({
 				actions={
 					<Button variant="outline" loading={retrying} onClick={onRetry}>
 						<RotateCcw className="size-4" />
-						Try again
+						重试
 					</Button>
 				}
 			/>

@@ -12,9 +12,9 @@ import { readIconAsDataUrl, validateIconFile } from "@/lib/iconUpload";
 import { cn } from "@/lib/utils";
 
 const QUICK = [
-	{ label: "Brands", q: "simple-icons:" },
+	{ label: "品牌", q: "simple-icons:" },
 	{ label: "Logos", q: "logos:" },
-	{ label: "Generic", q: "lucide:" },
+	{ label: "通用", q: "lucide:" },
 ];
 
 export function IconPickerPopover({
@@ -72,7 +72,7 @@ export function IconPickerPopover({
 			onChange(await readIconAsDataUrl(file));
 			setOpen(false);
 		} catch {
-			toast.error("Could not read file");
+			toast.error("读取文件失败");
 		}
 	};
 
@@ -83,7 +83,7 @@ export function IconPickerPopover({
 					type="button"
 					className="group relative flex items-center justify-center rounded-[10px] border border-border bg-card transition-colors hover:border-primary/60"
 					style={{ width: size, height: size }}
-					aria-label="Change icon"
+					aria-label="更换图标"
 				>
 					<RuleIcon
 						icon={value}
@@ -99,7 +99,7 @@ export function IconPickerPopover({
 				<input
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
-					placeholder="Search 200k+ icons…"
+					placeholder="搜索 20 万+ 图标…"
 					className="mb-2 h-8 w-full rounded-md border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
 				/>
 				<div className="mb-2 flex flex-wrap gap-1.5">
@@ -118,7 +118,7 @@ export function IconPickerPopover({
 						onClick={() => fileRef.current?.click()}
 						className="rounded-md border border-border px-2 py-1 text-muted-foreground text-xs hover:bg-secondary"
 					>
-						⬆ Upload
+						⬆ 上传图标
 					</button>
 					<input
 						ref={fileRef}
@@ -148,8 +148,7 @@ export function IconPickerPopover({
 					</div>
 				) : (
 					<p className="px-1 py-2 text-muted-foreground text-xs leading-relaxed">
-						Search Iconify, pick a quick set, paste an emoji below, or upload an
-						SVG/PNG (≤32 KB).
+						可搜索 Iconify、选择快捷分类、在下方粘贴 emoji 或图标地址，或上传 SVG/PNG（≤32 KB）。
 					</p>
 				)}
 				<input

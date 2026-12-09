@@ -101,22 +101,22 @@ export function AddNodeDialog({
 				.map((line) => line.trim())
 				.filter(Boolean).length > 1
 		) {
-			toast.error("Paste one node link at a time");
+			toast.error("每次只能粘贴一条节点链接");
 			return;
 		}
 		if (!targetSubscriptionId) {
-			toast.error("Choose a node group before adding a node");
+			toast.error("请先选择目标节点分组");
 			return;
 		}
 		importMut.mutate(
 			{ content: text, append: true },
 			{
 				onSuccess: () => {
-					toast.success("Node added");
+					toast.success("节点已添加");
 					onOpenChange(false);
 				},
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Add node failed"),
+					toast.error(isApiError(e) ? e.message : "添加节点失败"),
 			},
 		);
 	};
@@ -129,29 +129,28 @@ export function AddNodeDialog({
 						<Cable size={18} />
 					</div>
 					<div className="min-w-0">
-						<DialogTitle>Add node</DialogTitle>
+						<DialogTitle>添加节点</DialogTitle>
 						<DialogDescription>
-							Append one share link to a node group without replacing its
-							existing nodes.
+							向指定节点分组追加一条分享链接，原有节点保持不变。
 						</DialogDescription>
 					</div>
 				</div>
 
 				<div className="mt-5 space-y-5">
 					<div className="space-y-2">
-						<Label className="text-xs">Destination group</Label>
+						<Label className="text-xs">目标节点分组</Label>
 						{fixedSubscription ? (
 							<div className="flex items-center gap-3 rounded-lg border border-info-line bg-info-muted/40 px-3 py-2.5">
 								<Link2 className="size-4 shrink-0 text-info" />
 								<div className="min-w-0 flex-1">
 									<p className="truncate font-medium text-foreground text-sm">
-										{fixedSubscription.name || "Current group"}
+										{fixedSubscription.name || "当前分组"}
 									</p>
 									<p className="truncate font-mono text-[11px] text-muted-foreground">
-										{fixedSubscription.url || "Manual nodes"}
+										{fixedSubscription.url || "手动节点"}
 									</p>
 								</div>
-								<Badge tone="info">Current</Badge>
+								<Badge tone="info">当前</Badge>
 							</div>
 						) : availableSubscriptions.length > 0 ? (
 							<Select
@@ -160,9 +159,9 @@ export function AddNodeDialog({
 							>
 								<SelectTrigger
 									className="w-full"
-									aria-label="Destination group"
+									aria-label="目标节点分组"
 								>
-									<SelectValue placeholder="Choose a node group" />
+									<SelectValue placeholder="选择一个节点分组" />
 								</SelectTrigger>
 								<SelectContent align="start">
 									{availableSubscriptions.map((sub) => (
@@ -176,10 +175,10 @@ export function AddNodeDialog({
 							<div className="flex items-center justify-between gap-3 rounded-lg border border-border border-dashed px-3 py-2.5">
 								<div>
 									<p className="font-medium text-foreground text-sm">
-									No remote group yet
+									暂无远程分组
 									</p>
 									<p className="text-muted-foreground text-xs">
-										Create a remote group before appending a node.
+										请先创建一个远程订阅分组后再追加节点。
 									</p>
 								</div>
 								{onCreateSubscription ? (
@@ -191,7 +190,7 @@ export function AddNodeDialog({
 											onCreateSubscription();
 										}}
 									>
-										<Plus size={13} /> Create
+										<Plus size={13} /> 新建
 									</Button>
 								) : null}
 							</div>
@@ -201,7 +200,7 @@ export function AddNodeDialog({
 					<div className="space-y-2">
 						<div className="flex items-center justify-between gap-2">
 							<Label htmlFor="node-link" className="text-xs">
-								Share link
+								分享链接
 							</Label>
 							{protocol ? <Badge tone="neutral">{protocol}</Badge> : null}
 						</div>
@@ -214,14 +213,14 @@ export function AddNodeDialog({
 							className="min-h-32 w-full resize-y rounded-lg border border-input bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
 						/>
 						<p className="text-[11px] text-muted-foreground">
-							One node per add. Existing nodes stay unchanged.
+							每次添加一条节点，不会覆盖现有节点。
 						</p>
 					</div>
 				</div>
 
 				<DialogFooter className="mt-6">
 					<DialogClose><Button variant="outline">
-						Cancel
+						取消
 					</Button></DialogClose>
 					<Button
 						variant="success"
@@ -229,7 +228,7 @@ export function AddNodeDialog({
 						loading={importMut.isPending}
 						disabled={!content.trim()}
 					>
-						<Cable size={14} /> Add node
+						<Cable size={14} /> 添加节点
 					</Button>
 				</DialogFooter>
 			</DialogContent>

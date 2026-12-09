@@ -11,7 +11,7 @@ export function DocsPanel({ ruleType }: { ruleType: RuleType }) {
 	return (
 		<div className="space-y-1 p-3">
 			<p className="mb-2 font-semibold text-foreground text-xs">
-				{RULE_TYPE_LABELS[ruleType]} — API Reference
+				{RULE_TYPE_LABELS[ruleType]} — API 参考
 			</p>
 			{docs.sections.map((s) => {
 				const isOpen = open[s.h] ?? true; // sections expanded by default

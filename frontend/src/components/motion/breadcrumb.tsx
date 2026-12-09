@@ -33,7 +33,7 @@ export type BreadcrumbProps = ComponentPropsWithRef<"nav">;
 export function Breadcrumb({ className, children, ...props }: BreadcrumbProps) {
   const id = useId();
   return (
-    <nav aria-label="Breadcrumb" {...props} className={cn("min-w-0", className)}>
+    <nav aria-label="面包屑导航" {...props} className={cn("min-w-0", className)}>
       <LayoutGroup id={id}>{children}</LayoutGroup>
     </nav>
   );

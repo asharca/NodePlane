@@ -194,7 +194,7 @@ export interface ComboboxEmptyProps {
 }
 
 export function ComboboxEmpty({
-  children = "No options found.",
+  children = "未找到匹配项",
   className,
 }: ComboboxEmptyProps) {
   const context = useComboboxContext("ComboboxEmpty");

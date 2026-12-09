@@ -85,17 +85,17 @@ export function NodeGroupDialog({
 		const trimmedUrl = url.trim();
 		const trimmedNode = nodeContent.trim();
 		if (kind === "subscription" && !isValidHttpUrl(trimmedUrl)) {
-			setUrlError("Must be a valid http(s) URL");
+			setUrlError("请输入有效的 http(s) URL");
 			return;
 		}
 		if (kind === "node" && !editing && !trimmedNode) {
-			setNodeError("Paste one node share link");
+			setNodeError("请粘贴一条节点分享链接");
 			return;
 		}
 		setUrlError(null);
 		setNodeError(null);
 		const onError = (e: unknown) =>
-			toast.error(e instanceof Error ? e.message : isApiError(e) ? e.message : "Request failed");
+			toast.error(e instanceof Error ? e.message : isApiError(e) ? e.message : "请求失败");
 
 		if (editing && sub) {
 			updateMut.mutate(
@@ -113,7 +113,7 @@ export function NodeGroupDialog({
 				},
 				{
 					onSuccess: () => {
-						toast.success("Node group updated");
+						toast.success("节点分组已更新");
 						onOpenChange(false);
 					},
 					onError,
@@ -126,7 +126,7 @@ export function NodeGroupDialog({
 			{
 				params: {
 					kind,
-					name: name.trim() || (kind === "node" ? "Single node" : ""),
+					name: name.trim() || (kind === "node" ? "单节点" : ""),
 					url: kind === "subscription" ? trimmedUrl : "",
 					cron_expr: "",
 					export_include_dead: includeDead,
@@ -136,7 +136,7 @@ export function NodeGroupDialog({
 			},
 			{
 				onSuccess: () => {
-					toast.success("Node group added");
+					toast.success("节点分组已创建");
 					onOpenChange(false);
 				},
 				onError,
@@ -156,22 +156,22 @@ export function NodeGroupDialog({
 					</div>
 					<div className="min-w-0">
 						<DialogTitle>
-							{editing ? "Edit node group" : "Add node group"}
+							{editing ? "编辑节点分组" : "新建节点分组"}
 						</DialogTitle>
 						<DialogDescription>
-							Choose a remote subscription or add one node directly.
+							选择远程订阅地址，或直接添加单条节点分享链接。
 						</DialogDescription>
 					</div>
 				</div>
 
 				<div className="mt-5 space-y-5">
 					<div className="space-y-2">
-						<Label className="text-xs">Group type</Label>
+						<Label className="text-xs">分组类型</Label>
 						<div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-secondary/50 p-1">
 							{(
 								[
-									["subscription", "Subscription", "Keep nodes synced from a URL"],
-									["node", "Single node", "Save one share link directly"],
+									["subscription", "远程订阅", "从订阅 URL 同步与更新节点"],
+									["node", "单节点", "直接保存一条分享链接"],
 								] as const
 							).map(([value, label, hint]) => (
 								<button
@@ -195,12 +195,12 @@ export function NodeGroupDialog({
 
 					<div className="space-y-1.5">
 						<Label htmlFor="group-name" className="text-xs">
-							Name <span className="text-muted-foreground">(optional)</span>
+							名称 <span className="text-muted-foreground">（可选）</span>
 						</Label>
 						<Input
 							id="group-name"
 							value={name}
-							placeholder={kind === "node" ? "My server" : "My provider"}
+							placeholder={kind === "node" ? "例如：香港专线" : "例如：主力机场"}
 							onChange={(e) => setName(e.target.value)}
 						/>
 					</div>
@@ -208,7 +208,7 @@ export function NodeGroupDialog({
 					{kind === "subscription" ? (
 						<div className="space-y-1.5">
 							<Label htmlFor="group-url" className="text-xs">
-								Subscription URL
+								订阅 URL
 							</Label>
 							<Input
 								id="group-url"
@@ -229,14 +229,14 @@ export function NodeGroupDialog({
 						<div className="flex items-center gap-3 rounded-lg border border-info-line bg-info-muted/40 px-3 py-2.5">
 							<Link2 className="size-4 shrink-0 text-info" />
 							<p className="text-muted-foreground text-xs">
-								This group stores a directly imported node.
+								该分组保存的是直接导入的单个节点。
 							</p>
 						</div>
 					) : (
 						<div className="space-y-2">
 							<div className="flex items-center justify-between gap-2">
 								<Label htmlFor="group-node" className="text-xs">
-									Node share link
+									节点分享链接
 								</Label>
 								{protocol ? <Badge tone="neutral">{protocol}</Badge> : null}
 							</div>
@@ -253,7 +253,7 @@ export function NodeGroupDialog({
 								className="min-h-32 w-full resize-y rounded-lg border border-input bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
 							/>
 							<p className="text-[11px] text-muted-foreground">
-								Paste one vmess, vless, ss, trojan, hysteria or tuic link.
+								支持粘贴 vmess、vless、ss、trojan、hysteria 或 tuic 链接。
 							</p>
 							{nodeError ? (
 								<p className="text-danger text-xs">{nodeError}</p>
@@ -267,13 +267,13 @@ export function NodeGroupDialog({
 								checked={enabled}
 								onCheckedChange={(v) => setEnabled(v === true)}
 							/>
-							Enabled
+							启用此分组
 						</label>
 					) : null}
 
 					<div className="space-y-1.5">
 						<Label htmlFor="group-sort" className="text-xs">
-							Export order
+							导出排序方式
 						</Label>
 						<Select
 							value={exportSort}
@@ -284,9 +284,9 @@ export function NodeGroupDialog({
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="speed_desc">
-									Download speed (high→low)
+									下载速度（高→低）
 								</SelectItem>
-								<SelectItem value="latency_asc">Latency (low→high)</SelectItem>
+								<SelectItem value="latency_asc">延迟（低→高）</SelectItem>
 							</SelectContent>
 						</Select>
 					</div>
@@ -295,13 +295,13 @@ export function NodeGroupDialog({
 							checked={includeDead}
 							onCheckedChange={(v) => setIncludeDead(v === true)}
 						/>
-						Include dead nodes in export
+						导出时包含不可用节点
 					</label>
 				</div>
 
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
+						取消
 					</Button>
 					<Button
 						variant="success"
@@ -309,7 +309,7 @@ export function NodeGroupDialog({
 						disabled={submitDisabled}
 						onClick={submit}
 					>
-						{editing ? "Save" : "Add group"}
+						{editing ? "保存" : "创建分组"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

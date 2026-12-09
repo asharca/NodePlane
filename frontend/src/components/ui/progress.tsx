@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export function Progress({
 	value,
-	label = "Check progress",
+	label = "检测进度",
 	className,
 	...props
 }: Omit<ComponentProps<"div">, "children"> & {

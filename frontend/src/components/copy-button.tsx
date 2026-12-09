@@ -19,7 +19,7 @@ export function CopyButton({
 				setTimeout(() => setStatus("idle"), 1500);
 			},
 			() => {
-				toast.error("Could not copy to clipboard");
+				toast.error("无法复制到剪贴板");
 				setStatus("failed");
 				setTimeout(() => setStatus("idle"), 1500);
 			},
@@ -31,7 +31,7 @@ export function CopyButton({
 			<Button
 				variant="ghost"
 				size="icon-xs"
-				aria-label="Copy to clipboard"
+				aria-label="复制到剪贴板"
 				onClick={copy}
 				className={cn("size-7 rounded-lg", className)}
 			>

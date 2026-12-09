@@ -60,18 +60,18 @@ export function RunCheckButton({
 			{
 				onSuccess: (resp) => {
 					setOpen(false);
-					toast.success("Check started");
+					toast.success("检测任务已启动");
 					onStarted(resp.job_id);
 				},
 				onError: (e) => {
 					// 409/412 = a check is already running (manual or scheduled).
 					// Refresh latest-jobs so the workbench effect attaches to it.
 					if (isApiError(e) && (e.code === "failed_precondition" || e.status === 409 || e.status === 412)) {
-						toast.error("A check is already running for this node group");
+						toast.error("该节点分组已有检测任务正在运行");
 						qc.invalidateQueries({ queryKey: queryKeys.latestJobs() });
 						return;
 					}
-					toast.error(isApiError(e) ? e.message : "Failed to start check");
+					toast.error(isApiError(e) ? e.message : "启动检测失败");
 				},
 			},
 		);
@@ -86,14 +86,14 @@ export function RunCheckButton({
 				disabled={disabled}
 				onClick={() => start(opts)}
 			>
-				<Play size={13} /> Run Check
+				<Play size={13} /> 立即检测
 			</Button>
 			<Popover open={open} onOpenChange={setOpen}>
 				<PopoverTrigger>
 					<Button
 						variant="success"
 						size="icon"
-						aria-label="Check options"
+						aria-label="检测选项"
 						className="rounded-l-none border-white/20 border-l"
 						disabled={disabled || triggerMut.isPending}
 					>
@@ -113,7 +113,7 @@ export function RunCheckButton({
 						loading={triggerMut.isPending}
 						onClick={() => start(opts)}
 					>
-						Start check
+						开始检测
 					</Button>
 				</PopoverContent>
 			</Popover>

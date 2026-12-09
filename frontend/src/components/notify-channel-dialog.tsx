@@ -32,7 +32,7 @@ type NotifyChannel = notify.Channel;
 const TYPES = [
 	{ value: "webhook", label: "Webhook" },
 	{ value: "telegram", label: "Telegram" },
-	{ value: "email", label: "Email" },
+	{ value: "email", label: "邮件 (SMTP)" },
 ] as const;
 
 // Config JSON keys must match services/notify/senders.go:
@@ -120,7 +120,7 @@ export function NotifyChannelDialog({
 			platform_alerts: platformAlerts,
 		};
 		const onError = (e: unknown) =>
-			toast.error(isApiError(e) ? e.message : "Failed to save channel");
+			toast.error(isApiError(e) ? e.message : "保存通知渠道失败");
 		if (editing) {
 			updateMut.mutate(
 				{
@@ -129,7 +129,7 @@ export function NotifyChannelDialog({
 				},
 				{
 					onSuccess: () => {
-						toast.success("Channel updated");
+						toast.success("通知渠道已更新");
 						onOpenChange(false);
 					},
 					onError,
@@ -140,7 +140,7 @@ export function NotifyChannelDialog({
 				{ ...common, type },
 				{
 					onSuccess: () => {
-						toast.success("Channel created");
+						toast.success("通知渠道已创建");
 						onOpenChange(false);
 					},
 					onError,
@@ -157,23 +157,23 @@ export function NotifyChannelDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-lg">
-				<DialogTitle>{editing ? "Edit channel" : "Add channel"}</DialogTitle>
+				<DialogTitle>{editing ? "编辑通知渠道" : "添加通知渠道"}</DialogTitle>
 				<DialogDescription>
-					Where and when to send check reports.
+					配置检测报告与告警消息的推送目标及触发条件。
 				</DialogDescription>
 
 				<div className="mt-4 space-y-4">
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="space-y-1.5">
-							<Label className="text-xs">Name</Label>
+							<Label className="text-xs">名称</Label>
 							<Input
 								value={name}
-								placeholder="My alerts"
+								placeholder="例如：运维告警群"
 								onChange={(e) => setName(e.target.value)}
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label className="text-xs">Type</Label>
+							<Label className="text-xs">渠道类型</Label>
 							<Select
 								value={type}
 								onValueChange={(v) => v && setType(v)}
@@ -207,7 +207,7 @@ export function NotifyChannelDialog({
 					{type === "telegram" ? (
 						<div className="grid gap-3 sm:grid-cols-2">
 							<div className="space-y-1.5">
-								<Label className="text-xs">Bot token</Label>
+								<Label className="text-xs">Bot Token</Label>
 								<Input
 									value={config.bot_token}
 									className="font-mono"
@@ -230,7 +230,7 @@ export function NotifyChannelDialog({
 					) : null}
 					{type === "email" ? (
 						<div className="space-y-1.5">
-							<Label className="text-xs">Recipients</Label>
+							<Label className="text-xs">收件人邮箱</Label>
 							<Input
 								value={config.to_email}
 								placeholder="a@example.com, b@example.com"
@@ -239,7 +239,7 @@ export function NotifyChannelDialog({
 								}
 							/>
 							<p className="text-muted-foreground text-xs">
-								SMTP server is configured in Settings → General.
+								SMTP 服务器请在「系统设置 → 常规设置」中配置。
 							</p>
 						</div>
 					) : null}
@@ -249,14 +249,14 @@ export function NotifyChannelDialog({
 							checked={onCheckComplete}
 							onCheckedChange={(v) => setOnCheckComplete(v === true)}
 						/>
-						Notify when a check completes
+						节点检测完成时发送通知
 					</label>
 
 					<div className="space-y-1.5">
 						<Label className="text-xs">
-							Platform alerts{" "}
+							平台失效告警{" "}
 							<span className="text-muted-foreground">
-								(alert when a platform loses all unlocked nodes)
+								（当某平台无任何可用解锁节点时告警）
 							</span>
 						</Label>
 						<div className="flex flex-wrap gap-1.5">
@@ -284,8 +284,8 @@ export function NotifyChannelDialog({
 
 					<div className="space-y-1.5">
 						<Label className="text-xs">
-							Scheduled unlock report{" "}
-							<span className="text-muted-foreground">(optional)</span>
+							定时解锁摘要报告{" "}
+							<span className="text-muted-foreground">（可选）</span>
 						</Label>
 						<CronPicker
 							value={unlockCron}
@@ -297,7 +297,7 @@ export function NotifyChannelDialog({
 
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
+						取消
 					</Button>
 					<Button
 						variant="success"
@@ -305,7 +305,7 @@ export function NotifyChannelDialog({
 						disabled={!name || !configValid}
 						onClick={submit}
 					>
-						{editing ? "Save" : "Create"}
+						{editing ? "保存" : "创建"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

@@ -32,7 +32,7 @@ export function Drawer({
   className,
   backdropClassName,
   ariaLabel,
-  closeLabel = "Close",
+  closeLabel = "关闭",
   dismissable = true,
 }: DrawerProps) {
   const reduce = useReducedMotion();

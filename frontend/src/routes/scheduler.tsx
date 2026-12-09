@@ -59,7 +59,7 @@ function SchedulerPage() {
 			{ id: job.id, enabled },
 			{
 				onError: (error) =>
-					toast.error(isApiError(error) ? error.message : "Failed to update"),
+					toast.error(isApiError(error) ? error.message : "更新失败"),
 			},
 		);
 	}
@@ -67,40 +67,40 @@ function SchedulerPage() {
 		if (!deleting) return;
 		deleteMut.mutate(deleting.id, {
 			onSuccess: () => {
-				toast.success("Schedule deleted");
+				toast.success("定时任务已删除");
 				setDeleting(null);
 			},
 			onError: (error) =>
-				toast.error(isApiError(error) ? error.message : "Delete failed"),
+				toast.error(isApiError(error) ? error.message : "删除失败"),
 		});
 	}
 	return (
 		<div className="h-full overflow-y-auto">
 			<Page as="div" className="max-w-6xl pb-10">
 				<PageHeader
-					title="Scheduler"
-					description="Set your checking routine. Keep recurring work out of your way."
+					title="定时检测"
+					description="为节点分组配置周期性自动测速与解锁检测，无需人工重复触发。"
 					actions={
 						<Button
 							onClick={openNew}
 							disabled={subsQuery.isLoading || subsQuery.isError}
 						>
 							<Plus className="size-4" />
-							New schedule
+							新建定时任务
 						</Button>
 					}
 				/>
 				{subsQuery.isError && (
 					<RequestError
-						title="Node groups could not be loaded"
-						description="Retry before creating or editing a schedule."
+						title="节点分组加载失败"
+						description="请先重试加载节点分组，然后再创建或编辑定时任务。"
 						onRetry={() => void subsQuery.refetch()}
 						retrying={subsQuery.isFetching}
 					/>
 				)}
 				{jobsQuery.isError ? (
 					<RequestError
-						title="Schedules could not be loaded"
+						title="定时任务加载失败"
 						onRetry={() => void jobsQuery.refetch()}
 						retrying={jobsQuery.isFetching}
 					/>
@@ -113,13 +113,13 @@ function SchedulerPage() {
 					<>
 						<div className="grid grid-cols-3 gap-3 sm:gap-4">
 							{[
-								{ label: "Total schedules", value: jobs.length },
+								{ label: "任务总数", value: jobs.length },
 								{
-									label: "Enabled",
+									label: "已启用",
 									value: jobs.filter((job) => job.enabled).length,
 								},
 								{
-									label: "Paused",
+									label: "已暂停",
 									value: jobs.filter((job) => !job.enabled).length,
 								},
 							].map((item) => (
@@ -134,15 +134,15 @@ function SchedulerPage() {
 						<Card padded={false} className="overflow-hidden">
 							<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4 sm:px-5">
 								<div>
-									<h2 className="text-sm font-semibold">Scheduled checks</h2>
+									<h2 className="text-sm font-semibold">周期检测列表</h2>
 									<p className="mt-1 text-xs text-muted-foreground">
-										Next-run times are estimates in your browser's timezone.
+										下次运行时间为按当前浏览器时区估算。
 									</p>
 								</div>
 								<SearchInput
-									label="Search schedules"
+									label="搜索定时任务"
 									value={search}
-									placeholder="Search schedules…"
+									placeholder="搜索分组名或 Cron…"
 									onChange={(v) => setSearch(v)}
 									onClear={() => setSearch("")}
 									className="w-full sm:w-60"
@@ -151,25 +151,25 @@ function SchedulerPage() {
 							{jobs.length === 0 ? (
 								<EmptyState
 									icon={CalendarClock}
-									title="Put your checks on a schedule"
-									description="Create a recurring check for a node group. You can pause it at any time."
+									title="设置自动周期检测"
+									description="为任意远程订阅分组创建定时检测任务，可随时暂停或调整周期。"
 									action={
 										<Button
 											onClick={openNew}
 											disabled={subsQuery.isLoading || subsQuery.isError}
 										>
-											New schedule
+											新建定时任务
 										</Button>
 									}
 								/>
 							) : visible.length === 0 ? (
 								<EmptyState
 									icon={CalendarClock}
-									title="No matching schedules"
-									description="Try a group name or a cron expression."
+									title="没有匹配的定时任务"
+									description="尝试更换分组名称或 Cron 表达式关键词。"
 									action={
 										<Button variant="outline" onClick={() => setSearch("")}>
-											Clear search
+											清空搜索
 										</Button>
 									}
 								/>
@@ -177,18 +177,17 @@ function SchedulerPage() {
 								<div className="overflow-x-auto">
 									<table className="surface-table min-w-[720px]">
 										<caption className="sr-only">
-											Recurring checks, next-run estimates, and schedule
-											controls
+											周期检测任务列表、下次运行时间估算及启停控制
 										</caption>
 										<thead>
 											<tr>
-												<th scope="col">Node group</th>
-												<th scope="col">Schedule</th>
-												<th scope="col">Next run</th>
-												<th scope="col">Latest group check</th>
-												<th scope="col">Enabled</th>
+												<th scope="col">节点分组</th>
+												<th scope="col">执行周期</th>
+												<th scope="col">下次运行</th>
+												<th scope="col">最近检测状态</th>
+												<th scope="col">启用</th>
 												<th scope="col">
-													<span className="sr-only">Actions</span>
+													<span className="sr-only">操作</span>
 												</th>
 											</tr>
 										</thead>
@@ -231,19 +230,19 @@ function SchedulerPage() {
 																		? "font-medium text-primary"
 																		: "text-muted-foreground"
 																}
-																title={next?.toLocaleString()}
+																title={next?.toLocaleString("zh-CN")}
 															>
 																{next
 																	? formatUntil(next)
 																	: job.enabled
-																		? "Unavailable"
-																		: "Paused"}
+																		? "不可用"
+																		: "已暂停"}
 															</span>
 														</td>
 														<td>
 															{latestQuery.isError ? (
 																<span className="text-muted-foreground">
-																	Unavailable
+																	不可用
 																</span>
 															) : latestQuery.isLoading ? (
 																<Skeleton className="h-5 w-20" />
@@ -258,13 +257,21 @@ function SchedulerPage() {
 																					: "info"
 																		}
 																	>
-																		{latest.status}
+																		{latest.status === "completed"
+																			? "已完成"
+																			: latest.status === "failed"
+																				? "失败"
+																				: latest.status === "running"
+																					? "检测中"
+																					: latest.status === "queued"
+																						? "排队中"
+																						: latest.status}
 																	</Badge>
 																	<p className="text-[11px] text-muted-foreground">
 																		{new Date(
 																			latest.finished_at ?? latest.created_at,
-																		).toLocaleString(undefined, {
-																			month: "short",
+																		).toLocaleString("zh-CN", {
+																			month: "numeric",
 																			day: "numeric",
 																			hour: "2-digit",
 																			minute: "2-digit",
@@ -273,13 +280,13 @@ function SchedulerPage() {
 																</div>
 															) : (
 																<span className="text-muted-foreground">
-																	Not checked
+																	尚未检测
 																</span>
 															)}
 														</td>
 														<td>
 															<Switch
-																aria-label={`Enable schedule for ${name}`}
+																aria-label={`启用 ${name} 的定时任务`}
 																checked={job.enabled}
 																onCheckedChange={(value) =>
 																	handleToggle(job, value)
@@ -292,7 +299,7 @@ function SchedulerPage() {
 																<Button
 																	variant="ghost"
 																	size="icon-sm"
-																	aria-label={`Edit schedule for ${name}`}
+																	aria-label={`编辑 ${name} 的定时任务`}
 																	disabled={
 																		subsQuery.isLoading || subsQuery.isError
 																	}
@@ -306,7 +313,7 @@ function SchedulerPage() {
 																<Button
 																	variant="ghost"
 																	size="icon-sm"
-																	aria-label={`Delete schedule for ${name}`}
+																	aria-label={`删除 ${name} 的定时任务`}
 																	className="hover:bg-danger-muted hover:text-danger"
 																	onClick={() => setDeleting(job)}
 																>
@@ -333,8 +340,8 @@ function SchedulerPage() {
 				<ConfirmDialog
 					open={!!deleting}
 					onOpenChange={(open) => !open && setDeleting(null)}
-					title={`Delete schedule for "${deleting ? subName(deleting.subscription_id) : ""}"?`}
-					description="Automatic checks for this node group will stop. The group itself is not affected."
+					title={`删除“${deleting ? subName(deleting.subscription_id) : ""}”的定时任务？`}
+					description="将停止对该节点分组的自动检测，节点分组本身与历史记录不受影响。"
 					pending={deleteMut.isPending}
 					onConfirm={handleDelete}
 				/>

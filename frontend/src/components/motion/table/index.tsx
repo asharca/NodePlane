@@ -99,7 +99,7 @@ export function Table<T>({
   onEndReached,
   loading = false,
   skeletonRows = 3,
-  emptyState = "No data",
+  emptyState = "暂无数据",
   className,
 }: TableProps<T>) {
   const reduce = useReducedMotion();

@@ -18,8 +18,8 @@ export const Route = createFileRoute("/settings/general")({
 
 const httpUrl = z
 	.string()
-	.url("Must be a valid URL")
-	.refine((u) => u.startsWith("http"), "Must be http(s)");
+	.url("请输入有效的 URL")
+	.refine((u) => u.startsWith("http"), "URL 必须以 http:// 或 https:// 开头");
 
 const speedTestUrls = z.string().refine(
 	(val) => {
@@ -38,7 +38,7 @@ const speedTestUrls = z.string().refine(
 				}
 			});
 	},
-	"Must be empty (default multi-CDN) or comma-separated http(s) URLs",
+	"留空以启用默认多 CDN 测速，或填写逗号分隔的 http(s) URL",
 );
 
 const formSchema = z.object({
@@ -123,9 +123,9 @@ function GeneralSettingsPage() {
 				},
 			},
 			{
-				onSuccess: () => toast.success("Settings saved"),
+				onSuccess: () => toast.success("设置已保存"),
 				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "Failed to save"),
+					toast.error(isApiError(e) ? e.message : "保存失败"),
 			},
 		);
 	};
@@ -144,11 +144,11 @@ function GeneralSettingsPage() {
 	return (
 		<form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
 			<Section
-				title="Connectivity tests"
-				description="Endpoints used to measure node latency and bandwidth during checks."
+				title="连通性与测速配置"
+				description="节点检测期间用于测量延迟及上/下行带宽的默认测试地址。"
 			>
 				<Field
-					label="Latency test URL"
+					label="延迟测速 URL"
 					error={errors.latency_test_url?.message}
 				>
 					<Input
@@ -160,7 +160,7 @@ function GeneralSettingsPage() {
 				<div className="grid gap-3 sm:grid-cols-2">
 					<div className="space-y-1">
 						<Field
-							label="Download test URL(s)"
+							label="下载测速 URL"
 							error={errors.speed_test_url?.message}
 						>
 							<Input
@@ -174,7 +174,7 @@ function GeneralSettingsPage() {
 						</p>
 					</div>
 					<Field
-						label="Upload test URL (optional)"
+						label="上传测速 URL（可选）"
 						error={errors.upload_test_url?.message}
 					>
 						<Input
@@ -186,26 +186,26 @@ function GeneralSettingsPage() {
 			</Section>
 
 			<Section
-				title="Email (SMTP)"
-				description="Used by email notification channels. Recipients are configured per channel in the Notifications tab."
+				title="邮件服务 (SMTP)"
+				description="用于邮件通知渠道发送报告，具体收件人请在「通知渠道」标签页中按渠道配置。"
 			>
 				<div className="grid gap-3 sm:grid-cols-2">
-					<Field label="SMTP host" error={errors.smtp_host?.message}>
+					<Field label="SMTP 主机" error={errors.smtp_host?.message}>
 						<Input
 							{...form.register("smtp_host")}
 							placeholder="smtp.example.com"
 						/>
 					</Field>
-					<Field label="SMTP port" error={errors.smtp_port?.message}>
+					<Field label="SMTP 端口" error={errors.smtp_port?.message}>
 						<Input
 							type="number"
 							{...form.register("smtp_port", { valueAsNumber: true })}
 						/>
 					</Field>
-					<Field label="Username" error={errors.smtp_user?.message}>
+					<Field label="用户名" error={errors.smtp_user?.message}>
 						<Input {...form.register("smtp_user")} autoComplete="off" />
 					</Field>
-					<Field label="Password" error={errors.smtp_pass?.message}>
+					<Field label="密码" error={errors.smtp_pass?.message}>
 						<Input
 							type="password"
 							{...form.register("smtp_pass")}
@@ -213,17 +213,17 @@ function GeneralSettingsPage() {
 						/>
 					</Field>
 				</div>
-				<Field label="From address" error={errors.from?.message}>
+				<Field label="发件人地址" error={errors.from?.message}>
 					<Input
 						{...form.register("from")}
-						placeholder="subs-check <noreply@example.com>"
+						placeholder="NodePlane <noreply@example.com>"
 					/>
 				</Field>
 			</Section>
 
 			<div className="flex justify-end">
 				<Button type="submit" variant="success" loading={updateMut.isPending}>
-					Save settings
+					保存设置
 				</Button>
 			</div>
 		</form>

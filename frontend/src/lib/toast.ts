@@ -3,11 +3,11 @@
  *
  * Usage:
  *   import { toast } from "@/lib/toast";
- *   toast.success("Saved");
- *   toast.error("Something went wrong");
- *   toast.info("Heads up");
- *   toast.warning("Careful!");
- *   toast.loading("Working...");
+ *   toast.success("已保存");
+ *   toast.error("操作失败");
+ *   toast.info("提示");
+ *   toast.warning("注意");
+ *   toast.loading("处理中...");
  *   toast("Plain message");
  *   toast.dismiss(id);
  */

@@ -30,7 +30,7 @@ const SIDEBAR_KEY = "nodeplane:sidebar-collapsed";
 const navigationGroups = [
 	{
 		id: "workspace",
-		title: "WORKSPACE",
+		title: "工作区",
 		items: WORKSPACE_NAV.map(({ id, label, icon: Icon }) => ({
 			id,
 			label,
@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const page = getWorkspacePage(pathname);
-	const username = me?.display_name || me?.username || "Your account";
+	const username = me?.display_name || me?.username || "当前账号";
 	const celerityUrl = gatewayConfigResp?.config.celerity_panel_url ?? "";
 	useEffect(() => {
 		try {
@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 	return (
 		<>
 			<a href="#main-content" className="skip-link">
-				Skip to content
+				跳转到正文
 			</a>
 			<WorkspaceSidebarShell
 				className="h-dvh"
@@ -132,14 +132,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 										rel="noreferrer"
 										className="flex items-center justify-between rounded-xl border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-background"
 									>
-										<span>CELERITY Panel</span>
+										<span>Celerity 面板</span>
 										<ExternalLink className="size-3.5 text-muted-foreground" />
 									</a>
 								)}
 								<div className="rounded-xl border border-border/60 bg-background/60 p-3">
-									<p className="text-xs font-medium">Your network, in focus.</p>
+									<p className="text-xs font-medium">网络全局掌控</p>
 									<p className="mt-1 text-xs leading-5 text-muted-foreground">
-										Subscriptions, Mihomo control and traffic in one workspace.
+										订阅测速、Mihomo 分流与流量分析统一工作台。
 									</p>
 								</div>
 							</div>
@@ -151,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 						<Button
 							variant="ghost"
 							size="icon"
-							aria-label="Open navigation"
+							aria-label="打开导航菜单"
 							aria-expanded={mobileOpen}
 							onClick={() => setMobileOpen(true)}
 						>
@@ -163,14 +163,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 				header={
 					<header className="flex h-14 min-w-0 items-center justify-between gap-3 border-b border-border/70 px-4 sm:px-5">
 						<nav
-							aria-label="Breadcrumb"
+							aria-label="面包屑导航"
 							className="flex min-w-0 items-center gap-2 text-xs"
 						>
 							<Link
 								to="/"
 								className="hidden shrink-0 text-muted-foreground hover:text-foreground sm:inline"
 							>
-								Workspace
+								工作区
 							</Link>
 							<ChevronRight
 								aria-hidden="true"
@@ -184,7 +184,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 							<ThemeToggle variant="rectangle" />
 							<DropdownMenu>
 								<DropdownMenuTrigger
-									aria-label="Account menu"
+									aria-label="账号菜单"
 									className="grid size-9 place-items-center rounded-xl border border-border bg-muted/60 text-xs font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
 								>
 									{me ? (
@@ -199,7 +199,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								>
 									<div className="mb-1 border-b border-border px-2 py-2.5">
 										<p className="text-xs text-muted-foreground">
-											Signed in as
+											当前登录
 										</p>
 										<p className="mt-1 truncate text-sm font-medium">
 											{username}
@@ -209,11 +209,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 										onClick={() => void navigate({ to: "/settings/account" })}
 									>
 										<Settings2 className="size-4" />
-										Account settings
+										账号设置
 									</DropdownMenuItem>
 									<DropdownMenuItem onClick={logout}>
 										<LogOut className="size-4" />
-										Log out
+										退出登录
 									</DropdownMenuItem>
 								</DropdownMenuContent>
 							</DropdownMenu>

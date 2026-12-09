@@ -56,11 +56,11 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 				name: "viewport",
 				content: "width=device-width, initial-scale=1, viewport-fit=cover",
 			},
-			{ title: "NodePlane · Network workspace" },
+			{ title: "NodePlane · 网络控制面板" },
 			{
 				name: "description",
 				content:
-					"Manage node groups, inspect connectivity and automate checks with NodePlane.",
+					"集中管理节点分组、测速分流、流量分析与准入审批的统一工作台。",
 			},
 		],
 		links: [
@@ -72,7 +72,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 function RootDocument({ children }: { children: ReactNode }) {
 	return (
-		<html lang="en" suppressHydrationWarning>
+		<html lang="zh-CN" suppressHydrationWarning>
 			<head>
 				<script
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: first-paint theme detection; no user content

@@ -5,7 +5,7 @@ export const RULE_TYPES = ["condition", "js", "ts", "tengo", "lua"] as const;
 export type RuleType = (typeof RULE_TYPES)[number];
 
 export const RULE_TYPE_LABELS: Record<RuleType, string> = {
-	condition: "Condition",
+	condition: "条件规则",
 	js: "JavaScript",
 	ts: "TypeScript",
 	tengo: "Tengo",
@@ -52,15 +52,15 @@ export const ENGINE_DOCS: Record<
 	condition: {
 		sections: [
 			{
-				h: "Fields",
-				body: `url                    string   required
+				h: "字段说明",
+				body: `url                    string   必填，请求目标 URL
 method                 string   GET | HEAD | POST
-status_code            int      0 = any status
-body_contains          []string all must match
-body_contains_any      []string at least one must match
-body_not_contains      []string none may match
-final_url_contains     string   after redirect
-final_url_not_contains string   after redirect`,
+status_code            int      0 = 任意状态码
+body_contains          []string 响应体必须全部包含
+body_contains_any      []string 响应体满足其一即可
+body_not_contains      []string 响应体不能包含
+final_url_contains     string   重定向后 URL 必须包含
+final_url_not_contains string   重定向后 URL 不能包含`,
 			},
 		],
 	},
@@ -71,63 +71,63 @@ final_url_not_contains string   after redirect`,
 				body: `const r = http_get("https://example.com", {
   headers: { "Accept": "application/json" }
 })
-r.status     // number
-r.body       // string
-r.final_url  // string (after redirects)`,
+r.status     // 状态码 (number)
+r.body       // 响应体 (string)
+r.final_url  // 重定向后的最终 URL (string)`,
 			},
 			{
-				h: "Globals",
+				h: "可用全局对象",
 				body: `JSON · Math · parseInt · parseFloat
 encodeURIComponent · Array · RegExp · Date`,
 			},
 			{
-				h: "Return",
-				body: `// last expression or explicit return:
+				h: "返回值要求",
+				body: `// 末行表达式或显式 return 布尔值：
 return r.status === 200 && r.body.includes("OK")`,
 			},
 			{
-				h: "Not available",
-				body: "import / require · fetch · async/await · Node.js",
+				h: "不支持特性",
+				body: "import / require · fetch · async/await · Node.js API",
 			},
 		],
 	},
 	ts: {
 		sections: [
 			{
-				h: "http_get declaration",
+				h: "http_get 类型声明",
 				body: `declare function http_get(
   url: string,
   opts?: { headers?: Record<string, string> }
 ): { status: number; body: string; final_url: string };`,
 			},
 			{
-				h: "Supported",
+				h: "支持语法",
 				body: `types · interfaces · generics · enums
-arrow functions · optional chaining · nullish coalescing
-const / let · destructuring · spread`,
+箭头函数 · 可选链 (?.) · 空值合并 (??)
+const / let · 解构 · 展开运算符`,
 			},
 			{
-				h: "Return",
+				h: "返回值要求",
 				body: `return r.status === 200 && r.body.includes("OK")`,
 			},
 			{
-				h: "Not available",
-				body: "import / export · npm packages · async/await",
+				h: "不支持特性",
+				body: "import / export · npm 包 · async/await",
 			},
 		],
 	},
 	tengo: {
 		sections: [
 			{
-				h: "http_get variable",
+				h: "http_get 调用示例",
 				body: `r := http_get("https://example.com")
-r.status     // int
-r.body       // string
-r.final_url  // string
-r.error      // string (empty on success)`,
+r.status     // 状态码 (int)
+r.body       // 响应体 (string)
+r.final_url  // 最终 URL (string)
+r.error      // 错误信息（成功时为空字符串）`,
 			},
 			{
-				h: 'stdlib — import("name")',
+				h: '标准库 — import("name")',
 				body: `"fmt"    fmt.sprintf, fmt.println
 "text"   text.contains, text.has_prefix, text.split …
 "json"   json.encode, json.decode
@@ -136,8 +136,8 @@ r.error      // string (empty on success)`,
 "times"  times.now, times.format`,
 			},
 			{
-				h: "Result",
-				body: `// assign bool to pre-declared output var:
+				h: "结果输出",
+				body: `// 将布尔结果赋值给预声明变量 output：
 output = r.status == 200`,
 			},
 		],
@@ -152,14 +152,14 @@ output = r.status == 200`,
 -- r.status / r.body / r.final_url / r.error`,
 			},
 			{
-				h: "Standard libraries",
+				h: "可用标准库",
 				body: `string  string.find, string.match, string.gsub …
 table   table.insert, table.concat …
 math    math.abs, math.floor, math.random …
 os      os.time, os.date`,
 			},
 			{
-				h: "Return",
+				h: "返回值要求",
 				body: `return r.status == 200 and
        r.body:find("currentMember") ~= nil`,
 			},

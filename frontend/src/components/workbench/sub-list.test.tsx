@@ -31,18 +31,18 @@ describe("node group navigation", () => {
 	it("searches groups and resets empty results", () => {
 		render(list());
 		fireEvent.change(
-			screen.getByRole("textbox", { name: "Search node groups" }),
+			screen.getByRole("textbox", { name: "搜索节点分组" }),
 			{ target: { value: "missing" } },
 		);
-		expect(screen.getByText("No matching groups")).toBeTruthy();
-		fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+		expect(screen.getByText("没有匹配的分组")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
 		expect(screen.getByText("Europe")).toBeTruthy();
 		expect(screen.getByText("Asia")).toBeTruthy();
 	});
 	it("filters paused groups and selects by stable id", () => {
 		const select = vi.fn();
 		render(list({ onSelect: select }));
-		fireEvent.click(screen.getByRole("button", { name: "Paused" }));
+		fireEvent.click(screen.getByRole("button", { name: "已暂停" }));
 		expect(screen.queryByText("Europe")).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: /Asia/ }));
 		expect(select).toHaveBeenCalledWith("two");
@@ -53,7 +53,7 @@ describe("node group navigation", () => {
 	});
 	it("keeps loading distinct from an empty account", () => {
 		render(list({ subs: [], loading: true }));
-		expect(screen.queryByText("Your first node group")).toBeNull();
-		expect(screen.getByText("Loading groups…")).toBeTruthy();
+		expect(screen.queryByText("创建你的第一个节点分组")).toBeNull();
+		expect(screen.getByText("正在加载分组…")).toBeTruthy();
 	});
 });

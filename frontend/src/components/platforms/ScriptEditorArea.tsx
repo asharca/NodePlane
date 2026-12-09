@@ -28,10 +28,10 @@ export function ScriptEditorArea({
 
 	const returnHint =
 		lang === "tengo"
-			? "Assign result to output (bool)"
+			? "需将布尔结果赋值给 output"
 			: lang === "lua"
-				? "Must return true or false"
-				: "Must return a boolean";
+				? "必须返回 true 或 false"
+				: "必须返回布尔值";
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -48,7 +48,7 @@ export function ScriptEditorArea({
 								: "border-transparent text-muted-foreground hover:text-foreground",
 						].join(" ")}
 					>
-						{tab === "prelude" ? "Prelude" : "Code"}
+						{tab === "prelude" ? "前置代码" : "主代码"}
 						{tab === "prelude" && !!def?.prelude && (
 							<span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-blue-400" />
 						)}
@@ -56,7 +56,7 @@ export function ScriptEditorArea({
 				))}
 				<span className="ml-auto pb-1.5 text-muted-foreground text-xs">
 					{activeTab === "prelude"
-						? "Shared helpers — define functions, import modules"
+						? "公共辅助函数 — 可定义复用方法或导入模块"
 						: returnHint}
 				</span>
 			</div>
