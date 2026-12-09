@@ -71,11 +71,13 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
 
-	// Stub ROS sync/remove calls cleanly.
+	// Stub ROS sync/remove/DHCP pin calls cleanly.
 	var syncCalls []string
 	var removeCalls []string
+	var pinCalls []string
 	origSync := syncIPToROSListFn
 	origRemove := removeIPFromROSListFn
+	origPin := pinDHCPStaticLeaseFn
 	syncIPToROSListFn = func(_ context.Context, routerDevice, listName, ip, _ string, _ *time.Time) error {
 		syncCalls = append(syncCalls, routerDevice+":"+listName+":"+ip)
 		return nil
@@ -84,9 +86,14 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 		removeCalls = append(removeCalls, routerDevice+":"+listName+":"+ip)
 		return nil
 	}
+	pinDHCPStaticLeaseFn = func(_ context.Context, routerDevice, ip, comment string) error {
+		pinCalls = append(pinCalls, routerDevice+":"+ip+":"+comment)
+		return nil
+	}
 	defer func() {
 		syncIPToROSListFn = origSync
 		removeIPFromROSListFn = origRemove
+		pinDHCPStaticLeaseFn = origPin
 	}()
 
 	// 1. Employee applies for overseas access (no scope must fail).
@@ -147,6 +154,9 @@ func TestOverseaPortalLifecycleAndReconciler(t *testing.T) {
 	}
 	if revResp.Status != "approved" || len(syncCalls) != 1 || syncCalls[0] != "guiyang:"+overseaPortalROSList+":"+testIP {
 		t.Fatalf("unexpected approval result: %+v syncCalls=%v", revResp, syncCalls)
+	}
+	if len(pinCalls) != 1 || pinCalls[0] != "guiyang:"+testIP+":lisi@rhzy.ai" {
+		t.Fatalf("expected DHCP static lease pin on approve, got %v", pinCalls)
 	}
 
 	// Verify device owner bound in gateway_device_aliases.
@@ -288,16 +298,23 @@ func TestOverseaPortalDualScopeApplyApprove(t *testing.T) {
 	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
 
 	var syncCalls []string
+	var pinCalls []string
 	origSync := syncIPToROSListFn
 	origRemove := removeIPFromROSListFn
+	origPin := pinDHCPStaticLeaseFn
 	syncIPToROSListFn = func(_ context.Context, routerDevice, listName, ip, _ string, _ *time.Time) error {
 		syncCalls = append(syncCalls, routerDevice+":"+listName+":"+ip)
 		return nil
 	}
 	removeIPFromROSListFn = func(_ context.Context, _, _, _ string) error { return nil }
+	pinDHCPStaticLeaseFn = func(_ context.Context, routerDevice, ip, comment string) error {
+		pinCalls = append(pinCalls, routerDevice+":"+ip+":"+comment)
+		return nil
+	}
 	defer func() {
 		syncIPToROSListFn = origSync
 		removeIPFromROSListFn = origRemove
+		pinDHCPStaticLeaseFn = origPin
 	}()
 
 	empUID := "emp-dual-test"
@@ -329,8 +346,74 @@ func TestOverseaPortalDualScopeApplyApprove(t *testing.T) {
 		syncCalls[1] != "guiyang:"+zunyiServerROSList+":"+testIP {
 		t.Fatalf("expected both ROS lists synced, got %v", syncCalls)
 	}
+	if len(pinCalls) != 1 || pinCalls[0] != "guiyang:"+testIP+":wang" {
+		t.Fatalf("expected DHCP static lease pin on dual approve, got %v", pinCalls)
+	}
 
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+}
+
+func TestAdminUpsertGrantPinsDHCPStaticLeaseAndCommentFallback(t *testing.T) {
+	if got := rosCommentOwner("张三", "1471338747@qq.com", "192.168.10.55"); got != "1471338747@qq.com" {
+		t.Fatalf("expected rosCommentOwner to skip non-ASCII-only name, got %q", got)
+	}
+	if got := rosCommentOwner("杜松", "192.168.10.55"); got != "192.168.10.55" {
+		t.Fatalf("expected rosCommentOwner to fall back to IP, got %q", got)
+	}
+
+	if db == nil {
+		t.Skip("no DB available")
+	}
+	ctx := context.Background()
+	testIP := "192.168.11.243"
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+
+	var pinCalls []string
+	origSync := syncIPToROSListFn
+	origRemove := removeIPFromROSListFn
+	origPin := pinDHCPStaticLeaseFn
+	syncIPToROSListFn = func(_ context.Context, _, _, _, _ string, _ *time.Time) error { return nil }
+	removeIPFromROSListFn = func(_ context.Context, _, _, _ string) error { return nil }
+	pinDHCPStaticLeaseFn = func(_ context.Context, routerDevice, ip, comment string) error {
+		pinCalls = append(pinCalls, routerDevice+":"+ip+":"+comment)
+		return nil
+	}
+	defer func() {
+		syncIPToROSListFn = origSync
+		removeIPFromROSListFn = origRemove
+		pinDHCPStaticLeaseFn = origPin
+	}()
+
+	adminUID := "admin-upsert-pin-test"
+	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
+		UserID:      adminUID,
+		Username:    "admin",
+		DisplayName: "管理员",
+		Role:        "admin",
+	})
+	grant, err := AdminUpsertOverseasGrant(ctx, &AdminUpsertGrantParams{
+		DeviceIP:     testIP,
+		UserName:     "杜松",
+		Duration:     "permanent",
+		AllowOversea: true,
+		Enabled:      true,
+		Note:         "直接授权固定IP",
+	})
+	if err != nil {
+		t.Fatalf("AdminUpsertOverseasGrant failed: %v", err)
+	}
+	if !grant.ROSSynced {
+		t.Fatalf("expected ROSSynced=true, got %+v", grant)
+	}
+	if len(pinCalls) != 1 || pinCalls[0] != "guiyang:"+testIP+":"+testIP {
+		t.Fatalf("expected DHCP static lease pin with fallback IP comment, got %v", pinCalls)
+	}
+
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)

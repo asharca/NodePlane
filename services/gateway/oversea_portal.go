@@ -60,6 +60,7 @@ var (
 var (
 	syncIPToROSListFn     = syncIPToROSList
 	removeIPFromROSListFn = removeIPFromROSList
+	pinDHCPStaticLeaseFn  = pinDHCPStaticLease
 )
 
 func requireAdminUser() (*authsvc.UserClaims, error) {
@@ -205,6 +206,23 @@ func sanitizeROSComment(s string) string {
 	return "NP-PORTAL:" + b.String()
 }
 
+func rosCommentOwner(candidates ...string) string {
+	var fallback string
+	for _, c := range candidates {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if fallback == "" {
+			fallback = c
+		}
+		if sanitizeROSComment(c) != "NP-PORTAL:user" {
+			return c
+		}
+	}
+	return fallback
+}
+
 func isValidPortalROSList(listName string) bool {
 	return listName == overseaPortalROSList || listName == zunyiServerROSList
 }
@@ -304,6 +322,33 @@ func removeIPFromROSList(ctx context.Context, routerDevice, listName, ip string)
 	removeCmd := fmt.Sprintf(`/ip/firewall/address-list/remove [find list=%s address=%s]`, listName, addr.String())
 	_, err = callRouterOSMCPExecute(ctx, cfg, routerDevice, removeCmd)
 	return err
+}
+
+func pinDHCPStaticLease(ctx context.Context, routerDevice, ip, comment string) error {
+	cfg := loadRouterOSMCPConfig()
+	if cfg.URL == "" {
+		return fmt.Errorf("ROUTEROS_MCP_URL 未配置")
+	}
+	if routerDevice == "" {
+		return fmt.Errorf("未识别的路由器设备")
+	}
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil || !addr.Is4() {
+		return fmt.Errorf("invalid IPv4 address: %s", ip)
+	}
+	safeIP := addr.String()
+
+	makeStaticCmd := fmt.Sprintf(`/ip/dhcp-server/lease/make-static [find address=%s dynamic=yes]`, safeIP)
+	if _, err := callRouterOSMCPExecute(ctx, cfg, routerDevice, makeStaticCmd); err != nil {
+		return err
+	}
+
+	safeComment := sanitizeROSComment(comment)
+	setCommentCmd := fmt.Sprintf(`/ip/dhcp-server/lease/set [find address=%s dynamic=no !comment] comment="%s"`, safeIP, safeComment)
+	if _, err := callRouterOSMCPExecute(ctx, cfg, routerDevice, setCommentCmd); err != nil {
+		rlog.Warn("failed to set static DHCP lease comment on ROS", "ip", safeIP, "router", routerDevice, "err", err)
+	}
+	return nil
 }
 
 func writeOverseaAuditLog(ctx context.Context, actorID, actorName, action, deviceIP, routerDevice, detail string) {
@@ -1290,6 +1335,10 @@ func AdminReviewOverseasRequest(ctx context.Context, id string, p *AdminReviewRe
 		_ = removeIPFromROSListFn(ctx, reqObj.RouterDevice, zunyiServerROSList, reqObj.DeviceIP)
 	}
 
+	if err := pinDHCPStaticLeaseFn(ctx, reqObj.RouterDevice, reqObj.DeviceIP, rosCommentOwner(reqObj.UserEmail, reqObj.Username, reqObj.UserDisplayName, reqObj.DeviceIP)); err != nil {
+		syncErrMsgs = append(syncErrMsgs, "固定静态IP: "+err.Error())
+	}
+
 	syncOK := len(syncErrMsgs) == 0
 	syncErrMsg := joinErrMsgs(syncErrMsgs)
 	if !syncOK {
@@ -1434,6 +1483,9 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 		if err := removeIPFromROSListFn(ctx, routerDev, zunyiServerROSList, ip); err != nil {
 			syncErrMsgs = append(syncErrMsgs, "遵义服务器摘除: "+err.Error())
 		}
+	}
+	if err := pinDHCPStaticLeaseFn(ctx, routerDev, ip, rosCommentOwner(ownerName, dev.DHCPHostname, ip)); err != nil {
+		syncErrMsgs = append(syncErrMsgs, "固定静态IP: "+err.Error())
 	}
 	syncOK := len(syncErrMsgs) == 0
 	syncErrMsg := joinErrMsgs(syncErrMsgs)
