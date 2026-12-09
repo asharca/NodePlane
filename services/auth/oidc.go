@@ -425,6 +425,7 @@ func handleOIDCCallback(w http.ResponseWriter, req *http.Request) {
 			redirectLoginError(w, req, origin, "bind_failed")
 			return
 		}
+		rlog.Info("oidc login granted", "role", "admin", "user_id", userID, "sub", idClaims.Sub, "email", idClaims.Email)
 	} else if cfg.AllowEmployeePortal {
 		userID, err = resolveOrCreateEmployeeUser(req.Context(), idToken.Issuer, &idClaims)
 		if err != nil {
@@ -432,6 +433,7 @@ func handleOIDCCallback(w http.ResponseWriter, req *http.Request) {
 			redirectLoginError(w, req, origin, "bind_failed")
 			return
 		}
+		rlog.Info("oidc login granted", "role", "user", "user_id", userID, "sub", idClaims.Sub, "email", idClaims.Email)
 	} else {
 		rlog.Warn("oidc user rejected by admin policy", "sub", idClaims.Sub, "email", idClaims.Email)
 		redirectLoginError(w, req, origin, "forbidden")
@@ -507,11 +509,8 @@ func isAdminAuthorized(cfg oidcSettings, idClaims, accessClaims *oidcClaims) boo
 }
 
 func hasRole(claims *oidcClaims, clientID, targetRole string) bool {
-	if claims == nil || targetRole == "" {
+	if claims == nil || targetRole == "" || clientID == "" {
 		return false
-	}
-	if slices.Contains(claims.RealmAccess.Roles, targetRole) {
-		return true
 	}
 	if res, ok := claims.ResourceAccess[clientID]; ok && slices.Contains(res.Roles, targetRole) {
 		return true
@@ -633,18 +632,28 @@ func resolveOrCreateEmployeeUser(ctx context.Context, issuer string, claims *oid
 		displayName = strings.TrimSpace(claims.PreferredUsername)
 	}
 
-	var existingID string
+	var existingID, existingRole string
 	err := db.QueryRow(ctx, `
-		SELECT id FROM users WHERE oidc_issuer = $1 AND oidc_sub = $2 LIMIT 1
-	`, issuer, claims.Sub).Scan(&existingID)
+		SELECT id, COALESCE(NULLIF(role, ''), 'user') FROM users WHERE oidc_issuer = $1 AND oidc_sub = $2 LIMIT 1
+	`, issuer, claims.Sub).Scan(&existingID, &existingRole)
 	if err == nil && existingID != "" {
-		_, _ = db.Exec(ctx, `
-			UPDATE users
-			SET email = COALESCE(NULLIF($2, ''), email),
-			    display_name = COALESCE(NULLIF($3, ''), display_name)
-			WHERE id = $1
-		`, existingID, email, displayName)
-		return existingID, nil
+		if existingRole == "admin" {
+			// Former admin was downgraded: detach their OIDC identity from the admin row
+			// so they fall through to a normal 'user' account instead of retaining admin access.
+			_, _ = db.Exec(ctx, `
+				UPDATE users
+				SET oidc_issuer = NULL, oidc_sub = NULL
+				WHERE id = $1 AND oidc_issuer = $2 AND oidc_sub = $3
+			`, existingID, issuer, claims.Sub)
+		} else {
+			_, _ = db.Exec(ctx, `
+				UPDATE users
+				SET email = COALESCE(NULLIF($2, ''), email),
+				    display_name = COALESCE(NULLIF($3, ''), display_name)
+				WHERE id = $1
+			`, existingID, email, displayName)
+			return existingID, nil
+		}
 	}
 
 	newID := uuid.New().String()

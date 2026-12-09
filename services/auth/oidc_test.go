@@ -82,6 +82,13 @@ func TestIsAdminAuthorizedFailClosed(t *testing.T) {
 		t.Fatal("expected client role in access token to be allowed")
 	}
 
+	// Global realm role alone (not scoped to this client_id) -> denied.
+	realmOnlyClaims := &oidcClaims{Sub: "sub-realm-only"}
+	realmOnlyClaims.RealmAccess.Roles = []string{"admin"}
+	if isAdminAuthorized(cfg, realmOnlyClaims, realmOnlyClaims) {
+		t.Fatal("expected global realm role alone to be rejected")
+	}
+
 	// Group with leading slash -> allowed.
 	if !isAdminAuthorized(cfg, &oidcClaims{Sub: "sub-grp", Groups: []string{"/network-admins"}}, nil) {
 		t.Fatal("expected admin group to be allowed")
@@ -313,6 +320,10 @@ func TestEmployeeRBACPolicy(t *testing.T) {
 	allowed := [][2]string{
 		{"auth", "Me"},
 		{"auth", "GetLogoutURL"},
+		{"auth", "ExchangeOIDC"},
+		{"auth", "Login"},
+		{"auth", "Register"},
+		{"auth", "AuthConfig"},
 		{"gateway", "GetPortalMe"},
 		{"gateway", "ApplyOverseasAccess"},
 		{"gateway", "ToggleOverseasAccess"},
@@ -337,5 +348,54 @@ func TestEmployeeRBACPolicy(t *testing.T) {
 		if isEmployeeAllowedEndpoint(tc[0], tc[1]) {
 			t.Errorf("expected %s.%s to be denied for employee", tc[0], tc[1])
 		}
+	}
+}
+
+func TestDowngradedAdminCannotReuseAdminRowAsEmployee(t *testing.T) {
+	ctx := context.Background()
+	issuer := "https://sso.example.com/realms/downgrade-test"
+	sub := "sub-downgraded-user"
+	adminID := "admin-downgrade-test-" + time.Now().Format("150405.000000")
+
+	_, err := db.Exec(ctx, `
+		INSERT INTO users (id, username, password_hash, email, display_name, role, oidc_issuer, oidc_sub, created_at)
+		VALUES ($1, $2, 'hash', 'old@rhdata.cn', 'Admin', 'admin', $3, $4, NOW())
+	`, adminID, adminID, issuer, sub)
+	if err != nil {
+		t.Fatalf("insert admin seed row: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.Exec(ctx, `DELETE FROM users WHERE id = $1 OR (oidc_issuer = $2 AND oidc_sub = $3)`, adminID, issuer, sub)
+	})
+
+	claims := &oidcClaims{
+		Sub:               sub,
+		Email:             "downgraded@rhdata.cn",
+		EmailVerified:     true,
+		Name:              "Downgraded User",
+		PreferredUsername: "downgraded@rhdata.cn",
+	}
+	userID, err := resolveOrCreateEmployeeUser(ctx, issuer, claims)
+	if err != nil {
+		t.Fatalf("resolveOrCreateEmployeeUser failed: %v", err)
+	}
+	if userID == adminID {
+		t.Fatalf("expected employee resolution to avoid reusing admin row %s", adminID)
+	}
+
+	var gotRole string
+	if err := db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, userID).Scan(&gotRole); err != nil {
+		t.Fatalf("query resolved user role: %v", err)
+	}
+	if gotRole != "user" {
+		t.Fatalf("expected resolved role='user', got %q", gotRole)
+	}
+
+	var clearedSub *string
+	if err := db.QueryRow(ctx, `SELECT oidc_sub FROM users WHERE id = $1`, adminID).Scan(&clearedSub); err != nil {
+		t.Fatalf("query admin oidc_sub: %v", err)
+	}
+	if clearedSub != nil {
+		t.Fatalf("expected admin row oidc_sub to be detached (NULL), got %q", *clearedSub)
 	}
 }

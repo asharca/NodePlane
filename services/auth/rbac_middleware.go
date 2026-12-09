@@ -10,7 +10,12 @@ import (
 func IsEmployeeAllowedEndpoint(service, endpoint string) bool {
 	switch service {
 	case "auth":
-		return endpoint == "Me" || endpoint == "GetLogoutURL"
+		return endpoint == "Me" ||
+			endpoint == "GetLogoutURL" ||
+			endpoint == "ExchangeOIDC" ||
+			endpoint == "Login" ||
+			endpoint == "Register" ||
+			endpoint == "AuthConfig"
 	case "gateway":
 		return endpoint == "GetPortalMe" ||
 			endpoint == "ApplyOverseasAccess" ||
