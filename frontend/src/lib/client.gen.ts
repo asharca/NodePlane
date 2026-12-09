@@ -894,6 +894,43 @@ export namespace gateway {
         "last_seen_at": string
     }
 
+    export interface ActorDetailParams {
+        Range: string
+    }
+
+    export interface ActorDetailResponse {
+        range: string
+        actor: ActorSummary
+        "live_sessions": LiveActivityItem[]
+        "top_sites": SiteVisitSummary[]
+        categories: CategoryBreakdown[]
+        "hourly_heatmap": HourBucket[]
+        "ip_trail": IPTrailEntry[]
+    }
+
+    export type ActorKind = string
+
+    export interface ActorSummary {
+        kind: ActorKind
+        key: string
+        "display_name": string
+        site: string
+        online: boolean
+        "online_count": number
+        "current_host": string
+        "current_brand": string
+        "range_bytes": number
+        "range_hits": number
+        "last_active_at": string
+        "client_ips": string[]
+        "top_categories": string[]
+    }
+
+    export interface ActorsResponse {
+        range: string
+        actors: ActorSummary[]
+    }
+
     export interface AddRuleParams {
         rule: EditableRule
         /**
@@ -917,6 +954,13 @@ export namespace gateway {
 
     export interface AvailableNodesResponse {
         nodes: AvailableNodeItem[]
+    }
+
+    export interface CategoryBreakdown {
+        category: string
+        hits: number
+        bytes: number
+        pct: number
     }
 
     /**
@@ -1057,6 +1101,62 @@ export namespace gateway {
 
     export interface GetConfigResponse {
         config: GatewayConfig
+    }
+
+    export interface HourBucket {
+        hour: number
+        hits: number
+        bytes: number
+    }
+
+    export interface IPTrailEntry {
+        ip: string
+        region: string
+        "is_public": boolean
+        active: boolean
+        "first_seen": string
+        "last_seen": string
+        instances: string[]
+    }
+
+    export interface ListTrafficActorsParams {
+        Range: string
+        Kind: string
+        Search: string
+    }
+
+    export interface LiveActivityItem {
+        "actor_kind": ActorKind
+        "actor_key": string
+        "actor_name": string
+        "actor_site": string
+        host: string
+        brand: string
+        category: string
+        outbound: string
+        "rule_group": string
+        network: string
+        port: string
+        upload: number
+        download: number
+        hits: number
+        "started_at": string
+        "last_seen_at": string
+        "source_ip": string
+        instances: string[]
+    }
+
+    export interface LiveActivityParams {
+        Kind: string
+        ActorKey: string
+        Search: string
+        HideNoise: boolean
+    }
+
+    export interface LiveActivityResponse {
+        items: LiveActivityItem[]
+        "sources_status": ProxySourceStatus[]
+        "updated_at": string
     }
 
     export interface ProviderSummary {
@@ -1305,6 +1405,17 @@ export namespace gateway {
         logs: SharePullLogItem[]
     }
 
+    export interface SiteVisitSummary {
+        host: string
+        brand: string
+        category: string
+        hits: number
+        "upload_bytes": number
+        "download_bytes": number
+        "total_bytes": number
+        "last_seen_at": string
+    }
+
     export interface StatusResponse {
         "mihomo_reachable": boolean
         "mihomo_version": string
@@ -1546,7 +1657,9 @@ export namespace gateway {
             this.DeleteRelayEntry = this.DeleteRelayEntry.bind(this)
             this.DeleteUserShare = this.DeleteUserShare.bind(this)
             this.GetConfig = this.GetConfig.bind(this)
+            this.GetLiveActivity = this.GetLiveActivity.bind(this)
             this.GetStatus = this.GetStatus.bind(this)
+            this.GetTrafficActorDetail = this.GetTrafficActorDetail.bind(this)
             this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
             this.GetTrafficSummary = this.GetTrafficSummary.bind(this)
             this.GetTrafficTimeseries = this.GetTrafficTimeseries.bind(this)
@@ -1561,6 +1674,7 @@ export namespace gateway {
             this.ListRuleProviders = this.ListRuleProviders.bind(this)
             this.ListRules = this.ListRules.bind(this)
             this.ListSyncLogs = this.ListSyncLogs.bind(this)
+            this.ListTrafficActors = this.ListTrafficActors.bind(this)
             this.ListUserShareLogs = this.ListUserShareLogs.bind(this)
             this.ListUserShares = this.ListUserShares.bind(this)
             this.RefreshProviders = this.RefreshProviders.bind(this)
@@ -1623,10 +1737,35 @@ export namespace gateway {
             return await resp.json() as GetConfigResponse
         }
 
+        public async GetLiveActivity(params: LiveActivityParams): Promise<LiveActivityResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                "actor_key":  params.ActorKey,
+                "hide_noise": String(params.HideNoise),
+                kind:         params.Kind,
+                search:       params.Search,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/live`, undefined, {query})
+            return await resp.json() as LiveActivityResponse
+        }
+
         public async GetStatus(): Promise<StatusResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/status`)
             return await resp.json() as StatusResponse
+        }
+
+        public async GetTrafficActorDetail(kind: string, key: string, params: ActorDetailParams): Promise<ActorDetailResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                range: params.Range,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/actors/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`, undefined, {query})
+            return await resp.json() as ActorDetailResponse
         }
 
         public async GetTrafficBreakdown(params: TrafficBreakdownParams): Promise<TrafficBreakdownResponse> {
@@ -1760,6 +1899,19 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/sync-logs`, undefined, {query})
             return await resp.json() as SyncLogsResponse
+        }
+
+        public async ListTrafficActors(params: ListTrafficActorsParams): Promise<ActorsResponse> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                kind:   params.Kind,
+                range:  params.Range,
+                search: params.Search,
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/traffic/actors`, undefined, {query})
+            return await resp.json() as ActorsResponse
         }
 
         public async ListUserShareLogs(id: string): Promise<SharePullLogsResponse> {

@@ -221,6 +221,41 @@ export function useTrafficBreakdown(
 	});
 }
 
+export function useTrafficLiveActivity(
+	params: gateway.LiveActivityParams,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: queryKeys.trafficLiveActivity({ ...params }),
+		queryFn: () => client.gateway.GetLiveActivity(params),
+		enabled,
+		refetchInterval: enabled ? 4_000 : false,
+	});
+}
+
+export function useTrafficActors(params: gateway.ListTrafficActorsParams) {
+	return useQuery({
+		queryKey: queryKeys.trafficActors({ ...params }),
+		queryFn: () => client.gateway.ListTrafficActors(params),
+		refetchInterval: 15_000,
+	});
+}
+
+export function useTrafficActorDetail(
+	kind: string,
+	key: string,
+	range: string,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: queryKeys.trafficActorDetail(kind, key, range),
+		queryFn: () =>
+			client.gateway.GetTrafficActorDetail(kind, key, { Range: range }),
+		enabled: enabled && Boolean(kind && key),
+		refetchInterval: enabled && Boolean(kind && key) ? 10_000 : false,
+	});
+}
+
 export function useClearTraffic() {
 	const qc = useQueryClient();
 	return useMutation({

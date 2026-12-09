@@ -45,4 +45,10 @@ export const queryKeys = {
 		["gateway", "traffic", "timeseries", params] as const,
 	trafficBreakdown: (params: Record<string, string | number>) =>
 		["gateway", "traffic", "breakdown", params] as const,
+	trafficLiveActivity: (params: Record<string, string | boolean>) =>
+		["gateway", "traffic", "live", params] as const,
+	trafficActors: (params: Record<string, string>) =>
+		["gateway", "traffic", "actors", params] as const,
+	trafficActorDetail: (kind: string, key: string, range: string) =>
+		["gateway", "traffic", "actor-detail", kind, key, range] as const,
 };

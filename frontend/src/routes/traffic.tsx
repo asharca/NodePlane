@@ -8,7 +8,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/asharca/card";
 import { EmptyState } from "@/components/asharca/empty-state";
@@ -23,6 +23,8 @@ import {
 	DeviceAliasDrawer,
 	type DeviceAliasTarget,
 } from "@/components/gateway/device-alias-drawer";
+import { ActorAnalyticsPanel } from "@/components/gateway/actor-analytics-panel";
+import { LiveActivityPanel } from "@/components/gateway/live-activity-panel";
 import {
 	Alert,
 	AlertAction,
@@ -124,6 +126,19 @@ function TrafficPage() {
 		Process: "",
 	});
 	const [clearOpen, setClearOpen] = useState(false);
+	const [selectedActor, setSelectedActor] = useState<{
+		kind: string;
+		key: string;
+	} | null>(null);
+	const actorSectionRef = useRef<HTMLDivElement>(null);
+
+	const handleSelectActorFromLive = useCallback(
+		(kind: string, key: string) => {
+			setSelectedActor({ kind, key });
+			actorSectionRef.current?.scrollIntoView({ behavior: "smooth" });
+		},
+		[],
+	);
 
 	const rangeParams: gateway.TrafficRangeParams = {
 		Range: range,
@@ -823,6 +838,21 @@ function TrafficPage() {
 						/>
 					)}
 				</Panel>
+
+				<div className="mb-6">
+					<LiveActivityPanel
+						onSelectActor={handleSelectActorFromLive}
+					/>
+				</div>
+
+				<div ref={actorSectionRef} className="mb-6">
+					<ActorAnalyticsPanel
+						range={range}
+						selectedActor={selectedActor}
+						onSelectActor={setSelectedActor}
+						onEditDeviceAlias={(ip, site) => openAliasEditor(ip, site)}
+					/>
+				</div>
 
 				<Panel
 					title="流量多维排行分析"

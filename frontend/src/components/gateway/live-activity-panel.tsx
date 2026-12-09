@@ -1,0 +1,261 @@
+import { Pause, Play } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Panel } from "@/components/asharca/panel";
+import { SearchInput } from "@/components/asharca/search-input";
+import { StatusBadge } from "@/components/asharca/status-badge";
+import { Table, type TableColumn } from "@/components/motion/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import type { gateway } from "@/lib/client.gen";
+import { formatBytes } from "@/lib/format";
+import { useTrafficLiveActivity } from "@/queries";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const IP_RE = /^\d+\.\d+\.\d+\.\d+$/;
+
+function relativeTime(iso: string): string {
+	if (!iso) return "—";
+	const diff = (Date.now() - new Date(iso).getTime()) / 1_000;
+	if (Number.isNaN(diff) || diff < 0) return "刚刚";
+	if (diff < 10) return "刚刚";
+	if (diff < 60) return `${Math.round(diff)}秒前`;
+	if (diff < 3_600) return `${Math.round(diff / 60)}分钟前`;
+	if (diff < 86_400) return `${Math.round(diff / 3_600)}小时前`;
+	return `${Math.round(diff / 86_400)}天前`;
+}
+
+const CATEGORY_TONE: Record<string, "info" | "neutral" | "warning" | "success"> = {
+	AI: "info",
+	开发: "neutral",
+	影音: "warning",
+	社交: "info",
+	搜索: "success",
+	国内直连: "neutral",
+};
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export interface LiveActivityPanelProps {
+	onSelectActor?: (kind: string, key: string) => void;
+}
+
+const EMPTY_ITEMS: gateway.LiveActivityItem[] = [];
+
+export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
+	const [search, setSearch] = useState("");
+	const [kind, setKind] = useState("");
+	const [hideNoise, setHideNoise] = useState(true);
+	const [paused, setPaused] = useState(false);
+
+	const params: gateway.LiveActivityParams = {
+		Kind: kind,
+		ActorKey: "",
+		Search: search,
+		HideNoise: hideNoise,
+	};
+
+	const { data, isLoading } = useTrafficLiveActivity(params, !paused);
+
+	const items = data?.items ?? EMPTY_ITEMS;
+	const sources = data?.sources_status ?? [];
+
+	const columns = useMemo<TableColumn<gateway.LiveActivityItem>[]>(
+		() => [
+			{
+				key: "actor",
+				header: "人 / 设备",
+				width: "200px",
+				cell: (r) => (
+					<button
+						type="button"
+						className="flex min-w-0 items-start gap-1.5 text-left hover:text-primary"
+						onClick={() => onSelectActor?.(r.actor_kind, r.actor_key)}
+					>
+						<StatusBadge tone="success" label="" className="mt-1 shrink-0 p-0" />
+						<div className="min-w-0 flex-1">
+							<div className="flex items-center gap-1">
+								<span className="truncate font-bold">
+									{r.actor_name || r.actor_key}
+								</span>
+								{r.actor_site && (
+									<Badge tone="neutral" className="shrink-0 text-[10px]">
+										{r.actor_site}
+									</Badge>
+								)}
+							</div>
+							<p className="truncate font-mono text-[11px] text-muted-foreground">
+								{r.source_ip || r.actor_key}
+							</p>
+						</div>
+					</button>
+				),
+			},
+			{
+				key: "host",
+				header: "正在访问网站",
+				width: "250px",
+				cell: (r) => (
+					<div className="min-w-0">
+						{r.brand ? (
+							<>
+								<span className="font-medium">{r.brand}</span>{" "}
+								<span className="font-mono text-xs text-muted-foreground">
+									{r.host}
+								</span>
+							</>
+						) : (
+							<span className="font-mono text-xs">{r.host}</span>
+						)}
+						{!r.brand && IP_RE.test(r.host) && (
+							<span className="ml-1 text-[10px] text-muted-foreground">IP</span>
+						)}
+					</div>
+				),
+			},
+			{
+				key: "category",
+				header: "分类",
+				width: "100px",
+				cell: (r) =>
+					r.category ? (
+						<Badge tone={CATEGORY_TONE[r.category] ?? "neutral"}>
+							{r.category}
+						</Badge>
+					) : (
+						<span className="text-muted-foreground">—</span>
+					),
+			},
+			{
+				key: "outbound",
+				header: "出站 / 入口",
+				width: "160px",
+				cell: (r) => {
+					const primary =
+						r.outbound || r.instances.join(", ") || "—";
+					const sub =
+						r.rule_group && r.rule_group !== primary
+							? r.rule_group
+							: null;
+					return (
+						<div className="min-w-0">
+							<p className="truncate text-xs">{primary}</p>
+							{sub && (
+								<p className="truncate text-[10px] text-muted-foreground">
+									{sub}
+								</p>
+							)}
+						</div>
+					);
+				},
+			},
+			{
+				key: "traffic",
+				header: "实时流量 / 次数",
+				width: "170px",
+				align: "right" as const,
+				cell: (r) =>
+					r.download + r.upload > 0 ? (
+						<span className="tabular-nums text-xs">
+							↓ {formatBytes(r.download)} / ↑ {formatBytes(r.upload)}
+						</span>
+					) : (
+						<span className="tabular-nums text-xs text-muted-foreground">
+							{r.hits} 次请求
+							{r.network || r.port
+								? ` · ${r.network.toUpperCase()}:${r.port}`
+								: ""}
+						</span>
+					),
+			},
+			{
+				key: "active",
+				header: "活跃",
+				width: "80px",
+				align: "right" as const,
+				cell: (r) => (
+					<span className="text-xs text-muted-foreground">
+						{relativeTime(r.started_at || r.last_seen_at)}
+					</span>
+				),
+			},
+		],
+		[onSelectActor],
+	);
+
+	return (
+		<Panel
+			title="实时动态 · 正在访问"
+			description="汇聚内网设备（Mihomo）与全入口远程代理（sing-box / Hysteria2）的实时连接与嗅探域名，默认每 4 秒自动刷新。"
+			actions={
+				<div className="flex flex-wrap items-center gap-2">
+					{sources.map((s) => (
+						<Badge key={s.source} tone={s.available ? "success" : "warning"}>
+							{s.label}
+						</Badge>
+					))}
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => setPaused((v) => !v)}
+					>
+						{paused ? (
+							<Play className="size-3.5" />
+						) : (
+							<Pause className="size-3.5" />
+						)}
+						{paused ? "已暂停" : "已开启实时"}
+					</Button>
+				</div>
+			}
+		>
+			<div className="space-y-3">
+				<div className="flex flex-wrap items-center gap-2">
+					<SearchInput
+						label="搜索用户、IP、品牌或域名"
+						placeholder="搜索用户、IP、品牌或域名"
+						value={search}
+						onChange={(e) => setSearch(e.currentTarget.value)}
+						onClear={() => setSearch("")}
+						className="w-56"
+					/>
+					<Tabs
+						value={kind}
+						onValueChange={setKind}
+						variant="pill"
+					>
+						<TabsList aria-label="来源类型">
+							<TabsTrigger value="">全部</TabsTrigger>
+							<TabsTrigger value="proxy_account">远程用户</TabsTrigger>
+							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
+						</TabsList>
+					</Tabs>
+					<Button
+						variant={hideNoise ? "default" : "outline"}
+						size="sm"
+						onClick={() => setHideNoise((v) => !v)}
+					>
+						隐藏系统背景流量
+					</Button>
+				</div>
+
+				<Table
+					data={items}
+					columns={columns}
+					getRowId={(r) =>
+						`${r.actor_kind}:${r.actor_key}:${r.host}`
+					}
+					loading={isLoading}
+					height={340}
+					rowHeight={52}
+					emptyState="暂无实时活动数据"
+				/>
+			</div>
+		</Panel>
+	);
+}
