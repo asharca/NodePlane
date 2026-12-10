@@ -12,6 +12,8 @@ type Service struct{}
 type collectorRuntime struct {
 	tracker      *trafficTracker
 	hy2Tracker   *hysteriaStatsTracker
+	dnsResolver  *dnsIPResolver
+	nfCollector  *netflowCollector
 	configNotify chan struct{}
 	cancel       context.CancelFunc
 	wg           sync.WaitGroup
@@ -24,9 +26,12 @@ var (
 
 func initService() (*Service, error) {
 	ctx, cancel := context.WithCancel(context.Background())
+	dnsResolver := newDNSIPResolver()
 	rt := &collectorRuntime{
 		tracker:      newTrafficTracker(),
 		hy2Tracker:   newHysteriaStatsTracker(),
+		dnsResolver:  dnsResolver,
+		nfCollector:  newNetflowCollector(dnsResolver),
 		configNotify: make(chan struct{}, 1),
 		cancel:       cancel,
 	}
@@ -34,14 +39,14 @@ func initService() (*Service, error) {
 	runtime = rt
 	svcMu.Unlock()
 
-	rt.wg.Add(5)
+	rt.wg.Add(6)
 	go func() {
 		defer rt.wg.Done()
 		rt.runCollector(ctx)
 	}()
 	go func() {
 		defer rt.wg.Done()
-		runDHCPSyncLoop(ctx)
+		rt.runDHCPSyncLoop(ctx)
 	}()
 	go func() {
 		defer rt.wg.Done()
@@ -55,16 +60,21 @@ func initService() (*Service, error) {
 		defer rt.wg.Done()
 		runOverseaPortalReconcileLoop(ctx)
 	}()
+	go func() {
+		defer rt.wg.Done()
+		rt.nfCollector.run(ctx)
+	}()
 	return &Service{}, nil
 }
 
-func runDHCPSyncLoop(ctx context.Context) {
+func (s *collectorRuntime) runDHCPSyncLoop(ctx context.Context) {
 	select {
 	case <-ctx.Done():
 		return
 	case <-time.After(3 * time.Second):
 	}
 	_, _ = syncDHCPFromRouterOS(ctx)
+	s.nfCollector.refreshInfraAndIfaces(ctx)
 
 	ticker := time.NewTicker(10 * time.Minute)
 	defer ticker.Stop()
@@ -74,6 +84,7 @@ func runDHCPSyncLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			_, _ = syncDHCPFromRouterOS(ctx)
+			s.nfCollector.refreshInfraAndIfaces(ctx)
 		}
 	}
 }
@@ -89,6 +100,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 	pollHysteriaClientIPsOnce(ctx)
 	pollHysteriaActivityBucketsOnce(ctx)
 	pollSmartDNSBucketsOnce(ctx)
+	s.dnsResolver.PollOnce(ctx)
 
 	for {
 		select {
@@ -100,6 +112,7 @@ func (s *collectorRuntime) runHysteriaStatsLoop(ctx context.Context) {
 			pollHysteriaClientIPsOnce(ctx)
 			pollHysteriaActivityBucketsOnce(ctx)
 			pollSmartDNSBucketsOnce(ctx)
+			s.dnsResolver.PollOnce(ctx)
 		case <-cleanupTicker.C:
 			_, _, days := loadActiveCollectorTarget(ctx)
 			_ = purgeExpiredProxyAccounts(ctx, days)

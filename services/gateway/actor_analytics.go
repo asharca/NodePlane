@@ -744,6 +744,40 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 				rows.Close()
 			}
 
+			// Merge LAN NetFlow stats from lan_netflow_host_minute_stats (RouterOS IP Traffic Flow).
+			nfRows, err := db.Query(ctx, `
+				SELECT source_ip,
+					COALESCE(SUM(upload_bytes + download_bytes), 0),
+					COALESCE(SUM(flow_hits), 0),
+					MAX(bucket_ts)
+				FROM lan_netflow_host_minute_stats
+				WHERE bucket_ts >= $1
+				GROUP BY source_ip
+			`, since)
+			if err == nil {
+				for nfRows.Next() {
+					var ip string
+					var bytes, hits int64
+					var lastTS time.Time
+					if err := nfRows.Scan(&ip, &bytes, &hits, &lastTS); err != nil {
+						continue
+					}
+					ip = strings.TrimSpace(ip)
+					if ip == "" || infraIPs[ip] {
+						continue
+					}
+					a := addActor(ActorKindLAN, ip)
+					a.RangeBytes += bytes
+					if a.RangeHits == 0 {
+						a.RangeHits += hits
+					}
+					if lt := lastTS.UTC().Format(time.RFC3339); lt > a.LastActiveAt {
+						a.LastActiveAt = lt
+					}
+				}
+				nfRows.Close()
+			}
+
 			// Merge LAN DNS actors from lan_dns_host_minute_stats (covers domestic-only devices).
 			dnsRows, err := db.Query(ctx, `
 				SELECT client_ip,
@@ -980,21 +1014,28 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 }
 
 func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []string {
-	type catStat struct {
+	type hostStat struct {
+		cat   string
 		bytes int64
 		hits  int64
 	}
-	stats := make(map[string]*catStat)
-	addStat := func(cat string, b, h int64) {
-		cs := stats[cat]
-		if cs == nil {
-			cs = &catStat{}
-			stats[cat] = cs
+	byHost := make(map[string]*hostStat)
+	mergeHost := func(host, cat string, b, h int64) {
+		hs := byHost[host]
+		if hs == nil {
+			hs = &hostStat{cat: cat}
+			byHost[host] = hs
 		}
-		cs.bytes += b
-		cs.hits += h
+		hs.bytes += b
+		if h > hs.hits {
+			hs.hits = h
+		}
+		if hs.cat == "" || hs.cat == "其他" || hs.cat == "国内直连" {
+			if cat != "" {
+				hs.cat = cat
+			}
+		}
 	}
-	hasZeroByteHits := false
 
 	rows, err := db.Query(ctx, `
 		SELECT host, outbound, rule_group, SUM(upload_bytes + download_bytes) AS bytes, COALESCE(SUM(conn_hits), 0) AS hits
@@ -1010,13 +1051,30 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 			var b, h int64
 			if rows.Scan(&host, &outbound, &rg, &b, &h) == nil {
 				_, cat := classifySite(host, outbound, rg)
-				addStat(cat, b, h)
-				if b == 0 && h > 0 {
-					hasZeroByteHits = true
-				}
+				mergeHost(host, cat, b, h)
 			}
 		}
 		rows.Close()
+	}
+
+	nfRows, err := db.Query(ctx, `
+		SELECT host, SUM(upload_bytes + download_bytes) AS bytes, COALESCE(SUM(flow_hits), 0) AS hits
+		FROM lan_netflow_host_minute_stats
+		WHERE source_ip = $1 AND bucket_ts >= $2
+		GROUP BY host
+		ORDER BY bytes DESC, hits DESC
+		LIMIT 100
+	`, ip, since)
+	if err == nil {
+		for nfRows.Next() {
+			var host string
+			var b, h int64
+			if nfRows.Scan(&host, &b, &h) == nil {
+				_, cat := classifySite(host, "国内直连", "ROS-直连")
+				mergeHost(host, cat, b, h)
+			}
+		}
+		nfRows.Close()
 	}
 
 	dnsRows, err := db.Query(ctx, `
@@ -1033,24 +1091,39 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 			var h int64
 			if dnsRows.Scan(&host, &h) == nil {
 				_, cat := classifySite(host, "国内直连", "DNS")
-				addStat(cat, 0, h)
-				if h > 0 {
-					hasZeroByteHits = true
-				}
+				mergeHost(host, cat, 0, h)
 			}
 		}
 		dnsRows.Close()
 	}
 
-	if len(stats) == 0 {
+	if len(byHost) == 0 {
 		return []string{}
 	}
-	scores := make(map[string]int64, len(stats))
-	var totalBytes int64
-	for _, st := range stats {
-		totalBytes += st.bytes
+
+	type catStat struct {
+		bytes int64
+		hits  int64
 	}
-	useBytes := totalBytes > 0 && !hasZeroByteHits
+	stats := make(map[string]*catStat)
+	var totalBytes, totalHits, bytesBearingHits int64
+	for _, hs := range byHost {
+		cs := stats[hs.cat]
+		if cs == nil {
+			cs = &catStat{}
+			stats[hs.cat] = cs
+		}
+		cs.bytes += hs.bytes
+		cs.hits += hs.hits
+		totalBytes += hs.bytes
+		totalHits += hs.hits
+		if hs.bytes > 0 {
+			bytesBearingHits += hs.hits
+		}
+	}
+
+	scores := make(map[string]int64, len(stats))
+	useBytes := totalBytes > 0 && (totalHits == 0 || bytesBearingHits*2 >= totalHits)
 	for cat, st := range stats {
 		if useBytes {
 			scores[cat] = st.bytes
@@ -1204,7 +1277,7 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		return
 	}
 
-	// Total bytes and hits.
+	// Total bytes and hits (Mihomo + RouterOS NetFlow).
 	var lastTS *time.Time
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), COALESCE(SUM(conn_hits), 0), MAX(bucket_ts)
@@ -1214,7 +1287,23 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
 	}
 
-	// Top sites combining Mihomo (traffic_minute_stats) and SmartDNS (lan_dns_host_minute_stats).
+	var nfBytes, nfHits int64
+	var nfLastTS *time.Time
+	_ = db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), COALESCE(SUM(flow_hits), 0), MAX(bucket_ts)
+		FROM lan_netflow_host_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2
+	`, ip, since).Scan(&nfBytes, &nfHits, &nfLastTS)
+	resp.Actor.RangeBytes += nfBytes
+	if resp.Actor.RangeHits == 0 {
+		resp.Actor.RangeHits = nfHits
+	}
+	if nfLastTS != nil && !nfLastTS.IsZero() {
+		if lt := nfLastTS.UTC().Format(time.RFC3339); lt > resp.Actor.LastActiveAt {
+			resp.Actor.LastActiveAt = lt
+		}
+	}
+
+	// Top sites combining Mihomo (traffic_minute_stats), RouterOS NetFlow (lan_netflow_host_minute_stats), and SmartDNS (lan_dns_host_minute_stats).
 	type hostAgg struct {
 		up, down, hits int64
 		lastTS         string
@@ -1263,6 +1352,49 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			}
 		}
 		rows.Close()
+	}
+
+	nfSiteRows, err := db.Query(ctx, `
+		SELECT host,
+			SUM(upload_bytes) AS up, SUM(download_bytes) AS down,
+			SUM(flow_hits) AS hits, MAX(bucket_ts) AS last_ts
+		FROM lan_netflow_host_minute_stats
+		WHERE source_ip = $1 AND bucket_ts >= $2
+		GROUP BY host
+		ORDER BY (SUM(upload_bytes) + SUM(download_bytes)) DESC, SUM(flow_hits) DESC
+		LIMIT 200
+	`, ip, since)
+	if err == nil {
+		for nfSiteRows.Next() {
+			var host string
+			var up, down, hits int64
+			var lastTS time.Time
+			if nfSiteRows.Scan(&host, &up, &down, &hits, &lastTS) != nil {
+				continue
+			}
+			lt := lastTS.UTC().Format(time.RFC3339)
+			if lt > resp.Actor.LastActiveAt {
+				resp.Actor.LastActiveAt = lt
+			}
+			ha, ok := hostMap[host]
+			if !ok {
+				ha = &hostAgg{
+					outbound:  "国内直连",
+					ruleGroup: "ROS-直连",
+				}
+				hostMap[host] = ha
+				hostOrder = append(hostOrder, host)
+			}
+			ha.up += up
+			ha.down += down
+			if hits > ha.hits {
+				ha.hits = hits
+			}
+			if lt > ha.lastTS {
+				ha.lastTS = lt
+			}
+		}
+		nfSiteRows.Close()
 	}
 
 	dnsRows, err := db.Query(ctx, `
@@ -1579,6 +1711,28 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 		rows.Close()
 	}
 
+	nfRows, err := db.Query(ctx, `
+		SELECT EXTRACT(HOUR FROM bucket_ts AT TIME ZONE 'Asia/Shanghai')::int AS hr,
+			COALESCE(SUM(flow_hits), 0),
+			COALESCE(SUM(upload_bytes + download_bytes), 0)
+		FROM lan_netflow_host_minute_stats
+		WHERE source_ip = $1 AND bucket_ts >= $2
+		GROUP BY hr
+	`, ip, since)
+	if err == nil {
+		for nfRows.Next() {
+			var hr int
+			var hits, bytes int64
+			if nfRows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
+				heatmap[hr].Bytes += bytes
+				if heatmap[hr].Hits == 0 {
+					heatmap[hr].Hits += hits
+				}
+			}
+		}
+		nfRows.Close()
+	}
+
 	dnsRows, err := db.Query(ctx, `
 		SELECT EXTRACT(HOUR FROM bucket_ts AT TIME ZONE 'Asia/Shanghai')::int AS hr,
 			COALESCE(SUM(hits), 0)
@@ -1646,19 +1800,17 @@ func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 	}
 
 	out := make([]CategoryBreakdown, 0, len(catMap))
-	var totalBytes, totalHits int64
+	var totalBytes, totalHits, bytesBearingHits int64
 	for _, ca := range catMap {
 		totalBytes += ca.bytes
 		totalHits += ca.hits
 	}
-	hasZeroByteHits := false
 	for _, s := range sites {
-		if s.TotalBytes == 0 && s.Hits > 0 {
-			hasZeroByteHits = true
-			break
+		if s.TotalBytes > 0 {
+			bytesBearingHits += s.Hits
 		}
 	}
-	useBytes := totalBytes > 0 && !hasZeroByteHits
+	useBytes := totalBytes > 0 && (totalHits == 0 || bytesBearingHits*2 >= totalHits)
 
 	for cat, ca := range catMap {
 		var pct float64

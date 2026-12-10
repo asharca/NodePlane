@@ -327,7 +327,7 @@ func classifySite(host, outbound, ruleGroup string) (brand, category string) {
 		h = h[dot+1:]
 	}
 	// Fallback.
-	if outbound == "DIRECT" || ruleGroup == "DIRECT" || ruleGroup == "直连优先" {
+	if outbound == "DIRECT" || outbound == "国内直连" || ruleGroup == "DIRECT" || ruleGroup == "直连优先" || ruleGroup == "ROS-直连" {
 		return "", "国内直连"
 	}
 	if ruleGroup == "DNS" && (strings.HasSuffix(host, ".cn") || outbound == "国内直连") {
