@@ -215,7 +215,7 @@ export function NodeTable({
 					<div
 						key={r.node_id}
 						className={cn(
-							"rounded-lg border border-border bg-card p-3 transition-opacity",
+							"rounded-xl border border-border bg-card p-3 transition-opacity",
 							!r.enabled && "opacity-55",
 						)}
 					>
@@ -280,10 +280,10 @@ export function NodeTable({
 			</div>
 
 			{/* Desktop: table */}
-			<div className="hidden overflow-hidden rounded-xl border border-border md:block">
+			<div className="hidden overflow-hidden rounded-xl border border-border bg-background md:block">
 				<table className="w-full border-collapse text-[12.5px]">
 					<thead>
-						<tr className="border-border border-b bg-card">
+						<tr className="border-border border-b bg-muted/50">
 							{selectable ? (
 								<th className="w-8 px-2 py-2">
 									<Checkbox
@@ -349,7 +349,7 @@ export function NodeTable({
 							<tr
 								key={r.node_id}
 								className={cn(
-									"border-secondary border-b transition-colors last:border-0 hover:bg-secondary/40",
+									"border-border/70 border-b transition-colors last:border-0 hover:bg-muted/35",
 									!r.enabled && "opacity-55",
 								)}
 							>

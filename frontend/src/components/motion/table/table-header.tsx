@@ -185,252 +185,256 @@ export function TableHeader<T>({
   onColumnActivate,
   onColumnDeactivate,
 }: TableHeaderProps<T>) {
-  const hasColumnMenu = !!(onInsertColumn || onDeleteColumn);
-  const activeIndex = columns.findIndex((c) => c.key === activeColumn);
-  const showSelection = selectable && selectedCount > 0;
-  const selectionHadFocus = useRef(false);
-  const checkboxRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!showSelection && selectionHadFocus.current) {
-      if (document.activeElement === document.body) {
-        checkboxRef.current?.querySelector("button")?.focus();
-      }
-      selectionHadFocus.current = false;
-    }
-  }, [showSelection]);
-  return (
-    <>
-      {!showSelection && hasColumnMenu && activeColumn && activeIndex >= 0 ? (
-        <ColumnHandle
-          column={columns[activeIndex]}
-          index={activeIndex}
-          thRefs={thRefs}
-          onInsertColumn={onInsertColumn}
-          onDeleteColumn={onDeleteColumn}
-          onEnter={() => onColumnActivate?.(activeColumn)}
-          onLeave={() => onColumnDeactivate?.()}
-        />
-      ) : null}
-      <thead className="sticky top-0 z-10">
-        <tr style={{ height: rowHeight }}>
-          {selectable ? (
-            <th className="sticky top-0 z-10 border-border border-b bg-muted">
-              <div
-                ref={checkboxRef}
-                className="flex items-center justify-center"
-              >
-                <Checkbox
-                  checked={allSelected}
-                  indeterminate={!allSelected && someSelected}
-                  onCheckedChange={onToggleAll}
-                  aria-label="全选"
-                  className="size-6"
-                />
-              </div>
-            </th>
-          ) : null}
-          {columns.map((column, index) => {
-            const active = sort?.key === column.key;
-            const isDragging = dragKey === column.key;
-            const isActive = !showSelection && activeColumn === column.key;
-            return (
-              <th
-                key={column.key}
-                ref={(el) => {
-                  thRefs.current[column.key] = el;
-                }}
-                onPointerEnter={
-                  showSelection
-                    ? undefined
-                    : () => onColumnActivate?.(column.key)
-                }
-                onPointerLeave={() => onColumnDeactivate?.()}
-                style={
-                  isActive ? { boxShadow: COLUMN_ACTIVE_SHADOW } : undefined
-                }
-                aria-sort={
-                  active
-                    ? sort?.direction === "asc"
-                      ? "ascending"
-                      : "descending"
-                    : undefined
-                }
-                data-drop={dragKey ? dropIndex === index : undefined}
-                data-dropend={
-                  dragKey
-                    ? dropIndex === columns.length &&
-                      index === columns.length - 1
-                    : undefined
-                }
-                className={cn(
-                  "group sticky top-0 z-10 border-border border-b bg-muted p-0 font-medium text-muted-foreground",
-                  "data-[drop=true]:before:absolute data-[drop=true]:before:inset-y-0 data-[drop=true]:before:left-0 data-[drop=true]:before:w-0.5 data-[drop=true]:before:bg-primary",
-                  "data-[dropend=true]:after:absolute data-[dropend=true]:after:inset-y-0 data-[dropend=true]:after:right-0 data-[dropend=true]:after:w-0.5 data-[dropend=true]:after:bg-primary",
-                )}
-              >
-                {showSelection ? (
-                  <span className="sr-only">{column.header}</span>
-                ) : null}
-                <motion.div
-                  inert={showSelection}
-                  className={cn(
-                    "flex h-full items-center",
-                    alignFlex(column.align),
-                  )}
-                  style={{
-                    height: rowHeight,
-                    visibility: showSelection ? "hidden" : undefined,
-                  }}
-                  animate={
-                    reduce
-                      ? { opacity: isDragging ? 0.5 : 1 }
-                      : {
-                          scale: isDragging ? 1.04 : 1,
-                          opacity: isDragging ? 0.5 : 1,
-                        }
-                  }
-                  transition={SPRING_PRESS}
-                >
-                  {reorderable ? (
-                    <button
-                      type="button"
-                      aria-label={`Reorder ${column.key} column`}
-                      onPointerDown={(e) => onReorderStart(column.key, e)}
-                      onPointerMove={onReorderMove}
-                      onPointerUp={onReorderEnd}
-                      className={cn(
-                        "flex h-full w-6 cursor-grab touch-none items-center justify-center text-muted-foreground/60 transition-colors hover:text-foreground active:cursor-grabbing",
-                        // The grip owns the whole press, so iOS must not open its
-                        // callout out of the same one and cancel the drag.
-                        TOUCH_GESTURE_CLASS,
-                      )}
-                    >
-                      <GripVertical className="h-3.5 w-3.5" />
-                    </button>
-                  ) : null}
-                  {column.sortable ? (
-                    <button
-                      type="button"
-                      onClick={() => onToggleSort(column.key)}
-                      className={cn(
-                        "flex h-full min-w-0 flex-1 select-none items-center gap-1 px-4 transition-colors hover:text-foreground",
-                        alignFlex(column.align),
-                        active && "text-foreground",
-                      )}
-                    >
-                      <span className="truncate">{column.header}</span>
-                      <motion.span
-                        aria-hidden
-                        className="inline-flex shrink-0"
-                        animate={{
-                          rotate:
-                            active && sort?.direction === "desc" ? 180 : 0,
-                          opacity: active ? 1 : 0.35,
-                        }}
-                        transition={
-                          reduce
-                            ? { duration: 0 }
-                            : { duration: 0.18, ease: EASE_OUT }
-                        }
-                      >
-                        {active ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
-                      </motion.span>
-                    </button>
-                  ) : onColumnRename ? (
-                    <input
-                      value={
-                        typeof column.header === "string" ? column.header : ""
-                      }
-                      aria-label={`Rename ${column.key} column`}
-                      size={1}
-                      onChange={(e) =>
-                        onColumnRename(column.key, e.target.value)
-                      }
-                      className={cn(
-                        "min-w-0 flex-1 truncate appearance-none rounded-md border-0 bg-transparent px-4 font-medium text-muted-foreground outline-none transition-colors focus:bg-muted focus:text-foreground",
-                        alignText(column.align),
-                      )}
-                    />
-                  ) : (
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate px-4",
-                        alignText(column.align),
-                      )}
-                    >
-                      {column.header}
-                    </span>
-                  )}
-                </motion.div>
-                {resizable && !showSelection ? (
-                  <button
-                    type="button"
-                    aria-label={`Resize ${column.key} column`}
-                    tabIndex={-1}
-                    onPointerDown={(e) => onResizeStart(column.key, e)}
-                    onPointerMove={onResizeMove}
-                    onPointerUp={onResizeEnd}
-                    className={cn(
-                      "absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-muted",
-                      // Same for the resize drag: the handle drives it end to end.
-                      TOUCH_GESTURE_CLASS,
-                    )}
-                  />
-                ) : null}
-              </th>
-            );
-          })}
-          <th
-            aria-hidden
-            className="sticky top-0 z-10 border-border border-b bg-muted"
-          />
-        </tr>
-        {showSelection ? (
-          <tr
-            className="absolute inset-y-0 right-0 z-20"
-            style={{ left: CHECKBOX_PX }}
-          >
-            <td
-              colSpan={columns.length + 1}
-              className="block h-full bg-muted p-0"
-            >
-              <motion.div
-                onFocusCapture={() => {
-                  selectionHadFocus.current = true;
-                }}
-                onBlurCapture={(event) => {
-                  selectionHadFocus.current = event.currentTarget.contains(
-                    event.relatedTarget,
-                  );
-                }}
-                role="group"
-                aria-label="批量操作"
-                initial={{ opacity: 0, y: reduce ? 0 : 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: EASE_OUT }}
-                className="flex h-full items-center gap-3 overflow-x-auto border-border border-b px-4 font-normal"
-              >
-                <span
-                  role="status"
-                  className="shrink-0 font-medium tabular-nums"
-                >
-                  已选 {selectedCount} 项
-                </span>
-                <div className="flex items-center gap-2">
-                  {selectionActions}
-                </div>
-                <button
-                  type="button"
-                  onClick={onClearSelection}
-                  className="ml-auto shrink-0 rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  Clear selection
-                </button>
-              </motion.div>
-            </td>
-          </tr>
-        ) : null}
-      </thead>
-    </>
-  );
+	const hasColumnMenu = !!(onInsertColumn || onDeleteColumn);
+	const activeIndex = columns.findIndex((c) => c.key === activeColumn);
+	const showSelection = selectable && selectedCount > 0;
+	const selectionHadFocus = useRef(false);
+	const checkboxRef = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (!showSelection && selectionHadFocus.current) {
+			if (document.activeElement === document.body) {
+				checkboxRef.current?.querySelector("button")?.focus();
+			}
+			selectionHadFocus.current = false;
+		}
+	}, [showSelection]);
+	return (
+		<>
+			{!showSelection && hasColumnMenu && activeColumn && activeIndex >= 0 ? (
+				<ColumnHandle
+					column={columns[activeIndex]}
+					index={activeIndex}
+					thRefs={thRefs}
+					onInsertColumn={onInsertColumn}
+					onDeleteColumn={onDeleteColumn}
+					onEnter={() => onColumnActivate?.(activeColumn)}
+					onLeave={() => onColumnDeactivate?.()}
+				/>
+			) : null}
+			<thead className="sticky top-0 z-20">
+				<tr style={{ height: Math.min(rowHeight, 44) }}>
+					{selectable ? (
+						<th className="sticky top-0 z-20 border-border border-b bg-muted/65">
+							<div
+								ref={checkboxRef}
+								className="flex items-center justify-center"
+							>
+								<Checkbox
+									checked={allSelected}
+									indeterminate={!allSelected && someSelected}
+									onCheckedChange={onToggleAll}
+									aria-label="全选"
+									className="size-6"
+								/>
+							</div>
+						</th>
+					) : null}
+					{columns.map((column, index) => {
+						const active = sort?.key === column.key;
+						const isDragging = dragKey === column.key;
+						const isActive = !showSelection && activeColumn === column.key;
+						return (
+							<th
+								key={column.key}
+								ref={(el) => {
+									thRefs.current[column.key] = el;
+								}}
+								onPointerEnter={
+									showSelection
+										? undefined
+										: () => onColumnActivate?.(column.key)
+								}
+								onPointerLeave={() => onColumnDeactivate?.()}
+								style={
+									isActive ? { boxShadow: COLUMN_ACTIVE_SHADOW } : undefined
+								}
+								aria-sort={
+									active
+										? sort?.direction === "asc"
+											? "ascending"
+											: "descending"
+										: undefined
+								}
+								data-drop={dragKey ? dropIndex === index : undefined}
+								data-dropend={
+									dragKey
+										? dropIndex === columns.length &&
+											index === columns.length - 1
+										: undefined
+								}
+								className={cn(
+									"group sticky top-0 z-20 border-border border-b bg-muted/65 p-0 font-medium text-muted-foreground text-xs",
+									"data-[drop=true]:before:absolute data-[drop=true]:before:inset-y-0 data-[drop=true]:before:left-0 data-[drop=true]:before:w-0.5 data-[drop=true]:before:bg-primary",
+									"data-[dropend=true]:after:absolute data-[dropend=true]:after:inset-y-0 data-[dropend=true]:after:right-0 data-[dropend=true]:after:w-0.5 data-[dropend=true]:after:bg-primary",
+								)}
+							>
+								{showSelection ? (
+									<span className="sr-only">{column.header}</span>
+								) : null}
+								<motion.div
+									inert={showSelection}
+									className={cn(
+										"flex h-full items-center",
+										alignFlex(column.align),
+									)}
+									style={{
+										height: Math.min(rowHeight, 44),
+										visibility: showSelection ? "hidden" : undefined,
+									}}
+									animate={
+										reduce
+											? { opacity: isDragging ? 0.5 : 1 }
+											: {
+													scale: isDragging ? 1.04 : 1,
+													opacity: isDragging ? 0.5 : 1,
+												}
+									}
+									transition={SPRING_PRESS}
+								>
+									{reorderable ? (
+										<button
+											type="button"
+											aria-label={`Reorder ${column.key} column`}
+											onPointerDown={(e) => onReorderStart(column.key, e)}
+											onPointerMove={onReorderMove}
+											onPointerUp={onReorderEnd}
+											className={cn(
+												"flex h-full w-6 cursor-grab touch-none items-center justify-center text-muted-foreground/60 transition-colors hover:text-foreground active:cursor-grabbing",
+												// The grip owns the whole press, so iOS must not open its
+												// callout out of the same one and cancel the drag.
+												TOUCH_GESTURE_CLASS,
+											)}
+										>
+											<GripVertical className="h-3.5 w-3.5" />
+										</button>
+									) : null}
+									{column.sortable ? (
+										<button
+											type="button"
+											onClick={() => onToggleSort(column.key)}
+											className={cn(
+												"flex h-full min-w-0 flex-1 select-none items-center gap-1 px-4 transition-colors hover:text-foreground",
+												alignFlex(column.align),
+												active && "text-foreground",
+											)}
+										>
+											<span className="truncate">{column.header}</span>
+											<motion.span
+												aria-hidden
+												className="inline-flex shrink-0"
+												animate={{
+													rotate:
+														active && sort?.direction === "desc" ? 180 : 0,
+													opacity: active ? 1 : 0.35,
+												}}
+												transition={
+													reduce
+														? { duration: 0 }
+														: { duration: 0.18, ease: EASE_OUT }
+												}
+											>
+												{active ? (
+													<ChevronUp className="h-3.5 w-3.5" />
+												) : (
+													<ChevronsUpDown className="h-3.5 w-3.5" />
+												)}
+											</motion.span>
+										</button>
+									) : onColumnRename ? (
+										<input
+											value={
+												typeof column.header === "string" ? column.header : ""
+											}
+											aria-label={`Rename ${column.key} column`}
+											size={1}
+											onChange={(e) =>
+												onColumnRename(column.key, e.target.value)
+											}
+											className={cn(
+												"min-w-0 flex-1 appearance-none truncate rounded-md border-0 bg-transparent px-4 font-medium text-muted-foreground outline-none transition-colors focus:bg-muted focus:text-foreground",
+												alignText(column.align),
+											)}
+										/>
+									) : (
+										<span
+											className={cn(
+												"min-w-0 flex-1 truncate px-4",
+												alignText(column.align),
+											)}
+										>
+											{column.header}
+										</span>
+									)}
+								</motion.div>
+								{resizable && !showSelection ? (
+									<button
+										type="button"
+										aria-label={`Resize ${column.key} column`}
+										tabIndex={-1}
+										onPointerDown={(e) => onResizeStart(column.key, e)}
+										onPointerMove={onResizeMove}
+										onPointerUp={onResizeEnd}
+										className={cn(
+											"absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-muted",
+											// Same for the resize drag: the handle drives it end to end.
+											TOUCH_GESTURE_CLASS,
+										)}
+									/>
+								) : null}
+							</th>
+						);
+					})}
+					<th
+						aria-hidden
+						className="sticky top-0 z-20 border-border border-b bg-muted/65"
+					/>
+				</tr>
+				{showSelection ? (
+					<tr
+						className="absolute inset-y-0 right-0 z-30"
+						style={{ left: CHECKBOX_PX }}
+					>
+						<td
+							colSpan={columns.length + 1}
+							className="block h-full bg-muted p-0"
+						>
+							<motion.div
+								onFocusCapture={() => {
+									selectionHadFocus.current = true;
+								}}
+								onBlurCapture={(event) => {
+									selectionHadFocus.current = event.currentTarget.contains(
+										event.relatedTarget,
+									);
+								}}
+								role="group"
+								aria-label="批量操作"
+								initial={{ opacity: 0, y: reduce ? 0 : 4 }}
+								animate={{ opacity: 1, y: 0 }}
+								transition={{ duration: 0.16, ease: EASE_OUT }}
+								className="flex h-full items-center gap-3 overflow-x-auto border-border border-b px-4 font-normal"
+							>
+								<span
+									role="status"
+									className="shrink-0 font-medium tabular-nums"
+								>
+									已选 {selectedCount} 项
+								</span>
+								<div className="flex items-center gap-2">
+									{selectionActions}
+								</div>
+								<button
+									type="button"
+									onClick={onClearSelection}
+									className="ml-auto shrink-0 rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+								>
+									Clear selection
+								</button>
+							</motion.div>
+						</td>
+					</tr>
+				) : null}
+			</thead>
+		</>
+	);
 }

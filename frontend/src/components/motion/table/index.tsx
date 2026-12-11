@@ -276,38 +276,38 @@ export function Table<T>({
   // Real columns + checkbox; the trailing spacer adds one more in colSpans.
   const leadColumns = columns.length + (selectable ? 1 : 0);
 
-  return (
-    <div
-      className={cn(
-        "group/scroller relative w-full overflow-hidden border border-border bg-background text-sm",
-        className,
-      )}
-    >
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ maxHeight: height }}
-      >
-        <table
-          className={cn("border-collapse", sized ? "w-max" : "w-full")}
-          style={{
-            tableLayout: "fixed",
-            minWidth: `${minTableWidth}px`,
-          }}
-        >
-          <colgroup>
-            {selectable ? <col style={{ width: CHECKBOX_WIDTH }} /> : null}
-            {orderedColumns.map((column) => {
-              const override = widths[column.key];
-              const width = override ? `${override}px` : column.width;
-              return (
-                <col key={column.key} style={width ? { width } : undefined} />
-              );
-            })}
-            {/* Empty filler owns the leftover space only once no column shares it. */}
-            <col style={fillerCollapsed ? { width: 0 } : undefined} />
-          </colgroup>
+	return (
+		<div
+			className={cn(
+				"group/scroller relative w-full overflow-hidden rounded-xl border border-border bg-background text-sm",
+				className,
+			)}
+		>
+			<div
+				ref={scrollRef}
+				onScroll={handleScroll}
+				className="overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+				style={{ maxHeight: height }}
+			>
+				<table
+					className={cn("border-collapse", sized ? "w-max" : "w-full")}
+					style={{
+						tableLayout: "fixed",
+						minWidth: `${minTableWidth}px`,
+					}}
+				>
+					<colgroup>
+						{selectable ? <col style={{ width: CHECKBOX_WIDTH }} /> : null}
+						{orderedColumns.map((column) => {
+							const override = widths[column.key];
+							const width = override ? `${override}px` : column.width;
+							return (
+								<col key={column.key} style={width ? { width } : undefined} />
+							);
+						})}
+						{/* Empty filler owns the leftover space only once no column shares it. */}
+						<col style={fillerCollapsed ? { width: 0 } : undefined} />
+					</colgroup>
 
           <TableHeader
             columns={orderedColumns}

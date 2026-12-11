@@ -16,7 +16,7 @@ export function ConditionEditor({
 			.map((x) => x.trim())
 			.filter(Boolean);
 	const inp =
-		"h-7 w-full rounded border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring";
+		"h-8 w-full rounded-lg border border-border-strong/75 bg-background px-2.5 text-sm outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25";
 
 	return (
 		<div className="max-w-lg space-y-3">

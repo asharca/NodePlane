@@ -120,7 +120,7 @@ export function DeviceAliasDrawer({
 				/>
 
 				{(target?.routerComment || target?.dhcpHostname) && (
-					<div className="rounded-lg border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
+					<div className="space-y-1 rounded-xl border border-border/70 bg-muted/40 p-3 text-muted-foreground text-xs">
 						<p className="font-medium text-foreground">路由器自动识别信息</p>
 						{target.routerComment && <p>路由器备注：{target.routerComment}</p>}
 						{target.dhcpHostname && <p>DHCP 主机名：{target.dhcpHostname}</p>}

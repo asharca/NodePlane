@@ -39,7 +39,7 @@ const UNFOLD_SPRING = {
 } as const;
 // Exits are faster than entrances: the panel folds back on a short ease.
 const UNFOLD_EXIT = { duration: 0.2, ease: EASE_OUT } as const;
-const RADIUS = 12;
+const RADIUS = 8;
 // How far the open panel sits from the trigger once it has pulled away.
 const GAP = 8;
 // The surface starts as a thin lip flush against the trigger's edge.
@@ -275,61 +275,61 @@ export function SelectTrigger({
   id,
   "aria-label": ariaLabel,
 }: SelectTriggerProps) {
-  const ctx = useSelectContext("SelectTrigger");
-  const isTop = ctx.placement === "top";
-  // The edge facing the panel flattens while the panel is attached to it and
-  // rounds back as the panel pulls away — the two pinch apart — on the same
-  // curve the panel moves on. The far edge stays rounded.
-  const nearRadius = useTransform(
-    ctx.progress,
-    [0, 0.2, 0.4, 1],
-    [RADIUS, 0, 0, RADIUS],
-  );
-  const rotate = useTransform(ctx.progress, (p) =>
-    ctx.reduce ? (ctx.open ? 180 : 0) : Math.min(1, Math.max(0, p)) * 180,
-  );
-  return (
-    <motion.button
-      type="button"
-      id={id ?? ctx.triggerId}
-      aria-label={ariaLabel}
-      disabled={ctx.disabled}
-      aria-haspopup="listbox"
-      aria-expanded={ctx.open}
-      aria-controls={ctx.listId}
-      onClick={() => ctx.setOpen(!ctx.open)}
-      onKeyDown={(event) => {
-        if (
-          !ctx.open &&
-          (event.key === "ArrowDown" || event.key === "ArrowUp")
-        ) {
-          event.preventDefault();
-          ctx.setOpen(true);
-        }
-      }}
-      style={{
-        borderTopLeftRadius: ctx.reduce || !isTop ? RADIUS : nearRadius,
-        borderTopRightRadius: ctx.reduce || !isTop ? RADIUS : nearRadius,
-        borderBottomLeftRadius: ctx.reduce || isTop ? RADIUS : nearRadius,
-        borderBottomRightRadius: ctx.reduce || isTop ? RADIUS : nearRadius,
-      }}
-      className={cn(
-        "relative z-10 flex h-9 w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap border border-border-strong/75 bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-colors",
-        "hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring/30",
-        "disabled:pointer-events-none disabled:opacity-50",
-        className,
-      )}
-    >
-      {children}
-      <motion.span
-        aria-hidden
-        style={{ rotate }}
-        className="shrink-0 text-muted-foreground"
-      >
-        <ChevronDown className="h-4 w-4" />
-      </motion.span>
-    </motion.button>
-  );
+	const ctx = useSelectContext("SelectTrigger");
+	const isTop = ctx.placement === "top";
+	// The edge facing the panel flattens while the panel is attached to it and
+	// rounds back as the panel pulls away — the two pinch apart — on the same
+	// curve the panel moves on. The far edge stays rounded.
+	const nearRadius = useTransform(
+		ctx.progress,
+		[0, 0.2, 0.4, 1],
+		[RADIUS, 0, 0, RADIUS],
+	);
+	const rotate = useTransform(ctx.progress, (p) =>
+		ctx.reduce ? (ctx.open ? 180 : 0) : Math.min(1, Math.max(0, p)) * 180,
+	);
+	return (
+		<motion.button
+			type="button"
+			id={id ?? ctx.triggerId}
+			aria-label={ariaLabel}
+			disabled={ctx.disabled}
+			aria-haspopup="listbox"
+			aria-expanded={ctx.open}
+			aria-controls={ctx.listId}
+			onClick={() => ctx.setOpen(!ctx.open)}
+			onKeyDown={(event) => {
+				if (
+					!ctx.open &&
+					(event.key === "ArrowDown" || event.key === "ArrowUp")
+				) {
+					event.preventDefault();
+					ctx.setOpen(true);
+				}
+			}}
+			style={{
+				borderTopLeftRadius: ctx.reduce || !isTop ? RADIUS : nearRadius,
+				borderTopRightRadius: ctx.reduce || !isTop ? RADIUS : nearRadius,
+				borderBottomLeftRadius: ctx.reduce || isTop ? RADIUS : nearRadius,
+				borderBottomRightRadius: ctx.reduce || isTop ? RADIUS : nearRadius,
+			}}
+			className={cn(
+				"relative z-10 flex h-9 w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap border border-border-strong/75 bg-background px-3 py-1.5 text-foreground text-sm outline-none transition-colors",
+				"hover:border-border-strong focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25",
+				"disabled:pointer-events-none disabled:opacity-50",
+				className,
+			)}
+		>
+			{children}
+			<motion.span
+				aria-hidden
+				style={{ rotate }}
+				className="shrink-0 text-muted-foreground"
+			>
+				<ChevronDown className="h-4 w-4" />
+			</motion.span>
+		</motion.button>
+	);
 }
 
 export interface SelectValueProps {
@@ -511,29 +511,29 @@ export function SelectItem({
   }, [ctx.register, value, label, disabled]);
   useLayoutEffect(() => () => ctx.unregister(value), [ctx.unregister, value]);
 
-  return (
-    <motion.div variants={ctx.reduce ? undefined : ITEM_VARIANTS}>
-      <button
-        type="button"
-        role="option"
-        aria-selected={selected}
-        disabled={disabled}
-        // One tab stop: the active option, which focus follows while open.
-        tabIndex={activeId === value ? 0 : -1}
-        data-listbox-id={value}
-        onClick={() => ctx.select(value)}
-        className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none transition-colors",
-          selected
-            ? "bg-muted text-foreground"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted",
-          "disabled:pointer-events-none disabled:opacity-50",
-          className,
-        )}
-      >
-        {children}
-        {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-      </button>
-    </motion.div>
-  );
+	return (
+		<motion.div variants={ctx.reduce ? undefined : ITEM_VARIANTS}>
+			<button
+				type="button"
+				role="option"
+				aria-selected={selected}
+				disabled={disabled}
+				// One tab stop: the active option, which focus follows while open.
+				tabIndex={activeId === value ? 0 : -1}
+				data-listbox-id={value}
+				onClick={() => ctx.select(value)}
+				className={cn(
+					"flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none transition-colors",
+					selected
+						? "bg-muted text-foreground"
+						: "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted",
+					"disabled:pointer-events-none disabled:opacity-50",
+					className,
+				)}
+			>
+				{children}
+				{selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+			</button>
+		</motion.div>
+	);
 }

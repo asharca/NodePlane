@@ -138,7 +138,7 @@ export function NodeSourceMenu({
 						placeholder={
 							"proxies:\n  - {name: ..., type: ss, server: ..., port: ...}"
 						}
-						className="mt-3 w-full resize-y rounded-md border border-border bg-background p-2 font-mono text-xs outline-none focus:border-ring"
+						className="mt-3 w-full resize-y rounded-lg border border-border-strong/75 bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground/65 hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 					/>
 					<DialogFooter>
 						<DialogClose><Button variant="outline">

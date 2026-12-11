@@ -312,7 +312,7 @@ export function NodeGroupDialog({
 									rows={5}
 									placeholder="vmess://..."
 									aria-invalid={!!nodeError}
-									className="min-h-32 w-full resize-y rounded-lg border border-input bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
+									className="min-h-32 w-full resize-y rounded-lg border border-border-strong/75 bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground/65 hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 								/>
 								<p className="text-[11px] text-muted-foreground">
 									支持粘贴 vmess、vless、ss、trojan、hysteria 或 tuic 链接。

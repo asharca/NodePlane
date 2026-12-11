@@ -343,7 +343,28 @@ function SharesPage() {
 		{
 			key: "name",
 			header: "用户",
-			width: "210px",
+			width: "190px",
+			cell: (s) => (
+				<div className="min-w-0 leading-tight">
+					<div
+						className="truncate font-medium text-foreground text-sm"
+						title={s.name}
+					>
+						{s.name}
+					</div>
+					<div
+						className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground"
+						title={s.bound_proxy_account || "未绑定账号"}
+					>
+						{s.bound_proxy_account || "—"}
+					</div>
+				</div>
+			),
+		},
+		{
+			key: "status",
+			header: "状态",
+			width: "96px",
 			cell: (s) => {
 				const expired =
 					Boolean(s.expires_at) &&
@@ -627,7 +648,7 @@ function SharesPage() {
 													aria-pressed={shareFilter === f.id}
 													onClick={() => setShareFilter(f.id)}
 													className={cn(
-														"rounded-full border px-2.5 py-1 font-medium text-xs transition-colors",
+														"rounded-lg border px-2.5 py-1 font-medium text-xs transition-colors",
 														shareFilter === f.id
 															? "border-primary/40 bg-primary/10 text-primary"
 															: "border-border text-muted-foreground hover:bg-muted",

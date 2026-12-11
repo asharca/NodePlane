@@ -267,7 +267,7 @@ export function NotifyChannelDialog({
 										aria-pressed={active}
 										onClick={() => togglePlatform(app)}
 										className={cn(
-											"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+											"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors",
 											active
 												? "border-info-line bg-info-muted text-info"
 												: "border-border text-muted-foreground hover:bg-secondary",

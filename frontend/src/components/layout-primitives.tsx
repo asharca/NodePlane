@@ -240,7 +240,7 @@ export function SearchInput({
 			classNames={{
 				...classNames,
 				root: cn("max-w-xs", rootTokens.join(" "), classNames?.root),
-				field: cn("h-9 rounded-xl", fieldTokens.join(" "), classNames?.field),
+				field: cn("h-9 rounded-lg", fieldTokens.join(" "), classNames?.field),
 				input: cn("text-sm", inputTokens.join(" "), classNames?.input),
 			}}
 		/>
@@ -273,7 +273,7 @@ export const Textarea = forwardRef<
 				id={innerId}
 				{...props}
 				className={cn(
-					"flex min-h-[80px] w-full rounded-xl border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/20 disabled:cursor-not-allowed disabled:opacity-50",
+					"flex min-h-[80px] w-full rounded-lg border border-border-strong/75 bg-background px-3 py-2 text-sm transition-colors placeholder:text-muted-foreground/65 hover:border-border-strong focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50",
 					className,
 				)}
 			/>
@@ -375,7 +375,7 @@ export function CopyButton({
 			size="icon"
 			aria-label={label}
 			onClick={copy}
-			className={cn("size-7 rounded-lg", className)}
+			className={cn("size-7 rounded-md", className)}
 		>
 			{copied ? (
 				<Check className="size-3.5 text-success" />

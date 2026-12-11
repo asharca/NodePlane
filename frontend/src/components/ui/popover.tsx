@@ -41,8 +41,9 @@ function PopoverContent({
 }) {
 	return (
 		<MorphPopoverContent
+			radius={12}
 			className={cn(
-				"w-72 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-[var(--shadow-popover)]",
+				"w-72 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-[var(--shadow-popover)]",
 				className,
 			)}
 		>

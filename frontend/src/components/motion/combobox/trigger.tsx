@@ -18,30 +18,31 @@ export interface ComboboxTriggerProps {
 export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
   const context = useComboboxContext("ComboboxTrigger");
 
-  return (
-    <div
-      ref={context.triggerRef}
-      id={context.triggerId}
-      data-state={context.open ? "open" : "closed"}
-      onPointerDown={(event) => {
-        if (context.disabled || event.target === context.inputRef.current) return;
-        event.preventDefault();
-        context.inputRef.current?.focus({ preventScroll: true });
-        context.setOpen(true);
-      }}
-      className={cn(
-        "relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-xl border border-border bg-transparent px-3 text-sm text-foreground transition-[border-color] hover:border-(--color-border-strong)",
-        "focus-within:ring-2 focus-within:ring-foreground/20",
-        context.disabled && "pointer-events-none opacity-50",
-        className,
-      )}
-    >
-      <span className="min-w-0 flex-1 text-left">{children}</span>
-      <span aria-hidden className="shrink-0 text-muted-foreground">
-        <ChevronsUpDown className="size-4" />
-      </span>
-    </div>
-  );
+	return (
+		<div
+			ref={context.triggerRef}
+			id={context.triggerId}
+			data-state={context.open ? "open" : "closed"}
+			onPointerDown={(event) => {
+				if (context.disabled || event.target === context.inputRef.current)
+					return;
+				event.preventDefault();
+				context.inputRef.current?.focus({ preventScroll: true });
+				context.setOpen(true);
+			}}
+			className={cn(
+				"relative z-20 flex h-9 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-lg border border-border-strong/75 bg-background px-3 text-foreground text-sm transition-colors hover:border-border-strong",
+				"focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-ring/25",
+				context.disabled && "pointer-events-none opacity-50",
+				className,
+			)}
+		>
+			<span className="min-w-0 flex-1 text-left">{children}</span>
+			<span aria-hidden className="shrink-0 text-muted-foreground">
+				<ChevronsUpDown className="size-4" />
+			</span>
+		</div>
+	);
 }
 
 export interface ComboboxValueProps {

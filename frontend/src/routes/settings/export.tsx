@@ -55,7 +55,7 @@ function ExportSettingsPage() {
 
 	return (
 		<div className="space-y-4">
-			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
+			<section className="rounded-xl border border-border bg-card/60 p-4 md:p-5">
 				<h2 className="font-semibold text-foreground text-sm">API 密钥</h2>
 				<p className="mt-0.5 mb-3 text-muted-foreground text-xs">
 					用于鉴权订阅导出地址。重新生成后，所有历史导出链接将立即失效。
@@ -71,7 +71,7 @@ function ExportSettingsPage() {
 					/>
 				) : (
 					<div className="flex items-center gap-2">
-						<code className="min-w-0 flex-1 truncate rounded-md border border-border bg-background px-3 py-1.5 font-mono text-foreground text-xs">
+						<code className="min-w-0 flex-1 truncate rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-foreground text-xs">
 							{apiKey || "—"}
 						</code>
 						<CopyButton text={apiKey} />
@@ -87,7 +87,7 @@ function ExportSettingsPage() {
 				)}
 			</section>
 
-			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
+			<section className="rounded-xl border border-border bg-card/60 p-4 md:p-5">
 				<h2 className="font-semibold text-foreground text-sm">
 					节点分组导出地址
 				</h2>
@@ -124,7 +124,7 @@ function ExportSettingsPage() {
 						</SelectContent>
 					</Select>
 				</div>
-				<div className="mt-3 flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
+				<div className="mt-3 flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2">
 					<code className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
 						{url}
 					</code>
@@ -132,31 +132,35 @@ function ExportSettingsPage() {
 				</div>
 			</section>
 
-			<section className="rounded-lg border border-border bg-card p-4 md:p-5">
-				<h2 className="mb-2 font-semibold text-foreground text-sm">
+			<section className="rounded-xl border border-border bg-card/60 p-4 md:p-5">
+				<h2 className="mb-3 font-semibold text-foreground text-sm">
 					请求参数说明
 				</h2>
-				<table className="w-full text-muted-foreground text-xs">
-					<tbody>
-						<tr>
-							<td className="py-1 pr-4 font-mono text-primary">token</td>
-							<td>您的 API 密钥（必填）</td>
-						</tr>
-						<tr>
-							<td className="py-1 pr-4 font-mono text-primary">target</td>
-							<td>
-								<code>clash</code>（默认）· <code>base64</code> ·{" "}
-								<code>routeros</code>
-							</td>
-						</tr>
-						<tr>
-							<td className="py-1 pr-4 font-mono text-primary">list</td>
-							<td>
-								RouterOS 地址列表名称（默认 <code>clash_servers</code>）
-							</td>
-						</tr>
-					</tbody>
-				</table>
+				<div className="overflow-hidden rounded-lg border border-border bg-background">
+					<table className="w-full text-muted-foreground text-xs">
+						<tbody className="divide-y divide-border/70">
+							<tr>
+								<td className="w-28 px-3 py-2 font-mono text-primary">token</td>
+								<td className="px-3 py-2">您的 API 密钥（必填）</td>
+							</tr>
+							<tr>
+								<td className="w-28 px-3 py-2 font-mono text-primary">
+									target
+								</td>
+								<td className="px-3 py-2">
+									<code>clash</code>（默认）· <code>base64</code> ·{" "}
+									<code>routeros</code>
+								</td>
+							</tr>
+							<tr>
+								<td className="w-28 px-3 py-2 font-mono text-primary">list</td>
+								<td className="px-3 py-2">
+									RouterOS 地址列表名称（默认 <code>clash_servers</code>）
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 			</section>
 
 			<ConfirmDialog

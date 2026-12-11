@@ -50,7 +50,7 @@ export function CheckOptionsFields({
 				<button
 					type="button"
 					onClick={aliveOnly}
-					className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-secondary"
+					className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-secondary"
 				>
 					仅测存活
 				</button>
@@ -110,7 +110,7 @@ export function CheckOptionsFields({
 								aria-pressed={active}
 								onClick={() => toggleApp(app)}
 								className={cn(
-									"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+									"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors",
 									active
 										? "border-info-line bg-info-muted text-info"
 										: "border-border text-muted-foreground hover:bg-secondary",

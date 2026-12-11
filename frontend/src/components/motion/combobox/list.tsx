@@ -135,57 +135,59 @@ export function ComboboxItem({
 
   if (!visible) return null;
 
-  return (
-    <button
-      ref={itemRef}
-      id={id}
-      type="button"
-      role="option"
-      aria-selected={selected}
-      disabled={disabled}
-      tabIndex={-1}
-      data-combobox-item=""
-      data-active={active || undefined}
-      data-selected={selected || undefined}
-      onPointerMove={() => {
-        if (!disabled) context.setActiveValue(value);
-      }}
-      onPointerDown={(event) => event.preventDefault()}
-      onClick={() => {
-        if (disabled) return;
-        onSelect?.(value);
-        context.select(value);
-      }}
-      className={cn(
-        "relative flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm outline-none transition-colors duration-150",
-        active ? "text-foreground" : "text-muted-foreground",
-        "disabled:pointer-events-none disabled:opacity-45",
-        className,
-      )}>
-      {active ? (
-        <motion.span
-          aria-hidden
-          layoutId={context.activeLayoutId}
-          className="absolute inset-0 -z-10 rounded-lg bg-muted"
-          transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-        />
-      ) : null}
-      <span className="min-w-0 flex-1">{children}</span>
-      <motion.span
-        aria-hidden
-        initial={false}
-        animate={{
-          opacity: selected ? 1 : 0,
-          transform: selected ? "scale(1)" : "scale(0.82)",
-        }}
-        transition={
-          context.reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }
-        }
-        className="grid size-5 shrink-0 place-items-center text-foreground">
-        <Check className="size-4" />
-      </motion.span>
-    </button>
-  );
+	return (
+		<button
+			ref={itemRef}
+			id={id}
+			type="button"
+			role="option"
+			aria-selected={selected}
+			disabled={disabled}
+			tabIndex={-1}
+			data-combobox-item=""
+			data-active={active || undefined}
+			data-selected={selected || undefined}
+			onPointerMove={() => {
+				if (!disabled) context.setActiveValue(value);
+			}}
+			onPointerDown={(event) => event.preventDefault()}
+			onClick={() => {
+				if (disabled) return;
+				onSelect?.(value);
+				context.select(value);
+			}}
+			className={cn(
+				"relative flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm outline-none transition-colors duration-150",
+				active ? "text-foreground" : "text-muted-foreground",
+				"disabled:pointer-events-none disabled:opacity-45",
+				className,
+			)}
+		>
+			{active ? (
+				<motion.span
+					aria-hidden
+					layoutId={context.activeLayoutId}
+					className="absolute inset-0 -z-10 rounded-md bg-muted"
+					transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
+				/>
+			) : null}
+			<span className="min-w-0 flex-1">{children}</span>
+			<motion.span
+				aria-hidden
+				initial={false}
+				animate={{
+					opacity: selected ? 1 : 0,
+					transform: selected ? "scale(1)" : "scale(0.82)",
+				}}
+				transition={
+					context.reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }
+				}
+				className="grid size-5 shrink-0 place-items-center text-foreground"
+			>
+				<Check className="size-4" />
+			</motion.span>
+		</button>
+	);
 }
 
 export interface ComboboxEmptyProps {

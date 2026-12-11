@@ -181,9 +181,10 @@ export function Tabs({
 }
 
 const listClasses: Record<Variant, string> = {
-  pill: "inline-flex items-center gap-1 rounded-full bg-card p-1",
-  underline: "inline-flex items-center gap-1 border-b border-border",
-  segment: "inline-flex items-center gap-0 rounded-lg bg-card p-0.5",
+	pill: "inline-flex items-center gap-1 rounded-lg border border-border bg-muted/60 p-1",
+	underline: "inline-flex items-center gap-1 border-b border-border",
+	segment:
+		"inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/60 p-0.5",
 };
 
 export function TabsList({
@@ -405,43 +406,93 @@ export function TabsList({
   };
   const controlClass = "absolute inset-y-0 z-20 inline-flex w-9 items-center justify-center text-foreground transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0";
   const surfaceClass = variant === "pill" ? "rounded-full bg-card" : variant === "segment" ? "rounded-lg bg-card" : "";
+		variant === "pill" || variant === "segment" ? "rounded-lg bg-muted/60" : "";
 
-  return (
-    <div ref={rootRef} className={cn("relative isolate flex w-full max-w-full min-w-0 items-center", edges.overflow && surfaceClass, wrapperClassName)}>
-      {edges.overflow && (
-        <button type="button" aria-label="向左滚动标签" aria-controls={viewportId} disabled={!edges.left} onClick={() => scroll(-1)} className={cn(controlClass, "left-0 rounded-l-full")}>
-          <ChevronLeft size={20} aria-hidden="true" />
-        </button>
-      )}
-      <motion.div
-        ref={viewportRef}
-        id={viewportId}
-        layoutScroll
-        className={cn("w-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", edges.overflow && "[border-radius:inherit]")}
-        style={edges.overflow ? {
-          maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 40px" : "black, black 0px"}, ${edges.right ? "black calc(100% - 40px), transparent" : "black 100%"})`,
-        } : undefined}
-        onFocusCapture={(event) => {
-          if (event.target instanceof HTMLElement && event.target.getAttribute("role") === "tab") reveal(event.target);
-        }}
-      >
-        <div {...props} ref={listRef} role="tablist" onKeyDown={onListKeyDown} className={cn(listClasses[variant], "w-max", tracked && "relative", className)}>
-          {children}
-        </div>
-      </motion.div>
-      {edges.overflow && edges.left && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 rounded-l-[inherit] backdrop-blur-[2px] [mask-image:linear-gradient(to_right,black,transparent)]" />
-      )}
-      {edges.overflow && edges.right && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 rounded-r-[inherit] backdrop-blur-[2px] [mask-image:linear-gradient(to_left,black,transparent)]" />
-      )}
-      {edges.overflow && (
-        <button type="button" aria-label="向右滚动标签" aria-controls={viewportId} disabled={!edges.right} onClick={() => scroll(1)} className={cn(controlClass, "right-0 rounded-r-full")}>
-          <ChevronRight size={20} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
+	return (
+		<div
+			ref={rootRef}
+			className={cn(
+				"relative isolate flex w-full min-w-0 max-w-full items-center",
+				edges.overflow && surfaceClass,
+				wrapperClassName,
+			)}
+		>
+			{edges.overflow && (
+				<button
+					type="button"
+					aria-label="向左滚动标签"
+					aria-controls={viewportId}
+					disabled={!edges.left}
+					onClick={() => scroll(-1)}
+					className={cn(controlClass, "left-0 rounded-l-lg")}
+				>
+					<ChevronLeft size={20} aria-hidden="true" />
+				</button>
+			)}
+			<motion.div
+				ref={viewportRef}
+				id={viewportId}
+				layoutScroll
+				className={cn(
+					"w-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+					edges.overflow && "[border-radius:inherit]",
+				)}
+				style={
+					edges.overflow
+						? {
+								maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 40px" : "black, black 0px"}, ${edges.right ? "black calc(100% - 40px), transparent" : "black 100%"})`,
+							}
+						: undefined
+				}
+				onFocusCapture={(event) => {
+					if (
+						event.target instanceof HTMLElement &&
+						event.target.getAttribute("role") === "tab"
+					)
+						reveal(event.target);
+				}}
+			>
+				<div
+					{...props}
+					ref={listRef}
+					role="tablist"
+					onKeyDown={onListKeyDown}
+					className={cn(
+						listClasses[variant],
+						"w-max",
+						tracked && "relative",
+						className,
+					)}
+				>
+					{children}
+				</div>
+			</motion.div>
+			{edges.overflow && edges.left && (
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 rounded-l-[inherit] backdrop-blur-[2px] [mask-image:linear-gradient(to_right,black,transparent)]"
+				/>
+			)}
+			{edges.overflow && edges.right && (
+				<span
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 rounded-r-[inherit] backdrop-blur-[2px] [mask-image:linear-gradient(to_left,black,transparent)]"
+				/>
+			)}
+			{edges.overflow && (
+				<button
+					type="button"
+					aria-label="向右滚动标签"
+					aria-controls={viewportId}
+					disabled={!edges.right}
+					onClick={() => scroll(1)}
+					className={cn(controlClass, "right-0 rounded-r-lg")}
+				>
+					<ChevronRight size={20} aria-hidden="true" />
+				</button>
+			)}
+		</div>
+	);
 }
 
 /** Space between a selected-only icon and its label, in pixels. */
@@ -565,70 +616,74 @@ export function TabsTrigger({
     );
   }
 
-  const radius = variant === "pill" ? "rounded-full" : "rounded-md";
-  // Tracked pills are placed in the list, so this wrapper must not be their
-  // containing block. Server HTML can't measure, so until the first
-  // measurement the pill fills the selected tab with CSS, like the others.
-  const tracked = icons === "selected" && placed;
+	const radius = "rounded-md";
+	// Tracked pills are placed in the list, so this wrapper must not be their
+	// containing block. Server HTML can't measure, so until the first
+	// measurement the pill fills the selected tab with CSS, like the others.
+	const tracked = icons === "selected" && placed;
 
   return (
     <div className={cn("shrink-0", !tracked && "relative")}>
       {/* Distinct keys: reused across the swap, the CSS pill's leftover
           `transform: none` would hide the tracked pill's offset until the
           next value change. */}
-      {active && tracked ? (
-        <motion.span
-          key="tracked"
-          data-tabs-indicator=""
-          style={{ ...track, borderRadius: variant === "pill" ? 9999 : 8 }}
-          className={cn("absolute top-0 left-0 bg-primary", radius, indicatorClassName)}
-        />
-      ) : active ? (
-        <motion.span
-          key="layout"
-          data-tabs-indicator=""
-          layoutId={layoutId}
-          layout
-          style={{ borderRadius: variant === "pill" ? 9999 : 8 }}
-          className={cn(
-            "absolute inset-0 bg-primary",
-            radius,
-            indicatorClassName,
-          )}
-        />
-      ) : null}
-      <button
-        // Consumer ids and wiring win, e.g. several tabs sharing one panel.
-        {...a11y}
-        {...props}
-        type="button"
-        role="tab"
-        aria-selected={active}
-        data-tabs-value={value}
-        onClick={(event) => {
-          onClick?.(event);
-          if (!event.defaultPrevented) setValue(value);
-        }}
-        className={cn(
-          "relative z-10 inline-flex items-center justify-center whitespace-nowrap bg-transparent px-3.5 py-1.5 text-sm font-medium outline-none",
-          "text-muted-foreground hover:text-foreground",
-          radius,
-          className,
-        )}
-      >
-        {content}
-        <span
-          data-tabs-label=""
-          aria-hidden="true"
-          inert
-          className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-primary-foreground [gap:inherit] [padding:inherit]"
-          style={{ clipPath: initialClip }}
-        >
-          {content}
-        </span>
-      </button>
-    </div>
-  );
+			{active && tracked ? (
+				<motion.span
+					key="tracked"
+					data-tabs-indicator=""
+					style={{ ...track, borderRadius: 6 }}
+					className={cn(
+						"absolute top-0 left-0 bg-primary",
+						radius,
+						indicatorClassName,
+					)}
+				/>
+			) : active ? (
+				<motion.span
+					key="layout"
+					data-tabs-indicator=""
+					layoutId={layoutId}
+					layout
+					style={{ borderRadius: 6 }}
+					className={cn(
+						"absolute inset-0 bg-primary",
+						radius,
+						indicatorClassName,
+					)}
+				/>
+			) : null}
+			<button
+				// Consumer ids and wiring win, e.g. several tabs sharing one panel.
+				{...a11y}
+				{...props}
+				type="button"
+				role="tab"
+				aria-selected={active}
+				data-tabs-value={value}
+				onClick={(event) => {
+					onClick?.(event);
+					if (!event.defaultPrevented) setValue(value);
+				}}
+				className={cn(
+					"relative z-10 inline-flex items-center justify-center whitespace-nowrap bg-transparent px-3.5 py-1.5 font-medium text-sm outline-none",
+					"text-muted-foreground hover:text-foreground",
+					radius,
+					className,
+				)}
+			>
+				{content}
+				<span
+					data-tabs-label=""
+					aria-hidden="true"
+					inert
+					className="pointer-events-none absolute inset-0 inline-flex items-center justify-center text-primary-foreground [gap:inherit] [padding:inherit]"
+					style={{ clipPath: initialClip }}
+				>
+					{content}
+				</span>
+			</button>
+		</div>
+	);
 }
 
 export function TabsContent({ value, children, className }: { value: string; children: ReactNode; className?: string }) {

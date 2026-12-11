@@ -525,7 +525,7 @@ const ToastItem = memo(function ToastItem({
 									type="button"
 									onClick={() => toast.action?.onClick(toast)}
 									className={cn(
-										"mt-2 inline-flex h-7 items-center gap-1.5 rounded-full bg-primary/12 px-3 font-medium text-primary text-xs transition-colors hover:bg-primary/20",
+										"mt-2 inline-flex h-7 items-center gap-1.5 rounded-lg bg-primary/12 px-3 font-medium text-primary text-xs transition-colors hover:bg-primary/20",
 										classNames?.action,
 									)}
 								>
@@ -540,7 +540,7 @@ const ToastItem = memo(function ToastItem({
 								onClick={() => onDismiss?.(toast.id)}
 								aria-label="关闭通知"
 								className={cn(
-									"inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
+									"inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
 									classNames?.close,
 								)}
 							>

@@ -143,12 +143,12 @@ export function IconPickerInput({
 					value={value}
 					onChange={(e) => onChange(e.target.value)}
 					placeholder="emoji、URL 或 icon:name"
-					className="h-7 w-36 rounded border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+					className="h-8 w-36 rounded-lg border border-border-strong/75 bg-background px-2.5 text-sm outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 				/>
 				<button
 					type="button"
 					onClick={() => setOpen((o) => !o)}
-					className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-secondary"
+					className="flex size-8 items-center justify-center rounded-lg border border-border-strong/75 text-muted-foreground transition-colors hover:border-border-strong hover:bg-secondary"
 					title="搜索 Iconify 图标"
 				>
 					<Search size={11} />
@@ -156,12 +156,12 @@ export function IconPickerInput({
 			</div>
 
 			{open && (
-				<div className="absolute top-9 left-0 z-50 w-80 rounded-lg border border-border bg-card p-3 shadow-xl">
+				<div className="absolute top-10 left-0 z-50 w-80 rounded-xl border border-border bg-popover p-3 shadow-[var(--shadow-popover)]">
 					<input
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder="搜索图标（如 netflix、youtube…）"
-						className="mb-2 h-7 w-full rounded border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+						className="mb-2 h-8 w-full rounded-lg border border-border-strong/75 bg-background px-2.5 text-sm outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 						// biome-ignore lint/a11y/noAutofocus: intentional — picker opens on button click
 						autoFocus
 					/>

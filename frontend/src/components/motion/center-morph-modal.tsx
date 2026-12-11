@@ -194,18 +194,18 @@ function getFocusableElements(root: HTMLElement | null) {
 }
 
 export function CenterMorphModalContent({
-  children,
-  ariaLabel,
-  ariaDescribedBy,
-  dismissible = true,
-  showCloseButton = true,
-  closeButtonLabel = "关闭弹窗",
-  dismissLabel,
-  initialFocus = "first-control",
-  radius = 30,
-  shadow = true,
-  className,
-  backdropClassName,
+	children,
+	ariaLabel,
+	ariaDescribedBy,
+	dismissible = true,
+	showCloseButton = true,
+	closeButtonLabel = "关闭弹窗",
+	dismissLabel,
+	initialFocus = "first-control",
+	radius = 16,
+	shadow = true,
+	className,
+	backdropClassName,
 }: CenterMorphModalContentProps) {
   const context = useCenterMorphModalContext("CenterMorphModalContent");
   const reduce = useReducedMotion() ?? false;
@@ -331,87 +331,92 @@ export function CenterMorphModalContent({
                   layer stays off the viewport edges. It never takes pointer
                   events, so it carries `inert` alone. See
                   tests/fixed-overlay-edge-sampling.test.tsx. */}
-              <div
-                inert={!isPresent}
-                className="pointer-events-none fixed inset-4 z-(--z-modal) flex items-center justify-center overflow-y-auto"
-              >
-                <div className={cn("flex w-full flex-col items-center py-8", shadow && "drop-shadow-2xl")}>
-                  <motion.div
-                    ref={panelRef}
-                    id={context.contentId}
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={ariaLabel}
-                    aria-describedby={ariaDescribedBy}
-                    tabIndex={-1}
-                    initial={
-                      reduce
-                        ? { "--modal-opacity": 0, "--modal-clip": openClip }
-                        : { "--modal-opacity": 1, "--modal-clip": foldedClip }
-                    }
-                    animate={{
-                      "--modal-opacity": 1,
-                      "--modal-clip": openClip,
-                    }}
-                    exit={
-                      reduce
-                        ? {
-                            "--modal-opacity": 0,
-                            "--modal-clip": openClip,
-                          }
-                        : {
-                            "--modal-opacity": 1,
-                            "--modal-clip": foldedClip,
-                          }
-                    }
-                    {...gate}
-                    transition={
-                      reduce
-                        ? { duration: 0.14, ease: EASE_OUT }
-                        : CENTER_UNFOLD_TRANSITION
-                    }
-                    className={cn(
-                      "pointer-events-auto relative w-full max-w-[26rem] origin-center overflow-hidden rounded-[30px] border border-border bg-popover [opacity:var(--modal-opacity)] [clip-path:var(--modal-clip)]",
-                      className,
-                    )}
-                    style={{ ...gate.style, borderRadius: radius }}
-                  >
-                    {children}
+							<div
+								inert={!isPresent}
+								className="pointer-events-none fixed inset-4 z-(--z-modal) flex items-center justify-center overflow-y-auto"
+							>
+								<div
+									className={cn(
+										"flex w-full flex-col items-center py-8",
+										shadow && "drop-shadow-2xl",
+									)}
+								>
+									<motion.div
+										ref={panelRef}
+										id={context.contentId}
+										role="dialog"
+										aria-modal="true"
+										aria-label={ariaLabel}
+										aria-describedby={ariaDescribedBy}
+										tabIndex={-1}
+										initial={
+											reduce
+												? { "--modal-opacity": 0, "--modal-clip": openClip }
+												: { "--modal-opacity": 1, "--modal-clip": foldedClip }
+										}
+										animate={{
+											"--modal-opacity": 1,
+											"--modal-clip": openClip,
+										}}
+										exit={
+											reduce
+												? {
+														"--modal-opacity": 0,
+														"--modal-clip": openClip,
+													}
+												: {
+														"--modal-opacity": 1,
+														"--modal-clip": foldedClip,
+													}
+										}
+										{...gate}
+										transition={
+											reduce
+												? { duration: 0.14, ease: EASE_OUT }
+												: CENTER_UNFOLD_TRANSITION
+										}
+										className={cn(
+											"pointer-events-auto relative w-full max-w-[26rem] origin-center overflow-hidden rounded-2xl border border-border bg-popover [clip-path:var(--modal-clip)] [opacity:var(--modal-opacity)]",
+											className,
+										)}
+										style={{ ...gate.style, borderRadius: radius }}
+									>
+										{children}
 
-                    {showCloseButton ? (
-                      <motion.button
-                        type="button"
-                        aria-label={closeButtonLabel}
-                        onClick={() => context.setOpen(false)}
-                        initial={
-                          reduce
-                            ? { "--modal-opacity": 0 }
-                            : { "--modal-opacity": 0, scale: 0.8 }
-                        }
-                        animate={{ "--modal-opacity": 1, scale: 1 }}
-                        exit={{
-                          "--modal-opacity": 0,
-                          scale: reduce ? 1 : 0.88,
-                          transition: { duration: 0.1, ease: EASE_OUT },
-                        }}
-                        transition={{
-                          delay: reduce ? 0 : 0.16,
-                          duration: reduce ? 0.12 : 0.2,
-                          ease: EASE_OUT,
-                        }}
-                        className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [opacity:var(--modal-opacity)]"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </motion.button>
-                    ) : null}
-                  </motion.div>
-                </div>
-              </div>
-            </>
-          )}
-        </PresenceGate>
-      ) : null}
-    </AnimatePresence>,
-    document.body,
-  );
+										{showCloseButton ? (
+											<motion.button
+												type="button"
+												aria-label={closeButtonLabel}
+												onClick={() => context.setOpen(false)}
+												initial={
+													reduce
+														? { "--modal-opacity": 0 }
+														: { "--modal-opacity": 0, scale: 0.8 }
+												}
+												animate={{ "--modal-opacity": 1, scale: 1 }}
+												exit={{
+													"--modal-opacity": 0,
+													scale: reduce ? 1 : 0.88,
+													transition: { duration: 0.1, ease: EASE_OUT },
+												}}
+												transition={{
+													delay: reduce ? 0 : 0.16,
+													duration: reduce ? 0.12 : 0.2,
+													ease: EASE_OUT,
+												}}
+												className="absolute top-4 right-4 inline-flex size-8 items-center justify-center rounded-lg bg-foreground/[0.05] text-muted-foreground transition-colors [opacity:var(--modal-opacity)] hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+											>
+												<X className="h-4 w-4" aria-hidden="true" />
+											</motion.button>
+										) : null}
+									</motion.div>
+								</div>
+							</div>
+						</>
+					)}
+				</PresenceGate>
+			) : null}
+		</AnimatePresence>,
+		document.body,
+	);
 }

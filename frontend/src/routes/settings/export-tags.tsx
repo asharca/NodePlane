@@ -148,7 +148,7 @@ function ExportTagsPage() {
 				</code>
 			</p>
 
-			<section className="space-y-3 rounded-lg border border-border bg-card p-4">
+			<section className="space-y-3 rounded-xl border border-border bg-card/60 p-4 md:p-5">
 				<div className="flex items-center justify-between gap-3 text-sm">
 					<span>显示识别地区</span>
 					<Switch
@@ -167,7 +167,7 @@ function ExportTagsPage() {
 				</div>
 			</section>
 
-			<section className="rounded-lg border border-border bg-card p-4">
+			<section className="rounded-xl border border-border bg-card/60 p-4 md:p-5">
 				<p className="mb-3 font-medium text-foreground text-sm">平台解锁标签</p>
 				<div className="space-y-2.5">
 					{tagKeys.map((key) => {

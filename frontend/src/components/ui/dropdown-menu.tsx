@@ -78,6 +78,53 @@ function DropdownMenuContent({
 }) {
 	const { open, setOpen, containerRef } = useContext(DropdownCtx);
 
+	const updatePosition = useCallback(() => {
+		const trigger = triggerRef.current;
+		const content = contentRef.current;
+		if (!trigger || !content) return;
+
+		const rect = trigger.getBoundingClientRect();
+		// Close if trigger scrolled completely out of the viewport.
+		if (
+			rect.bottom < 0 ||
+			rect.top > window.innerHeight ||
+			rect.right < 0 ||
+			rect.left > window.innerWidth
+		) {
+			setOpen(false);
+			return;
+		}
+
+		const menuW = content.offsetWidth;
+		const menuH = content.offsetHeight;
+		const margin = 8;
+
+		let left = align === "end" ? rect.right - menuW : rect.left;
+		left = Math.max(margin, Math.min(left, window.innerWidth - menuW - margin));
+
+		const spaceBelow = window.innerHeight - rect.bottom - margin;
+		const spaceAbove = rect.top - margin;
+		let top = rect.bottom + sideOffset;
+		if (spaceBelow < menuH && spaceAbove > spaceBelow) {
+			top = Math.max(margin, rect.top - menuH - sideOffset);
+		} else {
+			top = Math.min(
+				top,
+				Math.max(margin, window.innerHeight - menuH - margin),
+			);
+		}
+
+		setPos({ top, left, ready: true });
+	}, [align, sideOffset, triggerRef, setOpen]);
+
+	useLayoutEffect(() => {
+		if (!open) {
+			setPos((p) => (p.ready ? { ...p, ready: false } : p));
+			return;
+		}
+		updatePosition();
+	}, [open, updatePosition]);
+
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent) => {
@@ -135,7 +182,7 @@ function DropdownMenuItem({
 			data-slot="dropdown-menu-item"
 			{...props}
 			className={cn(
-				"flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
+				"flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted",
 				variant === "destructive" && "text-danger hover:text-danger",
 				inset && "pl-8",
 				className,

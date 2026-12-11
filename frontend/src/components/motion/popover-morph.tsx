@@ -296,33 +296,33 @@ function clipAt(side: Side, align: Align, radius: number, inset: number) {
 }
 
 export interface MorphPopoverContentProps {
-  children: ReactNode;
-  side?: Side;
-  align?: Align;
-  /** Gap between trigger and panel, in px. Default 8. */
-  sideOffset?: number;
-  /** Viewport clearance in px. Defaults to 8; an explicit value also caps panel width. */
-  collisionPadding?: number;
-  /** Panel corner radius, in px. Default 16. */
-  radius?: number;
-  /** Draw the surface shadow. Default true. */
-  shadow?: boolean;
-  /** Animate the reveal and dismissal. Set false for an instant panel. Default true. */
-  animated?: boolean;
-  /**
-   * Runs after the portalled surface is positioned and visible. Passing it
-   * hands focus to the caller: the panel then moves no focus on its own.
-   */
-  onOpenAutoFocus?: (content: HTMLDivElement) => void;
-  /** Override the dialog landmark, including groups that contain their own menu. */
-  role?: "dialog" | "menu" | "group";
-  /**
-   * Element to focus when the trigger opens the panel by keyboard. Defaults
-   * to the first focusable element in the panel, or the panel itself. A
-   * pointer open does not move focus. Ignored with `onOpenAutoFocus`.
-   */
-  initialFocus?: RefObject<HTMLElement | null>;
-  className?: string;
+	children: ReactNode;
+	side?: Side;
+	align?: Align;
+	/** Gap between trigger and panel, in px. Default 8. */
+	sideOffset?: number;
+	/** Viewport clearance in px. Defaults to 8; an explicit value also caps panel width. */
+	collisionPadding?: number;
+	/** Panel corner radius, in px. Default 12. */
+	radius?: number;
+	/** Draw the surface shadow. Default true. */
+	shadow?: boolean;
+	/** Animate the reveal and dismissal. Set false for an instant panel. Default true. */
+	animated?: boolean;
+	/**
+	 * Runs after the portalled surface is positioned and visible. Passing it
+	 * hands focus to the caller: the panel then moves no focus on its own.
+	 */
+	onOpenAutoFocus?: (content: HTMLDivElement) => void;
+	/** Override the dialog landmark, including groups that contain their own menu. */
+	role?: "dialog" | "menu" | "group";
+	/**
+	 * Element to focus when the trigger opens the panel by keyboard. Defaults
+	 * to the first focusable element in the panel, or the panel itself. A
+	 * pointer open does not move focus. Ignored with `onOpenAutoFocus`.
+	 */
+	initialFocus?: RefObject<HTMLElement | null>;
+	className?: string;
 }
 
 export function MorphPopoverContent(props: MorphPopoverContentProps) {
@@ -341,18 +341,18 @@ export function MorphPopoverContent(props: MorphPopoverContentProps) {
 // Measurement belongs to the mounted portal session: reopening must not start
 // an entrance at the previous session's coordinates before measuring this one.
 function MorphPopoverSurface({
-  children,
-  side = "bottom",
-  align = "end",
-  sideOffset = 8,
-  collisionPadding,
-  radius = 16,
-  shadow = true,
-  animated = true,
-  onOpenAutoFocus,
-  role = "dialog",
-  initialFocus,
-  className,
+	children,
+	side = "bottom",
+	align = "end",
+	sideOffset = 8,
+	collisionPadding,
+	radius = 12,
+	shadow = true,
+	animated = true,
+	onOpenAutoFocus,
+	role = "dialog",
+	initialFocus,
+	className,
 }: MorphPopoverContentProps) {
   const ctx = useMorphContext("MorphPopoverContent");
   const reduce = useReducedMotion() ?? false;

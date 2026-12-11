@@ -206,7 +206,7 @@ export function AddNodeDialog({
 							onChange={(e) => setContent(e.target.value)}
 							rows={5}
 							placeholder="vmess://..."
-							className="min-h-32 w-full resize-y rounded-lg border border-input bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
+							className="min-h-32 w-full resize-y rounded-lg border border-border-strong/75 bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground/65 hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 						/>
 						<p className="text-[11px] text-muted-foreground">
 							每次添加一条节点，不会覆盖现有节点。

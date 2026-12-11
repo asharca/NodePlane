@@ -117,36 +117,36 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         </label>
       ) : null}
 
-      <div
-        ref={fieldRef}
-        data-state={
-          hasError
-            ? "error"
-            : success
-              ? "success"
-              : focused
-                ? "focused"
-                : "idle"
-        }
-        className={cn(
-          "relative h-9 overflow-hidden rounded-xl border bg-background transition-colors duration-200",
-          "border-border-strong/75",
-          focused && !hasError && "border-primary/60 ring-2 ring-ring/30",
-          hasError && "border-destructive ring-2 ring-destructive/25",
-          disabled && "opacity-60",
-          classNames?.field,
-        )}
-      >
-        {leftIcon ? (
-          <span
-            className={cn(
-              "pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center text-muted-foreground [&_svg]:h-4 [&_svg]:w-4",
-              classNames?.leftIcon,
-            )}
-          >
-            {leftIcon}
-          </span>
-        ) : null}
+			<div
+				ref={fieldRef}
+				data-state={
+					hasError
+						? "error"
+						: success
+							? "success"
+							: focused
+								? "focused"
+								: "idle"
+				}
+				className={cn(
+					"relative h-9 overflow-hidden rounded-lg border bg-background transition-colors duration-200",
+					"border-border-strong/75 hover:border-border-strong",
+					focused && !hasError && "border-primary/60 ring-2 ring-ring/25",
+					hasError && "border-destructive ring-2 ring-destructive/25",
+					disabled && "opacity-60",
+					classNames?.field,
+				)}
+			>
+				{leftIcon ? (
+					<span
+						className={cn(
+							"pointer-events-none absolute top-1/2 left-3 flex -translate-y-1/2 items-center text-muted-foreground [&_svg]:h-4 [&_svg]:w-4",
+							classNames?.leftIcon,
+						)}
+					>
+						{leftIcon}
+					</span>
+				) : null}
 
         <input
           ref={ref}
@@ -180,37 +180,37 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           )}
         />
 
-        {success ? (
-          <motion.svg
-            viewBox="0 0 24 24"
-            fill="none"
-            className={cn(
-              "absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-(--color-success)",
-              classNames?.successIcon,
-            )}
-          >
-            <motion.path
-              d="M5 12.5l4.5 4.5L19 7.5"
-              stroke="currentColor"
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-            />
-          </motion.svg>
-        ) : rightSlot ? (
-          <span
-            className={cn(
-              "absolute right-1 top-1/2 flex -translate-y-1/2 items-center text-muted-foreground [&_button]:grid [&_button]:size-7 [&_button]:place-items-center [&_button]:rounded-lg [&_svg]:h-4 [&_svg]:w-4",
-              classNames?.rightIcon,
-            )}
-          >
-            {rightSlot}
-          </span>
-        ) : null}
-      </div>
+				{success ? (
+					<motion.svg
+						viewBox="0 0 24 24"
+						fill="none"
+						className={cn(
+							"absolute top-1/2 right-3.5 h-5 w-5 -translate-y-1/2 text-(--color-success)",
+							classNames?.successIcon,
+						)}
+					>
+						<motion.path
+							d="M5 12.5l4.5 4.5L19 7.5"
+							stroke="currentColor"
+							strokeWidth={2.5}
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							initial={reduce ? { pathLength: 1 } : { pathLength: 0 }}
+							animate={{ pathLength: 1 }}
+							transition={{ duration: 0.35, ease: "easeOut" }}
+						/>
+					</motion.svg>
+				) : rightSlot ? (
+					<span
+						className={cn(
+							"absolute top-1/2 right-1 flex -translate-y-1/2 items-center text-muted-foreground [&_button]:grid [&_button]:size-7 [&_button]:place-items-center [&_button]:rounded-md [&_svg]:h-4 [&_svg]:w-4",
+							classNames?.rightIcon,
+						)}
+					>
+						{rightSlot}
+					</span>
+				) : null}
+			</div>
 
       <div className={reserveErrorLine ? "min-h-4" : "contents"}>
         <AnimatePresence initial={false}>

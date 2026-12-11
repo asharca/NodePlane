@@ -286,7 +286,7 @@ export function RuleInspector({
 									setRuleKey(e.target.value.toLowerCase().replace(/\s+/g, "_"))
 								}
 								placeholder="规则标识（英文 key）"
-								className="h-6 w-32 rounded border border-border bg-background px-1.5 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
+								className="h-7 w-36 rounded-md border border-border-strong/75 bg-background px-2 font-mono text-[11px] outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 							/>
 						)}
 					</div>
@@ -366,7 +366,7 @@ export function RuleInspector({
 							<select
 								value={testNodeId}
 								onChange={(e) => setTestNodeId(e.target.value)}
-								className="h-7 max-w-[170px] rounded-lg border border-border bg-background px-2 text-muted-foreground text-xs focus:outline-none"
+								className="h-8 max-w-[180px] rounded-lg border border-border-strong/75 bg-background px-2.5 text-foreground text-xs outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 								title="选择测试所走节点"
 							>
 								<option value="">直连（不使用代理）</option>
@@ -380,7 +380,7 @@ export function RuleInspector({
 								type="button"
 								onClick={runTest}
 								disabled={testing}
-								className="flex h-7 items-center gap-1.5 rounded-lg bg-primary px-3 font-medium text-primary-foreground text-xs hover:opacity-90 disabled:opacity-50"
+								className="flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 font-medium text-primary-foreground text-xs transition-colors hover:bg-primary/90 disabled:opacity-50"
 							>
 								{testing ? (
 									<Loader2 size={11} className="animate-spin" />

@@ -13,8 +13,8 @@
 	--foreground: var(--fg);
 	--card: var(--bg-elev);
 	--muted-foreground: var(--fg-muted);
-	--border: #0b0b0b0f;
-	--border-strong: #0b0b0b1f;
+	--border: #0b0b0b14;
+	--border-strong: #0b0b0b26;
 	--accent-fg: #0b0b0b;
 	--neon: #45e059;
 	--violet: #a37aff;
@@ -42,7 +42,7 @@
 	--destructive-foreground: #ffffff;
 	--input: var(--border);
 	--ring: var(--primary);
-	--radius: 0.75rem;
+	--radius: 0.5rem;
 	/* Semantic tokens */
 	--success-muted: color-mix(in oklab, var(--success) 10%, var(--bg));
 	--success-line: color-mix(in oklab, var(--success) 30%, var(--bg));
@@ -82,8 +82,8 @@
 	--foreground: var(--fg);
 	--card: var(--bg-elev);
 	--muted-foreground: var(--fg-muted);
-	--border: #ffffff0d;
-	--border-strong: #ffffff1a;
+	--border: #ffffff12;
+	--border-strong: #ffffff24;
 	--accent: #00dadb;
 	--accent-fg: #151515;
 	--success-foreground: #6ad895;
@@ -175,10 +175,11 @@
 	--font-mono: ui-monospace, monospace;
 	--font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
 
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) + 4px);
+	--radius-sm: 0.25rem;
+	--radius-md: 0.375rem;
+	--radius-lg: 0.5rem;
+	--radius-xl: 0.75rem;
+	--radius-2xl: 1rem;
 }
 
 @theme {
@@ -368,19 +369,22 @@
 		font-size: 0.8125rem;
 	}
 	.surface-table th {
-		padding: 0.85rem 1rem;
-		background: var(--card);
+		padding: 0.625rem 0.875rem;
+		background: color-mix(in oklab, var(--muted) 65%, var(--background));
+		border-bottom: 1px solid var(--border);
 		color: var(--muted-foreground);
-		font-size: 0.6875rem;
+		font-size: 0.75rem;
 		font-weight: 500;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		white-space: nowrap;
 	}
 	.surface-table td {
-		padding: 1rem;
+		padding: 0.75rem 0.875rem;
 		border-top: 1px solid var(--border);
 	}
+	.surface-table tbody tr:first-child td {
+		border-top: 0;
+	}
 	.surface-table tbody tr:hover {
-		background: color-mix(in srgb, var(--muted) 35%, transparent);
+		background: color-mix(in srgb, var(--muted) 40%, transparent);
 	}
 }

@@ -496,13 +496,13 @@ export function PortalScreen() {
 												<div className="flex flex-wrap items-center gap-2">
 													{!isOverseaActive &&
 														allowedToggleOptions.length > 0 && (
-															<div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
+															<div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
 																{allowedToggleOptions.map((opt) => (
 																	<button
 																		key={opt.value}
 																		type="button"
 																		onClick={() => setToggleDuration(opt.value)}
-																		className={`rounded-lg px-2.5 py-1 font-medium text-xs transition-colors ${
+																		className={`rounded-md px-2.5 py-1 font-medium text-xs transition-colors ${
 																			toggleDuration === opt.value
 																				? "bg-primary text-primary-foreground"
 																				: "text-muted-foreground hover:text-foreground"
@@ -566,13 +566,13 @@ export function PortalScreen() {
 												<div className="flex flex-wrap items-center gap-2">
 													{!isZunyiActive &&
 														allowedToggleOptions.length > 0 && (
-															<div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
+															<div className="flex items-center gap-1 rounded-lg border border-border bg-background p-1">
 																{allowedToggleOptions.map((opt) => (
 																	<button
 																		key={opt.value}
 																		type="button"
 																		onClick={() => setToggleDuration(opt.value)}
-																		className={`rounded-lg px-2.5 py-1 font-medium text-xs transition-colors ${
+																		className={`rounded-md px-2.5 py-1 font-medium text-xs transition-colors ${
 																			toggleDuration === opt.value
 																				? "bg-primary text-primary-foreground"
 																				: "text-muted-foreground hover:text-foreground"
@@ -900,7 +900,7 @@ export function PortalScreen() {
 															key={preset}
 															type="button"
 															onClick={() => setReason(preset)}
-															className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+															className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
 														>
 															{preset}
 														</button>

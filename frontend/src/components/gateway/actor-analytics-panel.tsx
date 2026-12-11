@@ -128,8 +128,8 @@ const CATEGORY_STYLE: Record<string, CategoryStyle> = {
 		tag: "border-yellow-500/30 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
 	},
 	基础设施: {
-		bar: "bg-slate-400 dark:bg-slate-500",
-		dot: "bg-slate-400 dark:bg-slate-500",
+		bar: "bg-muted-foreground/50",
+		dot: "bg-muted-foreground/50",
 		tag: "border-border bg-muted/70 text-muted-foreground",
 	},
 	国内直连: {
@@ -1692,10 +1692,10 @@ function TopSitesSection({
 						)}
 					</div>
 				) : (
-					<div className="overflow-x-auto rounded-xl border border-border">
+					<div className="overflow-x-auto rounded-xl border border-border bg-background">
 						<table className="w-full text-xs">
 							<thead>
-								<tr className="border-border border-b bg-muted/40 text-left text-[11px] text-muted-foreground">
+								<tr className="border-border border-b bg-muted/50 text-left text-muted-foreground text-xs">
 									<th className="px-3 py-2 font-medium">域名</th>
 									<th className="px-3 py-2 font-medium">品牌</th>
 									<th className="px-3 py-2 font-medium">分类</th>
@@ -1707,11 +1707,18 @@ function TopSitesSection({
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-border/80">
-								{visibleFlat.map((s) => (
-									<tr key={s.host} className="hover:bg-muted/25">
-										<td
-											className="max-w-[220px] truncate px-3 py-2 font-mono"
-											title={s.host}
+								{visibleFlat.map((s) => {
+									const route = inferSiteRoute(s);
+									const domB =
+										s.domestic_bytes ??
+										(route === "domestic" ? s.total_bytes : 0);
+									const overB =
+										s.overseas_bytes ??
+										(route === "overseas" ? s.total_bytes : 0);
+									return (
+										<tr
+											key={s.host}
+											className="transition-colors hover:bg-muted/35"
 										>
 											{s.host}
 										</td>

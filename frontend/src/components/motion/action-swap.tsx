@@ -149,17 +149,19 @@ const ICON_VARIANTS: Record<CoreAnimation, Variants> = {
 };
 
 const VARIANT_CLASS: Record<ActionSwapButtonVariant, string> = {
-  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-  secondary: "border border-border bg-card text-foreground hover:border-border",
-  outline: "border border-border bg-transparent text-foreground hover:bg-muted/60",
-  ghost: "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+	primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+	secondary:
+		"border border-border-strong/75 bg-card text-foreground hover:border-border-strong hover:bg-muted/60",
+	outline:
+		"border border-border-strong/75 bg-background text-foreground hover:border-border-strong hover:bg-muted/50",
+	ghost: "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
 };
 
 const SIZE_CLASS: Record<ActionSwapButtonSize, string> = {
-  sm: "h-8 gap-1.5 rounded-full px-3 text-xs",
-  md: "h-10 gap-2 rounded-full px-4 text-sm",
-  lg: "h-12 gap-2.5 rounded-full px-5 text-base",
-  icon: "h-10 w-10 rounded-full",
+	sm: "h-8 gap-1.5 rounded-lg px-3 text-xs",
+	md: "h-9 gap-2 rounded-lg px-3.5 text-sm",
+	lg: "h-10 gap-2 rounded-lg px-4 text-sm",
+	icon: "size-9 rounded-lg",
 };
 
 export function ActionSwapText({

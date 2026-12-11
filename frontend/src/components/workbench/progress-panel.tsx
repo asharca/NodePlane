@@ -70,7 +70,7 @@ export function ProgressPanel({
 			: "";
 
 	return (
-		<div className="space-y-2.5 rounded-lg border border-info-line bg-info-muted/30 p-4">
+		<div className="space-y-2.5 rounded-xl border border-info-line bg-info-muted/30 p-4">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				{reconnecting ? (
 					<WifiOff size={14} className="text-warning" />

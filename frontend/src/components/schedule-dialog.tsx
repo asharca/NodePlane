@@ -145,8 +145,8 @@ export function ScheduleDialog({
 									onClick={() => setCron(p.expr)}
 									className={
 										cron === p.expr
-											? "rounded-full border border-info-line bg-info-muted px-3 py-1 font-medium text-info text-xs"
-											: "rounded-full border border-border px-3 py-1 text-muted-foreground text-xs hover:bg-secondary"
+											? "rounded-lg border border-info-line bg-info-muted px-2.5 py-1 font-medium text-info text-xs transition-colors"
+											: "rounded-lg border border-border px-2.5 py-1 text-muted-foreground text-xs transition-colors hover:bg-secondary"
 									}
 								>
 									{p.label}

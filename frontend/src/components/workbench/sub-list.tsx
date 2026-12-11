@@ -85,7 +85,7 @@ export function SubList({
 				/>
 				<fieldset
 					aria-label="筛选节点分组"
-					className="flex gap-1 rounded-xl border border-border/60 bg-muted/60 p-1"
+					className="flex gap-1 rounded-lg border border-border bg-muted/60 p-1"
 				>
 					{filters.map(({ id, label }) => {
 						const active = filter === id;
@@ -96,7 +96,7 @@ export function SubList({
 								aria-pressed={active}
 								onClick={() => setFilter(id)}
 								className={cn(
-									"relative min-h-8 min-w-0 flex-1 rounded-lg px-2 font-medium text-xs transition-colors",
+									"relative min-h-7 min-w-0 flex-1 rounded-md px-2 font-medium text-xs transition-colors",
 									active
 										? "text-foreground"
 										: "text-muted-foreground hover:text-foreground",
@@ -107,7 +107,7 @@ export function SubList({
 										layoutId="sublist-filter-pill"
 										transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
 										aria-hidden="true"
-										className="absolute inset-0 rounded-lg bg-background shadow-xs"
+										className="absolute inset-0 rounded-md bg-background shadow-xs"
 									/>
 								) : null}
 								<span className="relative z-10">{label}</span>

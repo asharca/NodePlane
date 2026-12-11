@@ -46,7 +46,7 @@ function SettingsLayout() {
 				<div className="grid min-w-0 items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
 					<nav
 						aria-label="设置分类"
-						className="scrollbar-hide flex gap-1 overflow-x-auto rounded-2xl bg-muted/50 p-1.5 lg:sticky lg:top-4 lg:flex-col lg:p-2"
+						className="scrollbar-hide flex gap-1 overflow-x-auto rounded-xl border border-border/60 bg-muted/50 p-1.5 lg:sticky lg:top-4 lg:flex-col lg:p-2"
 					>
 						{TABS.map(({ to, label, icon: Icon }) => {
 							const active = pathname === to;
@@ -56,7 +56,7 @@ function SettingsLayout() {
 									to={to}
 									aria-current={active ? "page" : undefined}
 									className={cn(
-										"relative flex min-h-10 shrink-0 items-center gap-2.5 rounded-xl px-3 font-medium text-sm transition-colors",
+										"relative flex min-h-9 shrink-0 items-center gap-2.5 rounded-lg px-3 font-medium text-sm transition-colors",
 										active
 											? "text-foreground"
 											: "text-muted-foreground hover:bg-background/60 hover:text-foreground",
@@ -67,7 +67,7 @@ function SettingsLayout() {
 											layoutId="settings-tab-indicator"
 											transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
 											aria-hidden="true"
-											className="absolute inset-0 rounded-xl bg-background shadow-xs"
+											className="absolute inset-0 rounded-lg bg-background shadow-xs"
 										/>
 									) : null}
 									<Icon aria-hidden="true" className="relative z-10 size-4" />

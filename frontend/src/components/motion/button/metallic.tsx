@@ -46,35 +46,35 @@ export const MetallicButton = forwardRef<
   const still = paused || Boolean(reduce);
   const [hovered, setHovered] = useState(false);
 
-  return (
-    <Button
-      ref={ref}
-      variant="ghost"
-      size={size}
-      onHoverStart={(event, info) => {
-        setHovered(true);
-        onHoverStart?.(event, info);
-      }}
-      onHoverEnd={(event, info) => {
-        setHovered(false);
-        onHoverEnd?.(event, info);
-      }}
-      className={cn(
-        "group relative isolate overflow-hidden border-0 bg-transparent text-foreground",
-        "hover:bg-transparent hover:text-foreground",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        "shadow-[0_8px_22px_rgba(0,0,0,0.16)]",
-        size === "icon" && "rounded-full",
-        className,
-      )}
-      {...rest}
-    >
-      <motion.span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-[-18%] z-0 w-[136%] rounded-[inherit] bg-[linear-gradient(105deg,#111_0%,#737373_14%,#fafafa_26%,#525252_38%,#0a0a0a_50%,#a3a3a3_64%,#fff_75%,#404040_87%,#111_100%)]"
-        animate={still ? undefined : { x: ["0%", "13%", "0%"] }}
-        transition={still ? undefined : SILVER_DRIFT}
-      />
+	return (
+		<Button
+			ref={ref}
+			variant="ghost"
+			size={size}
+			onHoverStart={(event, info) => {
+				setHovered(true);
+				onHoverStart?.(event, info);
+			}}
+			onHoverEnd={(event, info) => {
+				setHovered(false);
+				onHoverEnd?.(event, info);
+			}}
+			className={cn(
+				"group relative isolate overflow-hidden border-0 bg-transparent text-foreground",
+				"hover:bg-transparent hover:text-foreground",
+				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+				"shadow-[0_8px_22px_rgba(0,0,0,0.16)]",
+				size === "icon" && "rounded-lg",
+				className,
+			)}
+			{...rest}
+		>
+			<motion.span
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-y-0 left-[-18%] z-0 w-[136%] rounded-[inherit] bg-[linear-gradient(105deg,#111_0%,#737373_14%,#fafafa_26%,#525252_38%,#0a0a0a_50%,#a3a3a3_64%,#fff_75%,#404040_87%,#111_100%)]"
+				animate={still ? undefined : { x: ["0%", "13%", "0%"] }}
+				transition={still ? undefined : SILVER_DRIFT}
+			/>
 
       <motion.span
         aria-hidden="true"

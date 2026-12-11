@@ -174,13 +174,13 @@ export function RuleListPane({
 	return (
 		<div className="flex h-full w-full flex-col">
 			<div className="flex items-center gap-2 border-border border-b p-2.5">
-				<div className="flex flex-1 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5">
+				<div className="flex h-8 flex-1 items-center gap-1.5 rounded-lg border border-border-strong/75 bg-background px-2.5 transition-colors focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-ring/25 hover:border-border-strong">
 					<Search size={13} className="text-muted-foreground" />
 					<input
 						value={q}
 						onChange={(e) => setQ(e.target.value)}
 						placeholder="搜索规则…"
-						className="h-7 w-full bg-transparent text-sm focus:outline-none"
+						className="h-full w-full bg-transparent text-sm focus:outline-none"
 					/>
 				</div>
 				<button

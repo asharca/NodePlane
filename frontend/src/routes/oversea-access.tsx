@@ -674,7 +674,7 @@ export function OverseaAccessScreen() {
 																			[r.id]: e.target.value,
 																		}))
 																	}
-																	className="h-8 w-44 rounded-lg border border-border-strong/75 bg-background px-2.5 text-xs outline-none focus:border-primary/60 focus:ring-2 focus:ring-ring/30"
+																	className="h-8 w-44 rounded-lg border border-border-strong/75 bg-background px-2.5 text-xs outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 																/>
 															</div>
 															<div className="flex items-center gap-2">
@@ -716,10 +716,10 @@ export function OverseaAccessScreen() {
 										<h3 className="mb-2 font-semibold text-muted-foreground text-xs">
 											近期已处理申请
 										</h3>
-										<div className="overflow-x-auto rounded-xl border border-border">
+										<div className="overflow-x-auto rounded-xl border border-border bg-background">
 											<table className="w-full text-xs">
 												<thead>
-													<tr className="border-border border-b bg-muted/20 text-left text-muted-foreground">
+													<tr className="border-border border-b bg-muted/50 text-left text-muted-foreground">
 														<th className="px-3 py-2 font-medium">申请人</th>
 														<th className="px-3 py-2 font-medium">设备 IP</th>
 														<th className="px-3 py-2 font-medium">站点</th>
@@ -835,10 +835,10 @@ export function OverseaAccessScreen() {
 											}
 										/>
 									) : (
-										<div className="overflow-x-auto rounded-xl border border-border">
+										<div className="overflow-x-auto rounded-xl border border-border bg-background">
 											<table className="w-full min-w-[820px] text-xs">
 												<thead>
-													<tr className="border-border border-b bg-muted/20 text-left text-muted-foreground">
+													<tr className="border-border border-b bg-muted/50 text-left text-muted-foreground">
 														<th className="whitespace-nowrap px-3 py-2.5 font-medium">
 															归属人
 														</th>
@@ -1029,10 +1029,10 @@ export function OverseaAccessScreen() {
 								description="审批、开关切换与 ROS 同步操作都会自动记录在此。"
 							/>
 						) : (
-							<div className="overflow-x-auto rounded-xl border border-border">
+							<div className="overflow-x-auto rounded-xl border border-border bg-background">
 								<table className="w-full text-xs">
 									<thead>
-										<tr className="border-border border-b bg-muted/20 text-left text-muted-foreground">
+										<tr className="border-border border-b bg-muted/50 text-left text-muted-foreground">
 											<th className="px-3 py-2 font-medium">时间</th>
 											<th className="px-3 py-2 font-medium">操作者</th>
 											<th className="px-3 py-2 font-medium">动作</th>
@@ -1143,6 +1143,21 @@ export function OverseaAccessScreen() {
 									checked={grantEnabled}
 									onCheckedChange={setGrantEnabled}
 								/>
+								<div className="flex flex-wrap items-center gap-1.5">
+									<span className="text-[11px] text-muted-foreground">
+										常用用途：
+									</span>
+									{QUICK_APPLY_REASONS.map((preset) => (
+										<button
+											key={preset}
+											type="button"
+											onClick={() => setApplyReason(preset)}
+											className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+										>
+											{preset}
+										</button>
+									))}
+								</div>
 							</div>
 							<Input
 								label="授权说明（可选）"

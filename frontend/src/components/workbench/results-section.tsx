@@ -55,7 +55,7 @@ function Chip({
 			title={title}
 			onClick={onClick}
 			className={cn(
-				"inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs tabular-nums transition-colors",
+				"inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs tabular-nums transition-colors",
 				active
 					? "border-primary/40 bg-primary/10 text-foreground ring-1 ring-primary/20"
 					: "border-border bg-card text-foreground/85 hover:border-border-strong hover:bg-muted/60",
@@ -252,10 +252,10 @@ export function ResultsSection({
 					aria-pressed={aliveOnly}
 					onClick={() => setAliveOnly((v) => !v)}
 					className={cn(
-						"rounded-full border px-3 py-1 font-medium text-xs transition-colors",
+						"inline-flex h-8 items-center rounded-lg border px-3 font-medium text-xs transition-colors",
 						aliveOnly
 							? "border-info-line bg-info-muted text-info"
-							: "border-border text-muted-foreground hover:bg-secondary",
+							: "border-border-strong/75 bg-background text-muted-foreground hover:border-border-strong hover:bg-muted/50",
 					)}
 				>
 					仅看可用
@@ -265,10 +265,10 @@ export function ResultsSection({
 						<button
 							type="button"
 							className={cn(
-								"inline-flex items-center gap-1 rounded-full border px-3 py-1 font-medium text-xs outline-none transition-colors",
+								"inline-flex h-8 items-center gap-1 rounded-lg border px-3 font-medium text-xs outline-none transition-colors",
 								platforms.length > 0
 									? "border-info-line bg-info-muted text-info"
-									: "border-border text-muted-foreground hover:bg-secondary",
+									: "border-border-strong/75 bg-background text-muted-foreground hover:border-border-strong hover:bg-muted/50",
 							)}
 						>
 							解锁筛选{platforms.length > 0 ? ` (${platforms.length})` : ""}
@@ -298,7 +298,7 @@ export function ResultsSection({
 									aria-pressed={platforms.includes(key)}
 									onClick={() => togglePlatform(key)}
 									className={cn(
-										"rounded-full border px-2.5 py-1 text-xs transition-colors",
+										"rounded-lg border px-2.5 py-1 text-xs transition-colors",
 										platforms.includes(key)
 											? "border-info-line bg-info-muted text-info"
 											: "border-border text-muted-foreground hover:bg-secondary",
@@ -315,7 +315,7 @@ export function ResultsSection({
 					<button
 						type="button"
 						onClick={resetFilters}
-						className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-secondary hover:text-foreground"
+						className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-muted-foreground text-xs transition-colors hover:bg-muted/60 hover:text-foreground"
 					>
 						<RotateCcw className="size-3" />
 						重置

@@ -100,7 +100,7 @@ export function IconPickerPopover({
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
 					placeholder="搜索 20 万+ 图标…"
-					className="mb-2 h-8 w-full rounded-md border border-border bg-background px-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+					className="mb-2 h-8 w-full rounded-lg border border-border-strong/75 bg-background px-2.5 text-sm outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 				/>
 				<div className="mb-2 flex flex-wrap gap-1.5">
 					{QUICK.map((s) => (
@@ -156,8 +156,7 @@ export function IconPickerPopover({
 					onChange={(e) => onChange(e.target.value)}
 					placeholder="emoji · simple-icons:netflix · https://… · data:…"
 					className={cn(
-						"mt-2 h-8 w-full rounded-md border border-border bg-background px-2.5 font-mono text-xs",
-						"focus:outline-none focus:ring-1 focus:ring-ring",
+						"mt-2 h-8 w-full rounded-lg border border-border-strong/75 bg-background px-2.5 font-mono text-xs outline-none transition-colors hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25",
 					)}
 				/>
 			</PopoverContent>

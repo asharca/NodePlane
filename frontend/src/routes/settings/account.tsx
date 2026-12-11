@@ -46,7 +46,7 @@ function Section({
 	children: React.ReactNode;
 }) {
 	return (
-		<section className="rounded-lg border border-border bg-card p-4 md:p-5">
+		<section className="rounded-xl border border-border bg-card/60 p-4 md:p-5">
 			<h2 className="font-semibold text-foreground text-sm">{title}</h2>
 			<p className="mt-0.5 mb-4 text-muted-foreground text-xs">{description}</p>
 			<div className="space-y-3">{children}</div>

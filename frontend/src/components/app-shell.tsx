@@ -94,7 +94,7 @@ function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
 		<div className="space-y-1.5">
 			<a
 				href="/docs/"
-				className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
+				className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
 			>
 				<span className="truncate">使用文档</span>
 				<BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
@@ -411,7 +411,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 								type="button"
 								onClick={() => setPaletteOpen(true)}
 								aria-label="打开指令面板"
-								className="inline-flex h-8 items-center gap-2 rounded-xl border border-border bg-muted/50 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:h-9 sm:w-52 sm:justify-between sm:px-3"
+								className="inline-flex h-8 items-center gap-2 rounded-lg border border-border-strong/75 bg-muted/50 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:h-9 sm:w-52 sm:justify-between sm:px-3"
 							>
 								<span className="inline-flex items-center gap-1.5 truncate">
 									<Search className="size-3.5 shrink-0" />
@@ -430,7 +430,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 							<DropdownMenu>
 								<DropdownMenuTrigger
 									aria-label="账号菜单"
-									className="grid size-9 place-items-center rounded-xl border border-border bg-muted/60 font-semibold text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+									className="grid size-9 place-items-center rounded-lg border border-border-strong/75 bg-muted/60 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25"
 								>
 									{me ? (
 										username.slice(0, 1).toUpperCase()

@@ -755,38 +755,52 @@ function TrafficPage() {
 					}
 				/>
 
-				{activeFilterEntries.length > 0 && (
-					<Alert variant="info" className="mb-5">
-						<AlertIcon>
-							<Filter className="size-4" />
-						</AlertIcon>
-						<AlertContent>
-							<AlertTitle>当前下钻筛选</AlertTitle>
-							<AlertDescription className="mt-1.5 flex flex-wrap items-center gap-2">
-								{activeFilterEntries.map(([key, label, val]) => (
-									<Badge key={key} tone="info" className="gap-1">
-										{label}: {val}
-										<button
-											type="button"
-											aria-label={`移除 ${label} 筛选`}
-											onClick={() =>
-												setFilters((prev) => ({ ...prev, [key]: "" }))
-											}
-											className="ml-1 rounded hover:bg-muted"
-										>
-											<X className="size-3" />
-										</button>
-									</Badge>
-								))}
-							</AlertDescription>
-							<AlertAction>
-								<Button size="sm" variant="outline" onClick={resetAllFilters}>
-									重置筛选
-								</Button>
-							</AlertAction>
-						</AlertContent>
-					</Alert>
-				)}
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<div
+						role="tablist"
+						aria-label="流量工作台视图"
+						className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/60 p-1"
+					>
+						{(
+							[
+								{
+									id: "overview",
+									label: "流量总览",
+									icon: <BarChart3 className="size-3.5" />,
+								},
+								{
+									id: "actors",
+									label: "按人画像",
+									icon: <Users className="size-3.5" />,
+								},
+								{
+									id: "live",
+									label: "实时动态",
+									icon: <Radio className="size-3.5" />,
+								},
+							] as const
+						).map((t) => {
+							const active = activeView === t.id;
+							return (
+								<button
+									key={t.id}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									onClick={() => setActiveView(t.id)}
+									className={cn(
+										"inline-flex items-center gap-1.5 rounded-md px-3 py-1 font-medium text-xs transition-colors",
+										active
+											? "bg-background text-foreground shadow-xs"
+											: "text-muted-foreground hover:text-foreground",
+									)}
+								>
+									{t.icon}
+									{t.label}
+								</button>
+							);
+						})}
+					</div>
 
 				<div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 					<Card size="compact" className="gap-1.5 p-4">

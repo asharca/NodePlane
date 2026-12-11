@@ -364,14 +364,14 @@ export function ShareEditorDrawer({
 					</div>
 
 					{assignMode === "none" ? (
-						<div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-muted-foreground text-xs">
+						<div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-muted-foreground text-xs">
 							当前仅保留该用户原有的 Celerity 遵义 Hysteria2 入口，不会下发任何
 							NodePlane
 							海外节点。如需分配节点，请切换到「勾选具体节点」或「按订阅/地区」。
 						</div>
 					) : assignMode === "rules" ? (
 						<div className="space-y-3 pt-1">
-							<div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs">
+							<div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 px-3 py-2 text-xs">
 								<div>
 									<p className="font-medium text-foreground">
 										允许下发全部可用海外节点
