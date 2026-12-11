@@ -1280,7 +1280,7 @@ function ProxyGroupCard({
 				</CardAction>
 			</CardHeader>
 
-			<CardContent className="subtle-scroll grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto bg-background/40 p-3 sm:grid-cols-2">
+			<CardContent className="subtle-scroll grid max-h-72 grid-cols-1 items-stretch gap-1.5 overflow-y-auto bg-background/40 p-3 sm:grid-cols-2">
 				{group.candidates.map((item) => {
 					const active = group.now === item.name;
 					const blocked = Boolean(item.blocked_reason);
@@ -1291,12 +1291,11 @@ function ProxyGroupCard({
 						item.unlocked_platforms.length - 3,
 					);
 					const hasMeta =
-						item.is_residential ||
 						item.speed_kbps > 0 ||
 						item.unlocked_platforms.length > 0 ||
 						blocked;
 
-					const tileClassName = `group relative flex w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+					const tileClassName = `group relative flex h-full w-full flex-col justify-center gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
 						active
 							? "border-primary/60 bg-primary/[0.07] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_18%,transparent)]"
 							: blocked
@@ -1308,7 +1307,7 @@ function ProxyGroupCard({
 
 					const inner = (
 						<>
-							<div className="flex items-center justify-between gap-2">
+							<div className="flex w-full items-center justify-between gap-2">
 								<div className="flex min-w-0 items-center gap-1.5">
 									{switching ? (
 										<Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
@@ -1330,6 +1329,11 @@ function ProxyGroupCard({
 									>
 										{item.name}
 									</span>
+									{item.is_residential && (
+										<span className="shrink-0 rounded bg-info-muted px-1 py-0.5 font-medium text-[10px] leading-none text-info">
+											住宅
+										</span>
+									)}
 								</div>
 								<span
 									className={`shrink-0 font-mono text-[11px] tabular-nums ${delayTextClass(
@@ -1347,11 +1351,6 @@ function ProxyGroupCard({
 
 							{hasMeta && (
 								<div className="flex flex-wrap items-center gap-1 pl-3 text-[10px] text-muted-foreground">
-									{item.is_residential && (
-										<span className="rounded bg-info-muted px-1 py-0.5 font-medium text-info">
-											住宅
-										</span>
-									)}
 									{item.speed_kbps > 0 && (
 										<span className="tabular-nums">
 											{formatSpeed(item.speed_kbps)}
@@ -1397,13 +1396,13 @@ function ProxyGroupCard({
 						<div className={tileClassName}>{inner}</div>
 					);
 
-					return blocked && item.blocked_reason ? (
-						<Tooltip key={item.name} content={item.blocked_reason}>
-							{tile}
-						</Tooltip>
-					) : (
-						<div key={item.name} className="min-w-0">
-							{tile}
+					return (
+						<div key={item.name} className="flex min-w-0">
+							{blocked && item.blocked_reason ? (
+								<Tooltip content={item.blocked_reason}>{tile}</Tooltip>
+							) : (
+								tile
+							)}
 						</div>
 					);
 				})}

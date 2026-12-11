@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
 	BookOpen,
+	ChevronsUpDown,
 	ExternalLink,
 	LogOut,
 	Menu,
@@ -53,12 +54,84 @@ function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
 
 	if (compact) {
 		return (
+			<div className="flex justify-center">
+				<button
+					type="button"
+					onClick={onOpen}
+					title={`搜索或执行指令 (${modKey}+K)`}
+					aria-label="打开指令面板"
+					className="grid size-9 place-items-center rounded-lg border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
+				>
+					<Search className="size-4" />
+				</button>
+			</div>
+		);
+	}
+
+	return (
+		<button
+			type="button"
+			onClick={onOpen}
+			aria-label="打开指令面板"
+			className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/70 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
+		>
+			<span className="inline-flex min-w-0 items-center gap-1.5">
+				<Search className="size-3.5 shrink-0" />
+				<span className="truncate">搜索指令…</span>
+			</span>
+			<span className="inline-flex shrink-0 items-center gap-0.5">
+				<Kbd>{modKey}</Kbd>
+				<Kbd>K</Kbd>
+			</span>
+		</button>
+	);
+}
+
+function SidebarFooterTools({
+	username,
+	hasUser,
+	onNavigatePortal,
+	onNavigateAccount,
+	onLogout,
+}: {
+	username: string;
+	hasUser: boolean;
+	onNavigatePortal: () => void;
+	onNavigateAccount: () => void;
+	onLogout: () => void;
+}) {
+	const { open, isMobile } = useAnimatedSidebar();
+	const compact = !open && !isMobile;
+
+	const accountMenuContent = (
+		<DropdownMenuContent align="start" className="w-56 rounded-xl p-1.5">
+			<div className="mb-1 border-border border-b px-2 py-2.5">
+				<p className="text-muted-foreground text-xs">当前登录 · 管理员</p>
+				<p className="mt-1 truncate font-medium text-sm">{username}</p>
+			</div>
+			<DropdownMenuItem onClick={onNavigatePortal}>
+				<Globe className="size-4" />
+				自助访问门户
+			</DropdownMenuItem>
+			<DropdownMenuItem onClick={onNavigateAccount}>
+				<Settings2 className="size-4" />
+				账号设置
+			</DropdownMenuItem>
+			<DropdownMenuItem onClick={onLogout}>
+				<LogOut className="size-4" />
+				退出登录
+			</DropdownMenuItem>
+		</DropdownMenuContent>
+	);
+
+	if (compact) {
+		return (
 			<div className="flex flex-col items-center gap-1.5">
 				<a
 					href="/docs/"
 					title="使用文档"
 					aria-label="使用文档"
-					className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+					className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
 				>
 					<BookOpen className="size-4" />
 				</a>
@@ -70,33 +143,80 @@ function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
 						title="Celerity 面板"
 						aria-label="Celerity 面板"
 						className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+				<ThemeToggle
+					variant="rectangle"
+					className="size-9 rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
+					iconClassName="size-4"
+				/>
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						aria-label="账号菜单"
+						title={username}
+						className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-background focus-visible:ring-2 focus-visible:ring-ring/25"
 					>
 						<ExternalLink className="size-4" />
 					</a>
 				)}
+						{hasUser ? (
+							username.slice(0, 1).toUpperCase()
+						) : (
+							<UserRound className="size-4" />
+						)}
+					</DropdownMenuTrigger>
+					{accountMenuContent}
+				</DropdownMenu>
 			</div>
 		);
 	}
 
 	return (
-		<div className="space-y-1.5">
-			<a
-				href="/docs/"
-				className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
-			>
-				<span className="truncate">使用文档</span>
-				<BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
-			</a>
+		<div className="flex flex-col gap-1.5">
+			<div className="flex items-center gap-1.5">
 			{celerityUrl && (
 				<a
+					href="/docs/"
+					className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 font-medium text-foreground text-xs transition-colors hover:border-border-strong hover:bg-background"
 					href={celerityUrl}
 					target="_blank"
 					rel="noreferrer"
 					className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
 				>
+					<span className="truncate">使用文档</span>
+					<BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
 					<span className="truncate">Celerity 面板</span>
 					<ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
 				</a>
+				<ThemeToggle
+					variant="rectangle"
+					className="size-8 shrink-0 rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
+					iconClassName="size-4"
+				/>
+			</div>
+
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					aria-label="账号菜单"
+					className="flex w-full items-center gap-2 rounded-lg border border-border/60 bg-background/60 px-2 py-1.5 text-left outline-none transition-colors hover:border-border-strong hover:bg-background focus-visible:ring-2 focus-visible:ring-ring/25"
+				>
+					<span className="grid size-7 shrink-0 place-items-center rounded-md border border-border/70 bg-muted/70 font-semibold text-xs">
+						{hasUser ? (
+							username.slice(0, 1).toUpperCase()
+						) : (
+							<UserRound className="size-3.5" />
+						)}
+					</span>
+					<span className="min-w-0 flex-1">
+						<span className="block truncate font-medium text-foreground text-xs">
+							{username}
+						</span>
+						<span className="block truncate text-[10px] text-muted-foreground">
+							管理员
+						</span>
+					</span>
+					<ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+				</DropdownMenuTrigger>
+				{accountMenuContent}
+			</DropdownMenu>
 			)}
 		</div>
 	);
@@ -304,8 +424,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 						footer={<SidebarFooterLinks celerityUrl={celerityUrl} />}
 					/>
 				}
-				header={
-					<header className="flex h-13 min-w-0 items-center justify-between gap-2 border-border/70 border-b px-3 sm:h-14 sm:gap-3 sm:px-5">
+				mobileHeader={
+					<div className="flex w-full min-w-0 items-center justify-between gap-2">
 						<div className="flex min-w-0 items-center gap-2">
 							<Button
 								variant="ghost"
@@ -313,74 +433,28 @@ export function AppShell({ children }: { children: ReactNode }) {
 								aria-label="打开导航菜单"
 								aria-expanded={mobileOpen}
 								onClick={() => setMobileOpen(true)}
-								className="shrink-0 md:hidden"
+								className="shrink-0"
 							>
 								<Menu className="size-4" />
 							</Button>
+							<span className="truncate font-semibold text-xs">NodePlane</span>
 						</div>
-
 						<div className="flex shrink-0 items-center gap-1.5">
 							<button
 								type="button"
 								onClick={() => setPaletteOpen(true)}
 								aria-label="打开指令面板"
-								className="inline-flex h-8 items-center gap-2 rounded-lg border border-border-strong/75 bg-muted/50 px-2.5 text-muted-foreground text-xs transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:h-9 sm:w-52 sm:justify-between sm:px-3"
+								className="grid size-8 place-items-center rounded-lg border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
 							>
-								<span className="inline-flex items-center gap-1.5 truncate">
-									<Search className="size-3.5 shrink-0" />
-									<span className="hidden truncate sm:inline">
-										搜索或执行指令…
-									</span>
-								</span>
-								<span className="hidden shrink-0 items-center gap-0.5 sm:inline-flex">
-									<Kbd>{modKey}</Kbd>
-									<Kbd>K</Kbd>
-								</span>
+								<Search className="size-4" />
 							</button>
-
 							<ThemeToggle
 								variant="rectangle"
-								className="size-8 rounded-lg border border-border-strong/75 bg-muted/50 text-muted-foreground transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:size-9"
+								className="size-8 rounded-lg border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
 								iconClassName="size-4"
 							/>
-
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									aria-label="账号菜单"
-									className="grid size-8 place-items-center rounded-lg border border-border-strong/75 bg-muted/50 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25 sm:size-9"
-								>
-									{me ? (
-										username.slice(0, 1).toUpperCase()
-									) : (
-										<UserRound className="size-4" />
-									)}
-								</DropdownMenuTrigger>
-								<DropdownMenuContent
-									align="end"
-									className="w-56 rounded-xl p-1.5"
-								>
-									<div className="mb-1 border-border border-b px-2 py-2.5">
-										<p className="text-muted-foreground text-xs">
-											当前登录 · 管理员
-										</p>
-										<p className="mt-1 truncate font-medium text-sm">
-											{username}
-										</p>
-									</div>
-									<DropdownMenuItem
-										onClick={() => void navigate({ to: "/settings/account" })}
-									>
-										<Settings2 className="size-4" />
-										账号设置
-									</DropdownMenuItem>
-									<DropdownMenuItem onClick={logout}>
-										<LogOut className="size-4" />
-										退出登录
-									</DropdownMenuItem>
-								</DropdownMenuContent>
-							</DropdownMenu>
 						</div>
-					</header>
+					</div>
 				}
 			>
 				<main
