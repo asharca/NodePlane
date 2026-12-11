@@ -1,8 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
 	BookOpen,
-	ChevronRight,
 	ExternalLink,
 	LogOut,
 	Menu,
@@ -35,7 +34,6 @@ import { WorkspaceSidebarShell } from "@/components/workspace/workspace-sidebar-
 import { clearToken } from "@/lib/auth";
 import { client } from "@/lib/client";
 import { EASE_OUT } from "@/lib/ease";
-import { groupDisplayName } from "@/lib/group-view";
 import { getWorkspacePage, WORKSPACE_NAV } from "@/lib/navigation";
 import { getModKeyLabel } from "@/lib/shortcuts";
 import {
@@ -45,19 +43,9 @@ import {
 	useGatewayStatus,
 	useLatestJobs,
 	useMe,
-	useSubscriptions,
 } from "@/queries";
 
 const SIDEBAR_KEY = "nodeplane:sidebar-collapsed";
-
-const SETTINGS_SUB_LABELS: Record<string, string> = {
-	"/settings/general": "常规设置",
-	"/settings/gateway": "Mihomo 网关",
-	"/settings/notify": "通知渠道",
-	"/settings/export": "导出接口",
-	"/settings/export-tags": "导出标签",
-	"/settings/account": "账号安全",
-};
 
 function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
 	const { open, isMobile } = useAnimatedSidebar();
@@ -119,11 +107,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 		select: (state) => state.location,
 	});
 	const pathname = location.pathname;
-	const searchSubId =
-		typeof (location.search as Record<string, unknown> | undefined)?.sub ===
-		"string"
-			? ((location.search as Record<string, string>).sub ?? null)
-			: null;
 
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
@@ -132,7 +115,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 	const { data: me } = useMe();
 	const { data: authConfig } = useAuthConfig();
 	const { data: gatewayConfigResp } = useGatewayConfig();
-	const subsQuery = useSubscriptions();
 	const latestJobsQuery = useLatestJobs();
 	const overseaOverviewQuery = useAdminOverseasOverview();
 	const gatewayStatusQuery = useGatewayStatus(15_000);
@@ -164,17 +146,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 		if (st.claude_audit && !st.claude_audit.compliant) return true;
 		return false;
 	}, [gatewayStatusQuery.data]);
-
-	// Dynamic sub-context for breadcrumb
-	const activeSub = useMemo(() => {
-		if (page.id !== "groups" || !searchSubId) return null;
-		return (
-			(subsQuery.data?.subscriptions ?? []).find((s) => s.id === searchSubId) ??
-			null
-		);
-	}, [page.id, searchSubId, subsQuery.data]);
-
-	const settingsSubLabel = SETTINGS_SUB_LABELS[pathname] ?? null;
 
 	const navigationGroups = useMemo(
 		() => [
@@ -346,64 +317,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 							>
 								<Menu className="size-4" />
 							</Button>
-							<nav
-								aria-label="面包屑导航"
-								className="flex min-w-0 items-center gap-1.5 text-xs"
-							>
-								<Link
-									to="/"
-									className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground sm:inline"
-								>
-									工作区
-								</Link>
-								<ChevronRight
-									aria-hidden="true"
-									className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block"
-								/>
-								{activeSub ? (
-									<>
-										<Link
-											to="/"
-											className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-										>
-											{page.label}
-										</Link>
-										<ChevronRight
-											aria-hidden="true"
-											className="size-3.5 shrink-0 text-muted-foreground/60"
-										/>
-										<span
-											aria-current="page"
-											className="truncate font-medium text-foreground"
-										>
-											{groupDisplayName(activeSub)}
-										</span>
-									</>
-								) : settingsSubLabel ? (
-									<>
-										<Link
-											to="/settings/general"
-											className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-										>
-											{page.label}
-										</Link>
-										<ChevronRight
-											aria-hidden="true"
-											className="size-3.5 shrink-0 text-muted-foreground/60"
-										/>
-										<span
-											aria-current="page"
-											className="truncate font-medium text-foreground"
-										>
-											{settingsSubLabel}
-										</span>
-									</>
-								) : (
-									<span aria-current="page" className="truncate font-medium">
-										{page.label}
-									</span>
-								)}
-							</nav>
 						</div>
 
 						<div className="flex shrink-0 items-center gap-1.5">
@@ -425,12 +338,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 								</span>
 							</button>
 
-							<ThemeToggle variant="rectangle" />
+							<ThemeToggle
+								variant="rectangle"
+								className="size-8 rounded-lg border border-border-strong/75 bg-muted/50 text-muted-foreground transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground sm:size-9"
+								iconClassName="size-4"
+							/>
 
 							<DropdownMenu>
 								<DropdownMenuTrigger
 									aria-label="账号菜单"
-									className="grid size-9 place-items-center rounded-lg border border-border-strong/75 bg-muted/60 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25"
+									className="grid size-8 place-items-center rounded-lg border border-border-strong/75 bg-muted/50 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/25 sm:size-9"
 								>
 									{me ? (
 										username.slice(0, 1).toUpperCase()

@@ -7,6 +7,7 @@ import {
 	CheckCircle2,
 	Database,
 	Gauge,
+	Loader2,
 	Lock,
 	Pencil,
 	RefreshCw,
@@ -773,10 +774,7 @@ function MihomoPage() {
 					variant="pill"
 					className="space-y-5"
 				>
-					<TabsList
-						aria-label="Mihomo 工作台标签"
-						className="border-border border-b pb-3"
-					>
+					<TabsList aria-label="Mihomo 工作台标签" wrapperClassName="w-auto">
 						<TabsTrigger value="proxies" icon={<Server className="size-3.5" />}>
 							代理组与切换
 						</TabsTrigger>
@@ -1203,6 +1201,20 @@ function MihomoPage() {
 	);
 }
 
+function delayTextClass(delay: number, alive: boolean): string {
+	const tone = delayTone(delay, alive);
+	switch (tone) {
+		case "success":
+			return "text-success-foreground";
+		case "warning":
+			return "text-warning";
+		case "danger":
+			return "text-danger";
+		default:
+			return "text-muted-foreground";
+	}
+}
+
 function ProxyGroupCard({
 	group,
 	switchingTarget,
@@ -1221,12 +1233,14 @@ function ProxyGroupCard({
 		label: group.type,
 		hint: `策略组类型：${group.type}`,
 	};
+	const aliveCount = group.candidates.filter((c) => c.alive).length;
+
 	return (
-		<Card size="compact" className="gap-3 p-4">
-			<CardHeader className="px-0">
+		<Card size="compact" className="gap-0 overflow-hidden p-0">
+			<CardHeader className="gap-2 border-border/60 border-b px-4 py-3.5">
 				<div className="min-w-0">
-					<div className="flex flex-wrap items-center gap-2">
-						<CardTitle>{group.name}</CardTitle>
+					<div className="flex flex-wrap items-center gap-1.5">
+						<CardTitle className="text-[15px]">{group.name}</CardTitle>
 						<Tooltip content={typeMeta.hint}>
 							<Badge tone="neutral">{typeMeta.label}</Badge>
 						</Tooltip>
@@ -1236,14 +1250,20 @@ function ProxyGroupCard({
 								status="success"
 								icon={<Lock className="size-3" />}
 							>
-								仅限住宅节点
+								仅限住宅
 							</AnimatedBadge>
 						)}
 					</div>
-					<CardDescription className="mt-1 truncate text-xs">
-						当前出站：
-						<span className="font-medium text-foreground">
-							{group.now || "—"}
+					<CardDescription className="mt-1 flex items-center gap-2 text-xs">
+						<span className="truncate">
+							当前：
+							<span className="font-medium text-foreground">
+								{group.now || "—"}
+							</span>
+						</span>
+						<span className="text-border-strong">·</span>
+						<span className="shrink-0 tabular-nums">
+							{aliveCount}/{group.candidates.length} 在线
 						</span>
 					</CardDescription>
 				</div>
@@ -1260,42 +1280,84 @@ function ProxyGroupCard({
 				</CardAction>
 			</CardHeader>
 
-			<CardContent className="grid max-h-64 gap-1.5 overflow-y-auto px-0 pr-1">
+			<CardContent className="subtle-scroll grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto bg-background/40 p-3 sm:grid-cols-2">
 				{group.candidates.map((item) => {
 					const active = group.now === item.name;
 					const blocked = Boolean(item.blocked_reason);
+					const switching = switchingTarget === item.name;
+					const clickable = isSelector && !active && !blocked && !switching;
 					const extraPlatforms = Math.max(
 						0,
-						item.unlocked_platforms.length - 4,
+						item.unlocked_platforms.length - 3,
 					);
-					const rowContent = (
-						<div
-							key={item.name}
-							className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
-								active
-									? "border-primary/50 bg-primary/8"
-									: blocked
-										? "border-border/50 bg-muted/40 opacity-60"
-										: "border-border/70 bg-background/60 hover:border-border-strong"
-							}`}
-						>
-							<div className="min-w-0 flex-1">
-								<div className="flex items-center gap-1.5">
-									{active && (
+					const hasMeta =
+						item.is_residential ||
+						item.speed_kbps > 0 ||
+						item.unlocked_platforms.length > 0 ||
+						blocked;
+
+					const tileClassName = `group relative flex w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+						active
+							? "border-primary/60 bg-primary/[0.07] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_18%,transparent)]"
+							: blocked
+								? "cursor-not-allowed border-border/50 bg-muted/35 opacity-55"
+								: clickable
+									? "cursor-pointer border-border/70 bg-background hover:border-primary/45 hover:bg-muted/40"
+									: "border-border/60 bg-background/70"
+					}`;
+
+					const inner = (
+						<>
+							<div className="flex items-center justify-between gap-2">
+								<div className="flex min-w-0 items-center gap-1.5">
+									{switching ? (
+										<Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+									) : active ? (
 										<CheckCircle2 className="size-3.5 shrink-0 text-primary" />
+									) : (
+										<span
+											aria-hidden="true"
+											className={`size-1.5 shrink-0 rounded-full ${
+												item.alive ? "bg-success/75" : "bg-danger/65"
+											}`}
+										/>
 									)}
-									<span className="truncate font-medium">{item.name}</span>
-									{item.is_residential && (
-										<Badge tone="info" className="px-1.5 py-0.5 text-[10px]">
-											住宅
-										</Badge>
-									)}
+									<span
+										title={item.name}
+										className={`truncate font-medium ${
+											active ? "text-primary" : "text-foreground"
+										}`}
+									>
+										{item.name}
+									</span>
 								</div>
-								<div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-									{item.speed_kbps > 0 && (
-										<span>{formatSpeed(item.speed_kbps)}</span>
+								<span
+									className={`shrink-0 font-mono text-[11px] tabular-nums ${delayTextClass(
+										item.delay_ms,
+										item.alive,
+									)}`}
+								>
+									{!item.alive
+										? "离线"
+										: item.delay_ms > 0
+											? `${item.delay_ms}ms`
+											: "—"}
+								</span>
+							</div>
+
+							{hasMeta && (
+								<div className="flex flex-wrap items-center gap-1 pl-3 text-[10px] text-muted-foreground">
+									{item.is_residential && (
+										<span className="rounded bg-info-muted px-1 py-0.5 font-medium text-info">
+											住宅
+										</span>
 									)}
-									{item.unlocked_platforms.slice(0, 4).map((p) => (
+									{item.speed_kbps > 0 && (
+										<span className="tabular-nums">
+											{formatSpeed(item.speed_kbps)}
+										</span>
+									)}
+									{item.unlocked_platforms.slice(0, 3).map((p) => (
 										<span
 											key={p}
 											className="rounded bg-muted px-1 py-0.5 text-[10px]"
@@ -1305,7 +1367,7 @@ function ProxyGroupCard({
 									))}
 									{extraPlatforms > 0 && (
 										<Tooltip
-											content={item.unlocked_platforms.slice(4).join("、")}
+											content={item.unlocked_platforms.slice(3).join("、")}
 										>
 											<span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
 												+{extraPlatforms}
@@ -1313,40 +1375,36 @@ function ProxyGroupCard({
 										</Tooltip>
 									)}
 									{blocked && (
-										<span className="text-danger">{item.blocked_reason}</span>
+										<span className="truncate text-danger">
+											{item.blocked_reason}
+										</span>
 									)}
 								</div>
-							</div>
+							)}
+						</>
+					);
 
-							<div className="flex shrink-0 items-center gap-1.5">
-								<Badge tone={delayTone(item.delay_ms, item.alive)}>
-									{!item.alive
-										? "离线"
-										: item.delay_ms > 0
-											? `${item.delay_ms}ms`
-											: "—"}
-								</Badge>
-								{isSelector && (
-									<Button
-										size="sm"
-										variant={active ? "secondary" : "outline"}
-										loading={switchingTarget === item.name}
-										disabled={active || blocked}
-										onClick={() => onSelect(item.name)}
-									>
-										{active ? "当前" : "切换"}
-									</Button>
-								)}
-							</div>
-						</div>
+					const tile = isSelector ? (
+						<button
+							type="button"
+							disabled={active || blocked || switching}
+							onClick={() => onSelect(item.name)}
+							className={tileClassName}
+						>
+							{inner}
+						</button>
+					) : (
+						<div className={tileClassName}>{inner}</div>
 					);
 
 					return blocked && item.blocked_reason ? (
 						<Tooltip key={item.name} content={item.blocked_reason}>
-							{rowContent}
+							{tile}
 						</Tooltip>
 					) : (
-						<div key={item.name}>{rowContent}</div>
+						<div key={item.name} className="min-w-0">
+							{tile}
+						</div>
 					);
 				})}
 			</CardContent>
