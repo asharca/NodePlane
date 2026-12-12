@@ -134,12 +134,22 @@ func TestDefaultRule_OpenAIStrictChecks(t *testing.T) {
 }
 
 func TestDefaultRule_GeminiCaptchaDetection(t *testing.T) {
-	// Clean US node on gemini.google.com -> unlocked (no extra google.com/search check that false-positives).
+	// Clean US node on gemini.google.com + generativelanguage API -> unlocked.
 	out := evalDefault(t, "gemini", map[string]mockResp{
-		"https://gemini.google.com": {status: 200, body: `foo,2,1,200,"USA"bar`},
+		"https://gemini.google.com":                                           {status: 200, body: `foo,2,1,200,"USA"bar`},
+		"https://generativelanguage.googleapis.com/v1beta/models?key=invalid": {status: 400, body: `{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}`},
 	})
 	if !out.Unlocked || out.Status != "Yes" || out.Region != "USA" {
 		t.Fatalf("clean USA: got %+v", out)
+	}
+
+	// Web returns USA, but generativelanguage API rejects region -> rejected.
+	out = evalDefault(t, "gemini", map[string]mockResp{
+		"https://gemini.google.com":                                           {status: 200, body: `foo,2,1,200,"USA"bar`},
+		"https://generativelanguage.googleapis.com/v1beta/models?key=invalid": {status: 400, body: `{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}`},
+	})
+	if out.Unlocked || out.Status != "No (API)" {
+		t.Fatalf("API region-blocked gemini should be rejected, got %+v", out)
 	}
 
 	// Direct Gemini unusual traffic / captcha page -> rejected.

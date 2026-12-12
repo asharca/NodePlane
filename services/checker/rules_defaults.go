@@ -104,7 +104,13 @@ if (idx!==-1) code=body.substr(idx+marker.length,3);
 if (!/^[A-Z]{3}$/.test(code)) return {unlocked:false,status:"Failed",region:""};
 var blocked=["CHN","RUS","BLR","CUB","IRN","PRK","SYR","HKG","MAC"];
 var ok=blocked.indexOf(code)===-1;
-return {unlocked:ok,status:ok?"Yes":"No",region:code};
+if (!ok) return {unlocked:false,status:"No",region:code};
+var api = http_get("https://generativelanguage.googleapis.com/v1beta/models?key=invalid");
+var ab = (api.body||"").toLowerCase();
+if (ab.indexOf("location is not supported")!==-1 || ab.indexOf("not available in your")!==-1 || ab.indexOf("failed_precondition")!==-1) {
+  return {unlocked:false,status:"No (API)",region:code};
+}
+return {unlocked:true,status:"Yes",region:code};
 `}},
 	{name: "Grok", key: "grok", icon: "simple-icons:x", ruleType: "js", sortOrder: 7, def: ScriptDef{Code: `
 var r = http_get("https://api.x.ai/v1/models"); var ok=r.status===401||r.status===200;
