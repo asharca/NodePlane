@@ -13,11 +13,31 @@ func (f probeTestRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, er
 	return f(req)
 }
 
-func TestProbeLatency_MatchesMihomoReachabilitySemantics(t *testing.T) {
+func TestProbeLatency_Requires2xxAndUsesHead(t *testing.T) {
 	var gotMethod, gotURL string
-	client := &http.Client{Transport: probeTestRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+	okClient := &http.Client{Transport: probeTestRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		gotMethod = req.Method
 		gotURL = req.URL.String()
+		return &http.Response{
+			StatusCode: http.StatusNoContent,
+			Body:       http.NoBody,
+			Header:     make(http.Header),
+			Request:    req,
+		}, nil
+	})}
+
+	alive, ms := probeLatency(context.Background(), okClient, "")
+	if !alive || ms <= 0 {
+		t.Fatalf("HTTP 204 must be alive with positive latency, got alive=%v ms=%d", alive, ms)
+	}
+	if gotMethod != http.MethodHead {
+		t.Fatalf("probe method = %s, want HEAD", gotMethod)
+	}
+	if gotURL != defaultAliveTestURL {
+		t.Fatalf("default probe URL = %q, want %q", gotURL, defaultAliveTestURL)
+	}
+
+	badGatewayClient := &http.Client{Transport: probeTestRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusBadGateway,
 			Body:       http.NoBody,
@@ -25,23 +45,12 @@ func TestProbeLatency_MatchesMihomoReachabilitySemantics(t *testing.T) {
 			Request:    req,
 		}, nil
 	})}
-
-	alive, ms := probeLatency(context.Background(), client, "")
-	if !alive {
-		t.Fatal("a completed HTTP exchange must prove proxy reachability, even when the target returns 502")
-	}
-	if ms <= 0 {
-		t.Fatalf("expected positive latency, got %d", ms)
-	}
-	if gotMethod != http.MethodHead {
-		t.Fatalf("probe method = %s, want HEAD to match mihomo URLTest", gotMethod)
-	}
-	if gotURL != defaultAliveTestURL {
-		t.Fatalf("default probe URL = %q, want %q", gotURL, defaultAliveTestURL)
+	if alive, ms := probeLatency(context.Background(), badGatewayClient, ""); alive || ms != 0 {
+		t.Fatalf("HTTP 502 must be rejected as dead, got alive=%v ms=%d", alive, ms)
 	}
 }
 
-func TestProbeLatency_DoesNotFollowRedirect(t *testing.T) {
+func TestProbeLatency_RejectsAndDoesNotFollowRedirect(t *testing.T) {
 	followed := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/redirected" {
@@ -54,10 +63,10 @@ func TestProbeLatency_DoesNotFollowRedirect(t *testing.T) {
 	defer server.Close()
 
 	alive, _ := probeLatency(context.Background(), server.Client(), server.URL)
-	if !alive {
-		t.Fatal("the redirect response itself proves reachability")
+	if alive {
+		t.Fatal("302 redirect response must be rejected (captive portal / hijack)")
 	}
 	if followed {
-		t.Fatal("latency probe followed a redirect; mihomo URLTest measures the first response")
+		t.Fatal("latency probe must not follow redirects")
 	}
 }

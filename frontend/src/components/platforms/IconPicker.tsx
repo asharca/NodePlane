@@ -1,10 +1,10 @@
 import { Icon as IconifyIcon } from "@iconify/react";
 import { Loader2, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "@/lib/toast";
 import { isIconifyId } from "@/components/platform-icons";
 import { RuleIcon } from "@/components/rule-icon";
 import { readIconAsDataUrl, validateIconFile } from "@/lib/iconUpload";
+import { toast } from "@/lib/toast";
 
 const QUICK_SETS = [
 	{ label: "品牌", prefix: "simple-icons" },

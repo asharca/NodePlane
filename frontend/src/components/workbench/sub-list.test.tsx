@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { subscription } from "@/lib/client.gen";
 import { SubList } from "./sub-list";
+
 afterEach(cleanup);
 const groups = [
 	{
@@ -30,10 +31,9 @@ function list(props = {}) {
 describe("node group navigation", () => {
 	it("searches groups and resets empty results", () => {
 		render(list());
-		fireEvent.change(
-			screen.getByRole("searchbox", { name: "搜索节点分组" }),
-			{ target: { value: "missing" } },
-		);
+		fireEvent.change(screen.getByRole("searchbox", { name: "搜索节点分组" }), {
+			target: { value: "missing" },
+		});
 		expect(screen.getByText("没有匹配的分组")).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
 		expect(screen.getByText("Europe")).toBeTruthy();

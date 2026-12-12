@@ -1,17 +1,17 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Drawer } from "@/components/motion/drawer";
 import {
 	Field,
 	FieldDescription,
 	FieldLabel,
+	IconButton,
 } from "@/components/layout-primitives";
-import { IconButton } from "@/components/layout-primitives";
+import { Drawer } from "@/components/motion/drawer";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import { useUpsertDeviceAlias } from "@/queries";
 
 export interface DeviceAliasTarget {
@@ -79,10 +79,10 @@ export function DeviceAliasDrawer({
 			ariaLabel="编辑设备名称与归属站点"
 			className="w-[420px] max-w-[92vw]"
 		>
-			<div className="flex items-center justify-between border-b border-border px-5 py-4">
+			<div className="flex items-center justify-between border-border border-b px-5 py-4">
 				<div className="min-w-0">
-					<h2 className="text-base font-semibold">设备备注设置</h2>
-					<p className="mt-0.5 font-mono text-xs text-muted-foreground">
+					<h2 className="font-semibold text-base">设备备注设置</h2>
+					<p className="mt-0.5 font-mono text-muted-foreground text-xs">
 						{target?.ip || "—"}
 					</p>
 				</div>
@@ -127,7 +127,7 @@ export function DeviceAliasDrawer({
 					</div>
 				)}
 
-				<div className="mt-auto flex items-center justify-end gap-2 border-t border-border pt-4">
+				<div className="mt-auto flex items-center justify-end gap-2 border-border border-t pt-4">
 					<Button
 						type="button"
 						variant="outline"

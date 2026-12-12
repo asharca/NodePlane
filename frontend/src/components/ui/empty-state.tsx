@@ -1,4 +1,4 @@
-import { isValidElement, type ElementType, type ReactNode } from "react";
+import { type ElementType, isValidElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export function EmptyState({
@@ -42,9 +42,9 @@ export function EmptyState({
 					{iconContent}
 				</div>
 			)}
-			<p className="text-sm font-medium">{title}</p>
+			<p className="font-medium text-sm">{title}</p>
 			{description && (
-				<p className="max-w-sm text-sm text-muted-foreground">{description}</p>
+				<p className="max-w-sm text-muted-foreground text-sm">{description}</p>
 			)}
 			{resolvedAction && <div className="mt-1">{resolvedAction}</div>}
 		</div>

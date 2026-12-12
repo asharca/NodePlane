@@ -425,6 +425,10 @@ func loadProxyAccountClientIPs(ctx context.Context) map[hy2UserKey][]AccountClie
 
 
 func queryHysteriaAccounts(ctx context.Context, since time.Time, tracker *hysteriaStatsTracker) ([]ProxyAccountItem, ProxySourceStatus) {
+	return queryHysteriaAccountsRange(ctx, since, time.Now().UTC().Add(time.Hour), tracker)
+}
+
+func queryHysteriaAccountsRange(ctx context.Context, since, until time.Time, tracker *hysteriaStatsTracker) ([]ProxyAccountItem, ProxySourceStatus) {
 	status := ProxySourceStatus{Source: "hysteria2", Label: "Hysteria2 远程入口"}
 	endpoints, _ := loadHysteriaStatsConfig()
 
@@ -449,19 +453,19 @@ func queryHysteriaAccounts(ctx context.Context, since time.Time, tracker *hyster
 	if db != nil {
 		rows, err := db.Query(ctx, `
 			SELECT instance, account,
-			       COALESCE(SUM(CASE WHEN bucket_ts >= $1 THEN upload_bytes ELSE 0 END), 0) AS range_up,
-			       COALESCE(SUM(CASE WHEN bucket_ts >= $1 THEN download_bytes ELSE 0 END), 0) AS range_down,
+			       COALESCE(SUM(CASE WHEN bucket_ts >= $1 AND bucket_ts <= $2 THEN upload_bytes ELSE 0 END), 0) AS range_up,
+			       COALESCE(SUM(CASE WHEN bucket_ts >= $1 AND bucket_ts <= $2 THEN download_bytes ELSE 0 END), 0) AS range_down,
 			       COALESCE(SUM(upload_bytes), 0) AS cum_up,
 			       COALESCE(SUM(download_bytes), 0) AS cum_down,
 			       MAX(bucket_ts) AS last_ts
 			FROM proxy_account_minute_stats
 			WHERE source = 'hysteria2'
 			GROUP BY instance, account
-		`, since)
+		`, since, until)
 		if err == nil {
 			for rows.Next() {
 				var (
-					inst, acc               string
+					inst, acc              string
 					rUp, rDown, cUp, cDown  int64
 					lastTS                  time.Time
 				)
@@ -578,7 +582,7 @@ func ListProxyAccounts(ctx context.Context, p *ProxyAccountsParams) (*ProxyAccou
 			source = strings.ToLower(strings.TrimSpace(p.Source))
 		}
 	}
-	since, _ := resolveRange(rng)
+	since, until, _, _ := resolveTimeWindow(rng)
 
 	var tracker *hysteriaStatsTracker
 	svcMu.RLock()
@@ -589,8 +593,7 @@ func ListProxyAccounts(ctx context.Context, p *ProxyAccountsParams) (*ProxyAccou
 
 	accounts := make([]ProxyAccountItem, 0)
 	statuses := make([]ProxySourceStatus, 0, 1)
-
-	hy2List, hy2Status := queryHysteriaAccounts(ctx, since, tracker)
+	hy2List, hy2Status := queryHysteriaAccountsRange(ctx, since, until, tracker)
 	statuses = append(statuses, hy2Status)
 	if source == "" || source == "all" || source == "hysteria2" {
 		accounts = append(accounts, hy2List...)

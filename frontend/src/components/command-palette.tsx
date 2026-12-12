@@ -3,7 +3,6 @@ import {
 	ArrowRight,
 	BookOpen,
 	CornerDownLeft,
-	ExternalLink,
 	Layers3,
 	Moon,
 	PanelLeft,
@@ -28,11 +27,7 @@ import { getModKeyLabel, useRegisteredPageCommands } from "@/lib/shortcuts";
 import { useTheme } from "@/lib/theme";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import {
-	useGatewayConfig,
-	useRefreshGatewayProviders,
-	useSubscriptions,
-} from "@/queries";
+import { useRefreshGatewayProviders, useSubscriptions } from "@/queries";
 
 interface PaletteItem {
 	id: string;
@@ -96,11 +91,9 @@ export function CommandPalette({
 
 	const pageCommands = useRegisteredPageCommands();
 	const subsQuery = useSubscriptions();
-	const gatewayConfig = useGatewayConfig();
 	const refreshMihomoMut = useRefreshGatewayProviders();
 
 	const subs = subsQuery.data?.subscriptions ?? [];
-	const celerityUrl = gatewayConfig.data?.config.celerity_panel_url ?? "";
 
 	useFocusTrap(open, panelRef, {
 		onEscape: () => onOpenChange(false),
@@ -231,19 +224,6 @@ export function CommandPalette({
 			},
 		);
 
-		if (celerityUrl) {
-			list.push({
-				id: "action:celerity",
-				group: "偏好与帮助",
-				label: "打开 Celerity 面板",
-				keywords: "celerity panel external",
-				icon: <ExternalLink className="size-4" />,
-				run: () => {
-					window.open(celerityUrl, "_blank", "noopener,noreferrer");
-				},
-			});
-		}
-
 		return list;
 	}, [
 		pageCommands,
@@ -253,7 +233,6 @@ export function CommandPalette({
 		theme,
 		toggleTheme,
 		onToggleSidebar,
-		celerityUrl,
 		refreshMihomoMut,
 	]);
 

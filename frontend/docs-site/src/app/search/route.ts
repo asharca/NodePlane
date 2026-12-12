@@ -6,5 +6,5 @@ export const dynamic = "force-static";
 const server = createFromSource(source);
 
 export async function GET() {
-  return server.staticGET();
+	return server.staticGET();
 }

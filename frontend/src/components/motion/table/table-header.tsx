@@ -1,21 +1,21 @@
 "use client";
 
 import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ChevronUp,
-  ChevronsUpDown,
-  GripVertical,
-  MoreHorizontal,
-  Trash2,
+	ArrowLeftToLine,
+	ArrowRightToLine,
+	ChevronsUpDown,
+	ChevronUp,
+	GripVertical,
+	MoreHorizontal,
+	Trash2,
 } from "lucide-react";
 import { motion } from "motion/react";
 import {
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
+	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
+	useEffect,
+	useLayoutEffect,
+	useRef,
 } from "react";
 import { createPortal } from "react-dom";
 import { Checkbox } from "@/components/motion/checkbox";
@@ -24,166 +24,166 @@ import { TOUCH_GESTURE_CLASS } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { TableMenu } from "./table-menu";
 import type {
-  HeaderCellRefs,
-  InsertPosition,
-  SortState,
-  TableColumn,
+	HeaderCellRefs,
+	InsertPosition,
+	SortState,
+	TableColumn,
 } from "./types";
 import {
-  alignFlex,
-  alignText,
-  CHECKBOX_PX,
-  COLUMN_ACTIVE_SHADOW,
+	alignFlex,
+	alignText,
+	CHECKBOX_PX,
+	COLUMN_ACTIVE_SHADOW,
 } from "./utils";
 
 export interface TableHeaderProps<T> {
-  columns: TableColumn<T>[];
-  rowHeight: number;
-  reduce: boolean;
-  thRefs: HeaderCellRefs;
-  selectable: boolean;
-  allSelected: boolean;
-  someSelected: boolean;
-  onToggleAll: () => void;
-  selectedCount: number;
-  selectionActions?: ReactNode;
-  onClearSelection: () => void;
-  sort: SortState | null;
-  onToggleSort: (key: string) => void;
-  resizable: boolean;
-  onResizeStart: (key: string, e: ReactPointerEvent) => void;
-  onResizeMove: (e: ReactPointerEvent) => void;
-  onResizeEnd: (e: ReactPointerEvent) => void;
-  reorderable: boolean;
-  dragKey: string | null;
-  dropIndex: number | null;
-  onReorderStart: (key: string, e: ReactPointerEvent) => void;
-  onReorderMove: (e: ReactPointerEvent) => void;
-  onReorderEnd: (e: ReactPointerEvent) => void;
-  onInsertColumn?: (index: number, position: InsertPosition) => void;
-  onDeleteColumn?: (columnKey: string, index: number) => void;
-  onColumnRename?: (columnKey: string, value: string) => void;
-  activeColumn: string | null;
-  onColumnActivate?: (key: string) => void;
-  onColumnDeactivate?: () => void;
+	columns: TableColumn<T>[];
+	rowHeight: number;
+	reduce: boolean;
+	thRefs: HeaderCellRefs;
+	selectable: boolean;
+	allSelected: boolean;
+	someSelected: boolean;
+	onToggleAll: () => void;
+	selectedCount: number;
+	selectionActions?: ReactNode;
+	onClearSelection: () => void;
+	sort: SortState | null;
+	onToggleSort: (key: string) => void;
+	resizable: boolean;
+	onResizeStart: (key: string, e: ReactPointerEvent) => void;
+	onResizeMove: (e: ReactPointerEvent) => void;
+	onResizeEnd: (e: ReactPointerEvent) => void;
+	reorderable: boolean;
+	dragKey: string | null;
+	dropIndex: number | null;
+	onReorderStart: (key: string, e: ReactPointerEvent) => void;
+	onReorderMove: (e: ReactPointerEvent) => void;
+	onReorderEnd: (e: ReactPointerEvent) => void;
+	onInsertColumn?: (index: number, position: InsertPosition) => void;
+	onDeleteColumn?: (columnKey: string, index: number) => void;
+	onColumnRename?: (columnKey: string, value: string) => void;
+	activeColumn: string | null;
+	onColumnActivate?: (key: string) => void;
+	onColumnDeactivate?: () => void;
 }
 
 /** Column insert / delete menu items shared by the header cell and the portal handle. */
 function columnMenuItems<T>(
-  column: TableColumn<T>,
-  index: number,
-  onInsertColumn?: (index: number, position: InsertPosition) => void,
-  onDeleteColumn?: (columnKey: string, index: number) => void,
+	column: TableColumn<T>,
+	index: number,
+	onInsertColumn?: (index: number, position: InsertPosition) => void,
+	onDeleteColumn?: (columnKey: string, index: number) => void,
 ) {
-  return [
-    ...(onInsertColumn
-      ? [
-          {
-            label: "Insert before",
-            icon: <ArrowLeftToLine />,
-            onSelect: () => onInsertColumn(index, "before"),
-          },
-          {
-            label: "Insert after",
-            icon: <ArrowRightToLine />,
-            onSelect: () => onInsertColumn(index, "after"),
-          },
-        ]
-      : []),
-    ...(onDeleteColumn
-      ? [
-          {
-            label: "Delete column",
-            icon: <Trash2 />,
-            destructive: true,
-            onSelect: () => onDeleteColumn(column.key, index),
-          },
-        ]
-      : []),
-  ];
+	return [
+		...(onInsertColumn
+			? [
+					{
+						label: "Insert before",
+						icon: <ArrowLeftToLine />,
+						onSelect: () => onInsertColumn(index, "before"),
+					},
+					{
+						label: "Insert after",
+						icon: <ArrowRightToLine />,
+						onSelect: () => onInsertColumn(index, "after"),
+					},
+				]
+			: []),
+		...(onDeleteColumn
+			? [
+					{
+						label: "Delete column",
+						icon: <Trash2 />,
+						destructive: true,
+						onSelect: () => onDeleteColumn(column.key, index),
+					},
+				]
+			: []),
+	];
 }
 
 /** The ellipse handle, portaled so it can sit on the column's top border without
  * the scroll container clipping it. Straddles the border to bridge hover. */
 function ColumnHandle<T>({
-  column,
-  index,
-  thRefs,
-  onInsertColumn,
-  onDeleteColumn,
-  onEnter,
-  onLeave,
+	column,
+	index,
+	thRefs,
+	onInsertColumn,
+	onDeleteColumn,
+	onEnter,
+	onLeave,
 }: {
-  column: TableColumn<T>;
-  index: number;
-  thRefs: HeaderCellRefs;
-  onInsertColumn?: (index: number, position: InsertPosition) => void;
-  onDeleteColumn?: (columnKey: string, index: number) => void;
-  onEnter: () => void;
-  onLeave: () => void;
+	column: TableColumn<T>;
+	index: number;
+	thRefs: HeaderCellRefs;
+	onInsertColumn?: (index: number, position: InsertPosition) => void;
+	onDeleteColumn?: (columnKey: string, index: number) => void;
+	onEnter: () => void;
+	onLeave: () => void;
 }) {
-  useEffect(() => {
-    window.addEventListener("scroll", onLeave, true);
-    return () => window.removeEventListener("scroll", onLeave, true);
-  }, [onLeave]);
+	useEffect(() => {
+		window.addEventListener("scroll", onLeave, true);
+		return () => window.removeEventListener("scroll", onLeave, true);
+	}, [onLeave]);
 
-  const el = thRefs.current[column.key];
-  if (!el || typeof document === "undefined") return null;
-  const rect = el.getBoundingClientRect();
+	const el = thRefs.current[column.key];
+	if (!el || typeof document === "undefined") return null;
+	const rect = el.getBoundingClientRect();
 
-  return createPortal(
-    <div
-      style={{
-        position: "fixed",
-        top: rect.top,
-        left: rect.left + rect.width / 2,
-        transform: "translate(-50%, -50%)",
-        zIndex: 40,
-      }}
-      onPointerEnter={onEnter}
-      onPointerLeave={onLeave}
-    >
-      <TableMenu
-        ariaLabel={`${column.key} column options`}
-        triggerClassName="flex h-2 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreHorizontal className="h-3 w-3" />}
-        items={columnMenuItems(column, index, onInsertColumn, onDeleteColumn)}
-      />
-    </div>,
-    document.body,
-  );
+	return createPortal(
+		<div
+			style={{
+				position: "fixed",
+				top: rect.top,
+				left: rect.left + rect.width / 2,
+				transform: "translate(-50%, -50%)",
+				zIndex: 40,
+			}}
+			onPointerEnter={onEnter}
+			onPointerLeave={onLeave}
+		>
+			<TableMenu
+				ariaLabel={`${column.key} column options`}
+				triggerClassName="flex h-2 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+				trigger={<MoreHorizontal className="h-3 w-3" />}
+				items={columnMenuItems(column, index, onInsertColumn, onDeleteColumn)}
+			/>
+		</div>,
+		document.body,
+	);
 }
 
 export function TableHeader<T>({
-  columns,
-  rowHeight,
-  reduce,
-  thRefs,
-  selectable,
-  allSelected,
-  someSelected,
-  onToggleAll,
-  selectedCount,
-  selectionActions,
-  onClearSelection,
-  sort,
-  onToggleSort,
-  resizable,
-  onResizeStart,
-  onResizeMove,
-  onResizeEnd,
-  reorderable,
-  dragKey,
-  dropIndex,
-  onReorderStart,
-  onReorderMove,
-  onReorderEnd,
-  onInsertColumn,
-  onDeleteColumn,
-  onColumnRename,
-  activeColumn,
-  onColumnActivate,
-  onColumnDeactivate,
+	columns,
+	rowHeight,
+	reduce,
+	thRefs,
+	selectable,
+	allSelected,
+	someSelected,
+	onToggleAll,
+	selectedCount,
+	selectionActions,
+	onClearSelection,
+	sort,
+	onToggleSort,
+	resizable,
+	onResizeStart,
+	onResizeMove,
+	onResizeEnd,
+	reorderable,
+	dragKey,
+	dropIndex,
+	onReorderStart,
+	onReorderMove,
+	onReorderEnd,
+	onInsertColumn,
+	onDeleteColumn,
+	onColumnRename,
+	activeColumn,
+	onColumnActivate,
+	onColumnDeactivate,
 }: TableHeaderProps<T>) {
 	const hasColumnMenu = !!(onInsertColumn || onDeleteColumn);
 	const activeIndex = columns.findIndex((c) => c.key === activeColumn);

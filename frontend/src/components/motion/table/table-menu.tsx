@@ -7,62 +7,62 @@ import { SPRING_PANEL } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 
 export type TableMenuItem = {
-  label: string;
-  icon?: ReactNode;
-  onSelect: () => void;
-  destructive?: boolean;
+	label: string;
+	icon?: ReactNode;
+	onSelect: () => void;
+	destructive?: boolean;
 };
 
 const MENU_WIDTH = 188;
 
 export function TableMenu({
-  items,
-  ariaLabel,
-  trigger,
-  triggerClassName,
+	items,
+	ariaLabel,
+	trigger,
+	triggerClassName,
 }: {
-  items: TableMenuItem[];
-  ariaLabel: string;
-  trigger: ReactNode;
-  triggerClassName?: string;
+	items: TableMenuItem[];
+	ariaLabel: string;
+	trigger: ReactNode;
+	triggerClassName?: string;
 }) {
-  const reduce = useReducedMotion();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
-    null,
-  );
-  const open = coords !== null;
+	const reduce = useReducedMotion();
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const [coords, setCoords] = useState<{ top: number; left: number } | null>(
+		null,
+	);
+	const open = coords !== null;
 
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setCoords(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    // Close on any scroll (the trigger moves) or resize; fixed coords go stale.
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+	useEffect(() => {
+		if (!open) return;
+		const close = () => setCoords(null);
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") close();
+		};
+		// Close on any scroll (the trigger moves) or resize; fixed coords go stale.
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("resize", close);
+		window.addEventListener("keydown", onKey);
+		return () => {
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("resize", close);
+			window.removeEventListener("keydown", onKey);
+		};
+	}, [open]);
 
-  const toggle = () => {
-    if (open) {
-      setCoords(null);
-      return;
-    }
-    const el = triggerRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setCoords({
-      top: r.bottom + 4,
-      left: Math.max(8, r.right - MENU_WIDTH),
-    });
-  };
+	const toggle = () => {
+		if (open) {
+			setCoords(null);
+			return;
+		}
+		const el = triggerRef.current;
+		if (!el) return;
+		const r = el.getBoundingClientRect();
+		setCoords({
+			top: r.bottom + 4,
+			left: Math.max(8, r.right - MENU_WIDTH),
+		});
+	};
 
 	return (
 		<>

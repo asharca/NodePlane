@@ -186,3 +186,61 @@ func TestJobRunnerFiltersRulesBySelection(t *testing.T) {
 		t.Errorf("runner must pass only selected rules; want [netflix], got %v", gotKeys)
 	}
 }
+
+func TestJobRunnerTwoPhasePreProbeDecouplesLatencyFromSpeed(t *testing.T) {
+	subID := "runner-sub-" + uuid.New().String()
+	jobID := insertTestJob(t, subID)
+
+	var (
+		mu              sync.Mutex
+		preProbedCount  int
+		phase2Started   bool
+		phase2PreLat    = map[string]int{}
+		phase2SawNodes  = map[string]bool{}
+	)
+
+	r := &jobRunner{
+		store:   defaultJobStore,
+		fetcher: &scriptedFetcher{out: runnerProxies()},
+		bus:     newInProcessJobBus(),
+		preProbe: func(_ context.Context, mapping map[string]any, _ string) (bool, int, int, int, int64) {
+			mu.Lock()
+			defer mu.Unlock()
+			if phase2Started {
+				t.Errorf("phase 2 must not start before phase 1 pre-probe completes")
+			}
+			preProbedCount++
+			name, _ := mapping["name"].(string)
+			if name == "node-a" {
+				return true, 123, 8, 0, 64
+			}
+			return false, 0, 0, 100, 32
+		},
+		check: func(ctx context.Context, nodeID string, mapping map[string]any, _, _, _ string, _ CheckOptions, _ []*PlatformRule, _ phaseEmitter) nodeCheckResult {
+			name, _ := mapping["name"].(string)
+			lat, _ := preProbedLatencyFromContext(ctx)
+			mu.Lock()
+			phase2Started = true
+			phase2SawNodes[name] = true
+			phase2PreLat[name] = lat
+			mu.Unlock()
+			return nodeCheckResult{NodeID: nodeID, NodeName: name, Alive: true, LatencyMs: lat, SpeedKbps: 2048}
+		},
+	}
+
+	r.run(context.Background(), jobID, subID, "test-user-id")
+
+	status, available, total := jobState(t, jobID)
+	if status != "completed" || available != 1 || total != 2 {
+		t.Fatalf("want completed/1/2, got %s/%d/%d", status, available, total)
+	}
+	if preProbedCount != 2 {
+		t.Fatalf("want 2 pre-probed nodes, got %d", preProbedCount)
+	}
+	if !phase2SawNodes["node-a"] || phase2SawNodes["node-b"] {
+		t.Fatalf("only alive node-a should enter phase 2, got %v", phase2SawNodes)
+	}
+	if phase2PreLat["node-a"] != 123 {
+		t.Fatalf("want pre-probed latency 123 passed to phase 2, got %d", phase2PreLat["node-a"])
+	}
+}

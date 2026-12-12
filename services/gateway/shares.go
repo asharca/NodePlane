@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"encore.dev/beta/errs"
+	"encore.dev/rlog"
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 
@@ -117,6 +119,7 @@ type UserShareItem struct {
 	TopN                 int      `json:"top_n"`
 	ExcludeName          string   `json:"exclude_name"`
 	RouteLANViaRelay     bool     `json:"route_lan_via_relay"`
+	ClashTemplateID      string   `json:"clash_template_id"`
 	Remark               string   `json:"remark"`
 	ExternalSource       string   `json:"external_source"`
 	ExternalID           string   `json:"external_id"`
@@ -154,6 +157,7 @@ type CreateUserShareParams struct {
 	TopN              int      `json:"top_n"`
 	ExcludeName       string   `json:"exclude_name"`
 	RouteLANViaRelay  bool     `json:"route_lan_via_relay"`
+	ClashTemplateID   string   `json:"clash_template_id"`
 	Remark            string   `json:"remark"`
 }
 
@@ -178,6 +182,7 @@ type UpdateUserShareParams struct {
 	TopN                   int      `json:"top_n"`
 	ExcludeName            string   `json:"exclude_name"`
 	RouteLANViaRelay       bool     `json:"route_lan_via_relay"`
+	ClashTemplateID        string   `json:"clash_template_id"`
 	Remark                 string   `json:"remark"`
 }
 
@@ -242,6 +247,7 @@ type userShareRecord struct {
 	TopN              int
 	ExcludeName       string
 	RouteLANViaRelay  bool
+	ClashTemplateID   string
 	Remark            string
 	ExternalSource    string
 	ExternalID        string
@@ -370,7 +376,8 @@ func ListRelayEntries(ctx context.Context) (*RelayEntriesResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := loadUserRelayEntries(ctx, claims.UserID)
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	rows, err := loadUserRelayEntries(ctx, ownerID)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("查询中转入口失败").Err()
 	}
@@ -397,6 +404,7 @@ func CreateRelayEntry(ctx context.Context, p *CreateRelayEntryParams) (*RelayEnt
 	if err != nil {
 		return nil, err
 	}
+	ownerID := resolveGatewayWorkspaceUserID(claims)
 	id := uuid.New().String()
 	now := time.Now().UTC()
 	if _, err := db.Exec(ctx, `
@@ -404,13 +412,13 @@ func CreateRelayEntry(ctx context.Context, p *CreateRelayEntryParams) (*RelayEnt
 			id, user_id, name, protocol, server, port, sni, skip_cert_verify,
 			default_auth, up_mbps, down_mbps, extra_json, enabled, sort_order, created_at, updated_at
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$15)
-	`, id, claims.UserID, in.Name, in.Protocol, in.Server, in.Port, in.SNI, in.SkipCertVerify,
+	`, id, ownerID, in.Name, in.Protocol, in.Server, in.Port, in.SNI, in.SkipCertVerify,
 		in.DefaultAuth, in.UpMbps, in.DownMbps, in.ExtraJSON, in.Enabled, in.SortOrder, now,
 	); err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("保存中转入口失败").Err()
 	}
 	item := toRelayEntryItem(relayEntryRecord{
-		ID: id, UserID: claims.UserID, Name: in.Name, Protocol: in.Protocol,
+		ID: id, UserID: ownerID, Name: in.Name, Protocol: in.Protocol,
 		Server: in.Server, Port: in.Port, SNI: in.SNI, SkipCertVerify: in.SkipCertVerify,
 		DefaultAuth: in.DefaultAuth, UpMbps: in.UpMbps, DownMbps: in.DownMbps,
 		ExtraJSON: in.ExtraJSON, Enabled: in.Enabled, SortOrder: in.SortOrder,
@@ -428,13 +436,14 @@ func UpdateRelayEntry(ctx context.Context, id string, p *UpdateRelayEntryParams)
 	if p == nil {
 		return nil, errs.B().Code(errs.InvalidArgument).Msg("请求体不能为空").Err()
 	}
+	ownerID := resolveGatewayWorkspaceUserID(claims)
 	var existingAuth string
 	var createdAt time.Time
 	err = db.QueryRow(ctx, `
 		SELECT default_auth, created_at
 		FROM gateway_relay_entries
 		WHERE id = $1 AND user_id = $2
-	`, strings.TrimSpace(id), claims.UserID).Scan(&existingAuth, &createdAt)
+	`, strings.TrimSpace(id), ownerID).Scan(&existingAuth, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errs.B().Code(errs.NotFound).Msg("中转入口不存在").Err()
 	}
@@ -464,14 +473,14 @@ func UpdateRelayEntry(ctx context.Context, id string, p *UpdateRelayEntryParams)
 		    default_auth=$9, up_mbps=$10, down_mbps=$11, extra_json=$12::jsonb,
 		    enabled=$13, sort_order=$14, updated_at=$15
 		WHERE id=$1 AND user_id=$2
-	`, strings.TrimSpace(id), claims.UserID, in.Name, in.Protocol, in.Server, in.Port, in.SNI, in.SkipCertVerify,
+	`, strings.TrimSpace(id), ownerID, in.Name, in.Protocol, in.Server, in.Port, in.SNI, in.SkipCertVerify,
 		in.DefaultAuth, in.UpMbps, in.DownMbps, in.ExtraJSON, in.Enabled, in.SortOrder, now,
 	); err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("更新中转入口失败").Err()
 	}
 
 	item := toRelayEntryItem(relayEntryRecord{
-		ID: strings.TrimSpace(id), UserID: claims.UserID, Name: in.Name, Protocol: in.Protocol,
+		ID: strings.TrimSpace(id), UserID: ownerID, Name: in.Name, Protocol: in.Protocol,
 		Server: in.Server, Port: in.Port, SNI: in.SNI, SkipCertVerify: in.SkipCertVerify,
 		DefaultAuth: in.DefaultAuth, UpMbps: in.UpMbps, DownMbps: in.DownMbps,
 		ExtraJSON: in.ExtraJSON, Enabled: in.Enabled, SortOrder: in.SortOrder,
@@ -486,7 +495,8 @@ func DeleteRelayEntry(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	res, err := db.Exec(ctx, `DELETE FROM gateway_relay_entries WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), claims.UserID)
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	res, err := db.Exec(ctx, `DELETE FROM gateway_relay_entries WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), ownerID)
 	if err != nil {
 		return errs.B().Code(errs.Internal).Msg("删除中转入口失败").Err()
 	}
@@ -562,6 +572,7 @@ type normalizedShareInput struct {
 	TopN              int
 	ExcludeName       string
 	RouteLANViaRelay  bool
+	ClashTemplateID   string
 	Remark            string
 }
 
@@ -579,6 +590,7 @@ func normalizeShareInputData(
 	minSpeed, maxLat, topN int,
 	excludeName string,
 	routeLAN bool,
+	clashTemplateID string,
 	remark string,
 ) (normalizedShareInput, error) {
 	out := normalizedShareInput{
@@ -600,6 +612,7 @@ func normalizeShareInputData(
 		TopN:              max(0, topN),
 		ExcludeName:       strings.TrimSpace(excludeName),
 		RouteLANViaRelay:  routeLAN,
+		ClashTemplateID:   strings.TrimSpace(clashTemplateID),
 		Remark:            strings.TrimSpace(remark),
 	}
 	if out.Name == "" {
@@ -652,7 +665,7 @@ func scanUserShareRow(scanner interface{ Scan(dest ...any) error }) (userShareRe
 		&rec.BoundProxySource, &rec.BoundProxyAccount,
 		&incJSON, &excJSON, &countriesJSON, &platformsJSON, &selectedJSON, &rec.AllowAllNodes,
 		&rec.MinSpeedKbps, &rec.MaxLatencyMs, &rec.TopN, &rec.ExcludeName,
-		&rec.RouteLANViaRelay, &rec.Remark, &rec.ExternalSource, &rec.ExternalID,
+		&rec.RouteLANViaRelay, &rec.ClashTemplateID, &rec.Remark, &rec.ExternalSource, &rec.ExternalID,
 		&rec.PullCount,
 		&lastPulledNull, &rec.LastClientIP, &rec.LastUserAgent,
 		&rec.CreatedAt, &rec.UpdatedAt,
@@ -683,7 +696,7 @@ const userShareSelectCols = `
 	bound_proxy_source, bound_proxy_account,
 	include_subs::text, exclude_subs::text, countries::text, platforms::text, selected_nodes::text, allow_all_nodes,
 	min_speed_kbps, max_latency_ms, top_n, exclude_name,
-	route_lan_via_relay, remark, external_source, external_id,
+	route_lan_via_relay, clash_template_id, remark, external_source, external_id,
 	pull_count,
 	last_pulled_at, last_client_ip, last_user_agent,
 	created_at, updated_at
@@ -766,6 +779,7 @@ func toUserShareItem(rec userShareRecord, stats map[string]boundAccountSnapshot)
 		TopN:                 rec.TopN,
 		ExcludeName:          rec.ExcludeName,
 		RouteLANViaRelay:     rec.RouteLANViaRelay,
+		ClashTemplateID:      rec.ClashTemplateID,
 		Remark:               rec.Remark,
 		ExternalSource:       rec.ExternalSource,
 		ExternalID:           rec.ExternalID,
@@ -797,7 +811,8 @@ func ListUserShares(ctx context.Context) (*UserSharesResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+userShareSelectCols+` FROM gateway_user_shares WHERE user_id = $1 ORDER BY created_at DESC`, claims.UserID)
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	rows, err := db.Query(ctx, `SELECT `+userShareSelectCols+` FROM gateway_user_shares WHERE user_id = $1 ORDER BY created_at DESC`, ownerID)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("查询用户分享失败").Err()
 	}
@@ -827,6 +842,106 @@ func ListUserShares(ctx context.Context) (*UserSharesResponse, error) {
 	}, nil
 }
 
+func validateShareTemplateID(ctx context.Context, ownerID, tplID string) error {
+	if tplID == "" {
+		return nil
+	}
+	var exists int
+	err := db.QueryRow(ctx, `
+		SELECT 1 FROM gateway_clash_templates WHERE id = $1 AND user_id = $2
+	`, tplID, ownerID).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errs.B().Code(errs.InvalidArgument).Msg("选择的 Clash 模板不存在").Err()
+	}
+	if err != nil {
+		return errs.B().Code(errs.Internal).Msg("校验 Clash 模板失败").Err()
+	}
+	return nil
+}
+
+func sanitizeRelayAccountSlug(raw string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		isASCII := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_'
+		if isASCII {
+			b.WriteRune(r)
+			prevDash = false
+		} else if (r == '-' || r == ' ' || r == '.') && !prevDash && b.Len() > 0 {
+			b.WriteByte('-')
+			prevDash = true
+		}
+		if b.Len() >= 24 {
+			break
+		}
+	}
+	return strings.Trim(b.String(), "-_")
+}
+
+func generateRandomHex(nBytes int) (string, error) {
+	buf := make([]byte, nBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+func generateRelayPassword(length int) (string, error) {
+	const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	maxIdx := big.NewInt(int64(len(alphabet)))
+	out := make([]byte, length)
+	for i := range out {
+		n, err := rand.Int(rand.Reader, maxIdx)
+		if err != nil {
+			return "", err
+		}
+		out[i] = alphabet[n.Int64()]
+	}
+	return string(out), nil
+}
+
+func allocateUniqueProxyAccount(ctx context.Context, base string) (string, error) {
+	rows, err := db.Query(ctx, `SELECT bound_proxy_account FROM gateway_user_shares WHERE bound_proxy_account <> ''`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+
+	taken := make(map[string]struct{})
+	for rows.Next() {
+		var acct string
+		if scanErr := rows.Scan(&acct); scanErr == nil {
+			taken[strings.ToLower(strings.TrimSpace(acct))] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+
+	cand := base
+	if cand == "" {
+		suffix, err := generateRandomHex(4)
+		if err != nil {
+			return "", err
+		}
+		cand = "u-" + suffix
+	}
+	if _, exists := taken[strings.ToLower(cand)]; !exists {
+		return cand, nil
+	}
+	for i := 2; i <= 99; i++ {
+		next := fmt.Sprintf("%s-%d", cand, i)
+		if _, exists := taken[strings.ToLower(next)]; !exists {
+			return next, nil
+		}
+	}
+	suffix, err := generateRandomHex(3)
+	if err != nil {
+		return "", err
+	}
+	return cand + "-" + suffix, nil
+}
+
 //encore:api auth method=POST path=/gateway/shares
 func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareItem, error) {
 	claims, err := requireAuthUser()
@@ -841,10 +956,33 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 		p.RelayAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
 		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes, p.AllowAllNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
-		p.RouteLANViaRelay, p.Remark,
+		p.RouteLANViaRelay, p.ClashTemplateID, p.Remark,
 	)
 	if err != nil {
 		return nil, err
+	}
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	if err := validateShareTemplateID(ctx, ownerID, in.ClashTemplateID); err != nil {
+		return nil, err
+	}
+	if in.RelayMode == "relay" && in.RelayAuthOverride == "" {
+		baseSlug := sanitizeRelayAccountSlug(in.BoundProxyAccount)
+		if baseSlug == "" {
+			baseSlug = sanitizeRelayAccountSlug(in.Name)
+		}
+		account, accErr := allocateUniqueProxyAccount(ctx, baseSlug)
+		if accErr != nil {
+			return nil, errs.B().Code(errs.Internal).Msg("生成中转账号失败").Err()
+		}
+		password, passErr := generateRelayPassword(16)
+		if passErr != nil {
+			return nil, errs.B().Code(errs.Internal).Msg("生成中转密码失败").Err()
+		}
+		in.RelayAuthOverride = account + ":" + password
+		in.BoundProxyAccount = account
+		if in.BoundProxySource == "" {
+			in.BoundProxySource = "hysteria2"
+		}
 	}
 	token, err := generateShareToken()
 	if err != nil {
@@ -864,36 +1002,36 @@ func CreateUserShare(ctx context.Context, p *CreateUserShareParams) (*UserShareI
 			bound_proxy_source, bound_proxy_account,
 			include_subs, exclude_subs, countries, platforms, selected_nodes, allow_all_nodes,
 			min_speed_kbps, max_latency_ms, top_n, exclude_name,
-			route_lan_via_relay, remark, created_at, updated_at
+			route_lan_via_relay, clash_template_id, remark, created_at, updated_at
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,
 			$7,$8::jsonb,$9,
 			$10,$11,
 			$12::jsonb,$13::jsonb,$14::jsonb,$15::jsonb,$16::jsonb,$17,
 			$18,$19,$20,$21,
-			$22,$23,$24,$24
+			$22,$23,$24,$25,$25
 		)
-	`, id, claims.UserID, in.Name, token, in.Enabled, expNull,
+	`, id, ownerID, in.Name, token, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
 		marshalStringSlice(in.SelectedNodes), in.AllowAllNodes,
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
-		in.RouteLANViaRelay, in.Remark, now,
+		in.RouteLANViaRelay, in.ClashTemplateID, in.Remark, now,
 	); err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("创建用户分享失败").Err()
 	}
 
 	rec := userShareRecord{
-		ID: id, UserID: claims.UserID, Name: in.Name, Token: token,
+		ID: id, UserID: ownerID, Name: in.Name, Token: token,
 		Enabled: in.Enabled, ExpiresAt: in.ExpiresAt,
 		RelayMode: in.RelayMode, RelayEntryIDs: in.RelayEntryIDs, RelayAuthOverride: in.RelayAuthOverride,
 		BoundProxySource: in.BoundProxySource, BoundProxyAccount: in.BoundProxyAccount,
 		IncludeSubs: in.IncludeSubs, ExcludeSubs: in.ExcludeSubs, Countries: in.Countries, Platforms: in.Platforms,
 		SelectedNodes: in.SelectedNodes, AllowAllNodes: in.AllowAllNodes,
 		MinSpeedKbps: in.MinSpeedKbps, MaxLatencyMs: in.MaxLatencyMs, TopN: in.TopN, ExcludeName: in.ExcludeName,
-		RouteLANViaRelay: in.RouteLANViaRelay, Remark: in.Remark,
+		RouteLANViaRelay: in.RouteLANViaRelay, ClashTemplateID: in.ClashTemplateID, Remark: in.Remark,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	stats := loadBoundStatsMap(ctx, []userShareRecord{rec})
@@ -910,7 +1048,8 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	if p == nil {
 		return nil, errs.B().Code(errs.InvalidArgument).Msg("请求体不能为空").Err()
 	}
-	existing, err := scanUserShareRow(db.QueryRow(ctx, `SELECT `+userShareSelectCols+` FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), claims.UserID))
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	existing, err := scanUserShareRow(db.QueryRow(ctx, `SELECT `+userShareSelectCols+` FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), ownerID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errs.B().Code(errs.NotFound).Msg("用户分享不存在").Err()
 	}
@@ -930,9 +1069,12 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 		nextAuthOverride, p.BoundProxySource, p.BoundProxyAccount,
 		p.IncludeSubs, p.ExcludeSubs, p.Countries, p.Platforms, p.SelectedNodes, p.AllowAllNodes,
 		p.MinSpeedKbps, p.MaxLatencyMs, p.TopN, p.ExcludeName,
-		p.RouteLANViaRelay, p.Remark,
+		p.RouteLANViaRelay, p.ClashTemplateID, p.Remark,
 	)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateShareTemplateID(ctx, ownerID, in.ClashTemplateID); err != nil {
 		return nil, err
 	}
 
@@ -949,16 +1091,16 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 		    include_subs=$11::jsonb, exclude_subs=$12::jsonb, countries=$13::jsonb, platforms=$14::jsonb,
 		    selected_nodes=$15::jsonb, allow_all_nodes=$16,
 		    min_speed_kbps=$17, max_latency_ms=$18, top_n=$19, exclude_name=$20,
-		    route_lan_via_relay=$21, remark=$22, updated_at=$23
+		    route_lan_via_relay=$21, clash_template_id=$22, remark=$23, updated_at=$24
 		WHERE id=$1 AND user_id=$2
-	`, existing.ID, claims.UserID, in.Name, in.Enabled, expNull,
+	`, existing.ID, ownerID, in.Name, in.Enabled, expNull,
 		in.RelayMode, marshalStringSlice(in.RelayEntryIDs), in.RelayAuthOverride,
 		in.BoundProxySource, in.BoundProxyAccount,
 		marshalStringSlice(in.IncludeSubs), marshalStringSlice(in.ExcludeSubs),
 		marshalStringSlice(in.Countries), marshalStringSlice(in.Platforms),
 		marshalStringSlice(in.SelectedNodes), in.AllowAllNodes,
 		in.MinSpeedKbps, in.MaxLatencyMs, in.TopN, in.ExcludeName,
-		in.RouteLANViaRelay, in.Remark, now,
+		in.RouteLANViaRelay, in.ClashTemplateID, in.Remark, now,
 	); err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("更新用户分享失败").Err()
 	}
@@ -982,6 +1124,7 @@ func UpdateUserShare(ctx context.Context, id string, p *UpdateUserShareParams) (
 	existing.TopN = in.TopN
 	existing.ExcludeName = in.ExcludeName
 	existing.RouteLANViaRelay = in.RouteLANViaRelay
+	existing.ClashTemplateID = in.ClashTemplateID
 	existing.Remark = in.Remark
 	existing.UpdatedAt = now
 
@@ -996,6 +1139,7 @@ func RotateUserShareToken(ctx context.Context, id string) (*RotateShareTokenResp
 	if err != nil {
 		return nil, err
 	}
+	ownerID := resolveGatewayWorkspaceUserID(claims)
 	tok, err := generateShareToken()
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("生成新令牌失败").Err()
@@ -1003,7 +1147,7 @@ func RotateUserShareToken(ctx context.Context, id string) (*RotateShareTokenResp
 	res, err := db.Exec(ctx, `
 		UPDATE gateway_user_shares SET token = $3, updated_at = NOW()
 		WHERE id = $1 AND user_id = $2
-	`, strings.TrimSpace(id), claims.UserID, tok)
+	`, strings.TrimSpace(id), ownerID, tok)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("重置令牌失败").Err()
 	}
@@ -1019,7 +1163,8 @@ func DeleteUserShare(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	res, err := db.Exec(ctx, `DELETE FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), claims.UserID)
+	ownerID := resolveGatewayWorkspaceUserID(claims)
+	res, err := db.Exec(ctx, `DELETE FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), ownerID)
 	if err != nil {
 		return errs.B().Code(errs.Internal).Msg("删除用户分享失败").Err()
 	}
@@ -1035,8 +1180,9 @@ func ListUserShareLogs(ctx context.Context, id string) (*SharePullLogsResponse, 
 	if err != nil {
 		return nil, err
 	}
+	ownerID := resolveGatewayWorkspaceUserID(claims)
 	var exists int
-	if err := db.QueryRow(ctx, `SELECT 1 FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), claims.UserID).Scan(&exists); err != nil {
+	if err := db.QueryRow(ctx, `SELECT 1 FROM gateway_user_shares WHERE id = $1 AND user_id = $2`, strings.TrimSpace(id), ownerID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errs.B().Code(errs.NotFound).Msg("用户分享不存在").Err()
 		}
@@ -1071,8 +1217,151 @@ func ListUserShareLogs(ctx context.Context, id string) (*SharePullLogsResponse, 
 // --- Hosted Subscription Builder ---
 
 type hostedBuildOpts struct {
-	Target     string
-	RelayParam string
+	Target            string
+	RelayParam        string
+	ClashTemplateYAML string
+}
+
+type preparedShareProxies struct {
+	IsRelay              bool
+	AllProxies           []map[string]any
+	RelayProxies         []map[string]any
+	RelayNames           []string
+	OverseasProxies      []map[string]any
+	OverseasNames        []string
+	AINames              []string
+	StreamNames          []string
+	ByCountry            map[string][]string
+	OtherCountries       []string
+	DialerTarget         string
+	NeedMultiRelayGroups bool
+}
+
+func buildMultiRelayHelperGroups(relayNames []string) []map[string]any {
+	selectRelayList := append([]string{"🔁 中转自动故转"}, relayNames...)
+	return []map[string]any{
+		{
+			"name":    "🔁 遵义中转",
+			"type":    "select",
+			"proxies": selectRelayList,
+		},
+		{
+			"name":     "🔁 中转自动故转",
+			"type":     "fallback",
+			"proxies":  relayNames,
+			"url":      "https://www.gstatic.com/generate_204",
+			"interval": 120,
+		},
+	}
+}
+
+func prepareShareHostedProxies(
+	share userShareRecord,
+	allRelays []relayEntryRecord,
+	nodes []checkersvc.ExportedNodeItem,
+	opts hostedBuildOpts,
+) (*preparedShareProxies, error) {
+	isRelay := share.RelayMode != "direct"
+	var relays []relayEntryRecord
+	if isRelay {
+		relays = selectActiveRelays(share, allRelays)
+		if len(relays) == 0 {
+			return nil, errNoEnabledRelay
+		}
+	}
+
+	if !shareHasOverseasAssignment(share) {
+		nodes = nil
+	} else {
+		nodes = filterSelectedExportedNodes(nodes, share.SelectedNodes)
+	}
+
+	usedNames := make(map[string]int)
+	allProxies := make([]map[string]any, 0, len(relays)+len(nodes))
+	relayProxies := make([]map[string]any, 0, len(relays))
+	relayNames := make([]string, 0, len(relays))
+	for _, r := range relays {
+		rName := dedupProxyName(usedNames, r.Name)
+		relayNames = append(relayNames, rName)
+		p := relayEntryToMihomoProxy(r, rName, share.RelayAuthOverride)
+		relayProxies = append(relayProxies, p)
+		allProxies = append(allProxies, p)
+	}
+
+	var dialerTarget string
+	needMultiRelayGroups := false
+	if isRelay {
+		if len(relayNames) == 1 || strings.EqualFold(strings.TrimSpace(opts.RelayParam), "first") {
+			dialerTarget = relayNames[0]
+		} else {
+			dialerTarget = "🔁 遵义中转"
+			needMultiRelayGroups = true
+		}
+	}
+
+	overseasProxies := make([]map[string]any, 0, len(nodes))
+	overseasNames := make([]string, 0, len(nodes))
+	aiNames := make([]string, 0)
+	streamNames := make([]string, 0)
+	byCountry := make(map[string][]string)
+	otherCountries := make([]string, 0)
+
+	knownCountryCodes := map[string]bool{"HK": true, "JP": true, "US": true, "SG": true, "TW": true}
+
+	for _, n := range nodes {
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(n.ConfigJSON), &cfg); err != nil || cfg == nil {
+			continue
+		}
+		desiredName, _ := cfg["name"].(string)
+		if desiredName == "" {
+			desiredName = n.Name
+		}
+		name := dedupProxyName(usedNames, desiredName)
+		cfg["name"] = name
+		if isRelay && dialerTarget != "" {
+			cfg["dialer-proxy"] = dialerTarget
+		} else {
+			delete(cfg, "dialer-proxy")
+		}
+		allProxies = append(allProxies, cfg)
+		overseasProxies = append(overseasProxies, cfg)
+		overseasNames = append(overseasNames, name)
+
+		cc := strings.ToUpper(strings.TrimSpace(n.Country))
+		if knownCountryCodes[cc] {
+			byCountry[cc] = append(byCountry[cc], name)
+		} else {
+			otherCountries = append(otherCountries, name)
+		}
+
+		if slices.Contains(n.UnlockedPlatforms, "claude") ||
+			slices.Contains(n.UnlockedPlatforms, "openai") ||
+			slices.Contains(n.UnlockedPlatforms, "gemini") {
+			aiNames = append(aiNames, name)
+		}
+		if slices.Contains(n.UnlockedPlatforms, "netflix") ||
+			slices.Contains(n.UnlockedPlatforms, "youtube") ||
+			slices.Contains(n.UnlockedPlatforms, "youtube_premium") ||
+			slices.Contains(n.UnlockedPlatforms, "disney") {
+			streamNames = append(streamNames, name)
+		}
+	}
+
+	return &preparedShareProxies{
+		IsRelay:              isRelay,
+		AllProxies:           allProxies,
+		RelayProxies:         relayProxies,
+		RelayNames:           relayNames,
+		OverseasProxies:      overseasProxies,
+		OverseasNames:        overseasNames,
+		AINames:              aiNames,
+		StreamNames:          streamNames,
+		ByCountry:            byCountry,
+		OtherCountries:       otherCountries,
+		DialerTarget:         dialerTarget,
+		NeedMultiRelayGroups: needMultiRelayGroups,
+	}, nil
 }
 
 func dedupProxyName(used map[string]int, desired string) string {
@@ -1284,92 +1573,23 @@ func buildHostedMihomoProfile(
 	nodes []checkersvc.ExportedNodeItem,
 	opts hostedBuildOpts,
 ) ([]byte, int, error) {
-	isRelay := share.RelayMode != "direct"
-	var relays []relayEntryRecord
-	if isRelay {
-		relays = selectActiveRelays(share, allRelays)
-		if len(relays) == 0 {
-			return nil, 0, errNoEnabledRelay
-		}
+	prep, err := prepareShareHostedProxies(share, allRelays, nodes, opts)
+	if err != nil {
+		return nil, 0, err
 	}
 
-	if !shareHasOverseasAssignment(share) {
-		nodes = nil
-	} else {
-		nodes = filterSelectedExportedNodes(nodes, share.SelectedNodes)
-	}
-
-	usedNames := make(map[string]int)
-	allProxies := make([]map[string]any, 0, len(relays)+len(nodes))
-	relayProxies := make([]map[string]any, 0, len(relays))
-	relayNames := make([]string, 0, len(relays))
-	for _, r := range relays {
-		rName := dedupProxyName(usedNames, r.Name)
-		relayNames = append(relayNames, rName)
-		p := relayEntryToMihomoProxy(r, rName, share.RelayAuthOverride)
-		relayProxies = append(relayProxies, p)
-		allProxies = append(allProxies, p)
-	}
-
-	var dialerTarget string
-	needMultiRelayGroups := false
-	if isRelay {
-		if len(relayNames) == 1 || strings.EqualFold(strings.TrimSpace(opts.RelayParam), "first") {
-			dialerTarget = relayNames[0]
-		} else {
-			dialerTarget = "🔁 遵义中转"
-			needMultiRelayGroups = true
-		}
-	}
-
-	overseasProxies := make([]map[string]any, 0, len(nodes))
-	overseasNames := make([]string, 0, len(nodes))
-	aiNames := make([]string, 0)
-	streamNames := make([]string, 0)
-	byCountry := make(map[string][]string)
-	otherCountries := make([]string, 0)
-
-	knownCountryCodes := map[string]bool{"HK": true, "JP": true, "US": true, "SG": true, "TW": true}
-
-	for _, n := range nodes {
-		var cfg map[string]any
-		if err := json.Unmarshal([]byte(n.ConfigJSON), &cfg); err != nil || cfg == nil {
-			continue
-		}
-		desiredName, _ := cfg["name"].(string)
-		if desiredName == "" {
-			desiredName = n.Name
-		}
-		name := dedupProxyName(usedNames, desiredName)
-		cfg["name"] = name
-		if isRelay && dialerTarget != "" {
-			cfg["dialer-proxy"] = dialerTarget
-		} else {
-			delete(cfg, "dialer-proxy")
-		}
-		allProxies = append(allProxies, cfg)
-		overseasProxies = append(overseasProxies, cfg)
-		overseasNames = append(overseasNames, name)
-
-		cc := strings.ToUpper(strings.TrimSpace(n.Country))
-		if knownCountryCodes[cc] {
-			byCountry[cc] = append(byCountry[cc], name)
-		} else {
-			otherCountries = append(otherCountries, name)
-		}
-
-		if slices.Contains(n.UnlockedPlatforms, "claude") ||
-			slices.Contains(n.UnlockedPlatforms, "openai") ||
-			slices.Contains(n.UnlockedPlatforms, "gemini") {
-			aiNames = append(aiNames, name)
-		}
-		if slices.Contains(n.UnlockedPlatforms, "netflix") ||
-			slices.Contains(n.UnlockedPlatforms, "youtube") ||
-			slices.Contains(n.UnlockedPlatforms, "youtube_premium") ||
-			slices.Contains(n.UnlockedPlatforms, "disney") {
-			streamNames = append(streamNames, name)
-		}
-	}
+	isRelay := prep.IsRelay
+	allProxies := prep.AllProxies
+	relayProxies := prep.RelayProxies
+	relayNames := prep.RelayNames
+	overseasProxies := prep.OverseasProxies
+	overseasNames := prep.OverseasNames
+	aiNames := prep.AINames
+	streamNames := prep.StreamNames
+	byCountry := prep.ByCountry
+	otherCountries := prep.OtherCountries
+	dialerTarget := prep.DialerTarget
+	needMultiRelayGroups := prep.NeedMultiRelayGroups
 
 	target := strings.ToLower(strings.TrimSpace(opts.Target))
 	if target == "" {
@@ -1398,6 +1618,21 @@ func buildHostedMihomoProfile(
 	case "clash-raw":
 		b, err := yaml.Marshal(map[string]any{"proxies": allProxies})
 		return b, len(overseasProxies), err
+	}
+
+	if tplYAML := strings.TrimSpace(opts.ClashTemplateYAML); tplYAML != "" {
+		var extraGroups []map[string]any
+		if len(overseasNames) > 0 && needMultiRelayGroups {
+			extraGroups = buildMultiRelayHelperGroups(relayNames)
+		}
+		rendered, _, _, renderErr := renderClashTemplateYAML(
+			opts.ClashTemplateYAML, allProxies, relayNames, overseasNames, extraGroups,
+		)
+		if renderErr == nil {
+			return rendered, len(overseasProxies), nil
+		}
+		rlog.Warn("clash template rendering failed, falling back to built-in generator",
+			"share_id", share.ID, "template_id", share.ClashTemplateID, "err", renderErr)
 	}
 
 	// Build complete Mihomo client configuration.
@@ -1501,21 +1736,7 @@ func buildHostedMihomoProfile(
 	}
 
 	if needMultiRelayGroups {
-		selectRelayList := append([]string{"🔁 中转自动故转"}, relayNames...)
-		proxyGroups = append(proxyGroups,
-			map[string]any{
-				"name":    "🔁 遵义中转",
-				"type":    "select",
-				"proxies": selectRelayList,
-			},
-			map[string]any{
-				"name":     "🔁 中转自动故转",
-				"type":     "fallback",
-				"proxies":  relayNames,
-				"url":      "https://www.gstatic.com/generate_204",
-				"interval": 120,
-			},
-		)
+		proxyGroups = append(proxyGroups, buildMultiRelayHelperGroups(relayNames)...)
 	}
 
 	rules := make([]string, 0, 64)
@@ -1544,7 +1765,13 @@ func buildHostedMihomoProfile(
 		for _, dom := range []string{
 			"anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com",
 			"openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com",
-			"gemini.google.com", "generativelanguage.googleapis.com", "aistudio.google.com",
+			"gemini.google.com", "gemini.google", "gemini.gstatic.com",
+			"generativelanguage.googleapis.com", "aistudio.google.com",
+			"geminiweb-pa.clients6.google.com", "alkalimakersuite-pa.clients6.google.com",
+			"aisandbox-pa.googleapis.com", "deepmind.google",
+			"antigravity.google", "antigravity.google.com",
+			"daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com",
+			"aicode.googleapis.com", "jetski-webchannel.googleapis.com",
 			"x.ai", "grok.com", "perplexity.ai", "cursor.sh", "cursor.com", "copilot.microsoft.com",
 		} {
 			rules = append(rules, "DOMAIN-SUFFIX,"+dom+",🤖 AI 服务")
@@ -1822,9 +2049,21 @@ func ServeUserShare(w http.ResponseWriter, req *http.Request) {
 	target := detectShareTarget(q.Get("target"), req.UserAgent())
 	relayParam := strings.TrimSpace(q.Get("relay"))
 
+	var clashTemplateYAML string
+	if target == "mihomo" && strings.TrimSpace(share.ClashTemplateID) != "" {
+		err := db.QueryRow(ctx, `
+			SELECT yaml_content FROM gateway_clash_templates
+			WHERE id = $1 AND user_id = $2
+		`, share.ClashTemplateID, share.UserID).Scan(&clashTemplateYAML)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			rlog.Warn("failed to load clash template for share", "share_id", share.ID, "template_id", share.ClashTemplateID, "err", err)
+		}
+	}
+
 	payload, nodeCount, err := buildHostedMihomoProfile(share, relays, exportedNodes, hostedBuildOpts{
-		Target:     target,
-		RelayParam: relayParam,
+		Target:            target,
+		RelayParam:        relayParam,
+		ClashTemplateYAML: clashTemplateYAML,
 	})
 	if err != nil {
 		if errors.Is(err, errNoEnabledRelay) {

@@ -2,6 +2,7 @@
 // its key from here so that invalidations always match and stale keys never drift.
 export const queryKeys = {
 	me: () => ["me"] as const,
+	adminUsers: () => ["auth", "admin", "users"] as const,
 	authConfig: () => ["auth-config"] as const,
 	apiKey: () => ["api-key"] as const,
 	settings: () => ["settings"] as const,
@@ -33,6 +34,7 @@ export const queryKeys = {
 	gatewayProxyClientIPs: (params: { Range: string; PublicOnly: boolean }) =>
 		["gateway", "proxy-client-ips", params] as const,
 	gatewayRelayEntries: () => ["gateway", "relay-entries"] as const,
+	gatewayClashTemplates: () => ["gateway", "clash-templates"] as const,
 	gatewayShares: () => ["gateway", "shares"] as const,
 	gatewayShareLogs: (shareId: string) =>
 		["gateway", "share-logs", shareId] as const,

@@ -101,10 +101,9 @@ func UpdateConfig(ctx context.Context, p *UpdateConfigParams) (*GetConfigRespons
 		resGroup = curCfg.ResidentialGroupName
 	}
 	retentionDays := p.TrafficRetentionDays
-	if retentionDays <= 0 {
+	if retentionDays < 0 {
 		retentionDays = curCfg.TrafficRetentionDays
 	}
-
 	providersJSON, _ := json.Marshal(providers)
 	resNamesJSON, _ := json.Marshal(resNames)
 
@@ -258,12 +257,14 @@ func groupPriority(name string, cfg GatewayConfig) int {
 		return 0
 	case cfg.ResidentialGroupName:
 		return 1
-	case "住宅前置节点-故转":
+	case "住宅前置", "住宅前置节点-故转":
 		return 2
-	case "GPT", "Grok", "AI-智选", "AI-洁净-智选", "AI-故转":
+	case "Google AI", "Google-AI-固定", "Google-AI-故转", "Google-AI-美区", "Google-AI-其他纯净":
 		return 3
-	case "Google", "Development", "YouTube", "Netflix", "高速媒体-智选", "日常通用-智选":
+	case "GPT", "Grok", "AI-其他", "AI-智选", "AI-洁净-智选", "AI-故转":
 		return 4
+	case "Google", "Development", "开发与微软", "YouTube", "Netflix", "媒体与下载", "高速-智选", "高速媒体-智选", "通用-智选", "日常通用-智选":
+		return 5
 	case "GLOBAL":
 		return 99
 	default:
@@ -293,6 +294,12 @@ func ListProxies(ctx context.Context) (*ProxiesResponse, error) {
 	if sumResp, err := checkersvc.GetLatestNodeSummaries(ctx, &checkersvc.NodeSummariesParams{UserID: claims.UserID}); err == nil && sumResp != nil {
 		for _, n := range sumResp.Nodes {
 			nodeMeta[n.TaggedName] = n
+			if n.SubscriptionName != "" && n.RawName != "" {
+				stableKey := n.SubscriptionName + "|" + strings.TrimSpace(n.RawName)
+				if _, exists := nodeMeta[stableKey]; !exists {
+					nodeMeta[stableKey] = n
+				}
+			}
 			if _, exists := nodeMeta[n.RawName]; !exists {
 				nodeMeta[n.RawName] = n
 			}
@@ -372,12 +379,34 @@ func ListProxies(ctx context.Context) (*ProxiesResponse, error) {
 }
 
 type SelectProxyParams struct {
-	Target string `json:"target"`
+	Target           string `json:"target"`
+	CloseConnections *bool  `json:"close_connections,omitempty"`
 }
 
 type SelectProxyResponse struct {
-	Group  string `json:"group"`
-	Target string `json:"target"`
+	Group             string `json:"group"`
+	Target            string `json:"target"`
+	ClosedConnections int    `json:"closed_connections"`
+}
+
+func closeGroupConnections(ctx context.Context, client *mihomoClient, group string) int {
+	g := strings.TrimSpace(group)
+	if g == "" || client == nil {
+		return 0
+	}
+	conns, err := client.GetConnections(ctx)
+	if err != nil || conns == nil {
+		return 0
+	}
+	closed := 0
+	for _, c := range conns.Connections {
+		if slices.Contains(c.Chains, g) {
+			if client.CloseConnection(ctx, c.ID) == nil {
+				closed++
+			}
+		}
+	}
+	return closed
 }
 
 //encore:api auth method=PUT path=/gateway/proxies/:group
@@ -400,7 +429,15 @@ func SelectProxy(ctx context.Context, group string, p *SelectProxyParams) (*Sele
 	if err := client.SelectProxy(ctx, group, p.Target); err != nil {
 		return nil, errs.B().Code(errs.Unavailable).Msg(err.Error()).Err()
 	}
-	return &SelectProxyResponse{Group: group, Target: p.Target}, nil
+	closed := 0
+	if p.CloseConnections == nil || *p.CloseConnections {
+		closed = closeGroupConnections(ctx, client, group)
+	}
+	return &SelectProxyResponse{
+		Group:             group,
+		Target:            p.Target,
+		ClosedConnections: closed,
+	}, nil
 }
 
 type TestDelayParams struct {

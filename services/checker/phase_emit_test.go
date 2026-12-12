@@ -25,9 +25,11 @@ func TestCheckNodeEmitsPhasesInOrder(t *testing.T) {
 	measureUploadFn = func(context.Context, http.RoundTripper, string, string) int { return 50 }
 	defer func() { measureUploadFn = origUpload }()
 
-	origInfo := getProxyInfoFn
-	getProxyInfoFn = func(context.Context, *http.Client) (string, string) { return "1.2.3.4", "US" }
-	defer func() { getProxyInfoFn = origInfo }()
+	origInfo := getProxyIPFn
+	getProxyIPFn = func(context.Context, *http.Client) proxyIPInfo {
+		return proxyIPInfo{IP: "1.2.3.4", Country: "US", Known: true}
+	}
+	defer func() { getProxyIPFn = origInfo }()
 
 	var phases []string
 	emit := func(p string) { phases = append(phases, p) }

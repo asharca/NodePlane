@@ -1,5 +1,5 @@
 {
-  "title": "管理员与运维",
-  "defaultOpen": true,
-  "pages": ["admin-approval", "traffic-analytics", "routing-rules"]
+	"title": "管理员与运维",
+	"defaultOpen": true,
+	"pages": ["admin-approval", "traffic-analytics", "routing-rules"]
 }

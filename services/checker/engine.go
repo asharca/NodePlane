@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -39,7 +40,10 @@ func runRule(ctx context.Context, client *http.Client, rule *PlatformRule, dr *D
 // without a real engine or network.
 var runRuleFn = runRule
 
-const mediaRuleAttempts = 2
+const (
+	mediaRuleAttempts          = 2
+	maxConcurrentPlatformRules = 4
+)
 
 // mediaRuleBackoff is the pause between transient platform-check retries; var so tests shrink it.
 var mediaRuleBackoff = 200 * time.Millisecond
@@ -49,38 +53,64 @@ func runUserRules(ctx context.Context, client *http.Client, rules []*PlatformRul
 	return runUserRulesWithDebug(ctx, client, rules, nil)
 }
 
-// runUserRulesWithDebug runs all enabled rules and optionally collects per-rule debug traces.
-// A platform check that returns a transient error (could not reach the platform)
-// is retried up to mediaRuleAttempts; a definitive answer (err == nil, locked or
-// unlocked) is never retried. A fresh DebugRecorder is used per attempt so the
-// surviving trace reflects only the final try.
+// runUserRulesWithDebug runs all enabled rules with bounded concurrency and
+// optionally collects per-rule debug traces. A platform check that returns a
+// transient error (could not reach the platform) is retried up to
+// mediaRuleAttempts; a definitive answer (err == nil, locked or unlocked) is
+// never retried. A fresh DebugRecorder is used per attempt so the surviving
+// trace reflects only the final try.
 func runUserRulesWithDebug(ctx context.Context, client *http.Client, rules []*PlatformRule, results map[string]*DebugRecorder) map[string]PlatformOutcome {
-	out := make(map[string]PlatformOutcome, len(rules))
-	for _, rule := range rules {
-		if !rule.Enabled {
-			continue
+	enabled := make([]*PlatformRule, 0, len(rules))
+	for _, r := range rules {
+		if r.Enabled {
+			enabled = append(enabled, r)
 		}
-		var outcome PlatformOutcome
-		var dr *DebugRecorder
-		for attempt := 1; attempt <= mediaRuleAttempts; attempt++ {
-			if results != nil {
-				dr = &DebugRecorder{}
-			}
-			var err error
-			outcome, err = runRuleFn(ctx, client, rule, dr)
-			if err == nil || attempt == mediaRuleAttempts || ctx.Err() != nil {
-				break
-			}
-			select {
-			case <-ctx.Done():
-			case <-time.After(mediaRuleBackoff):
-			}
-		}
-		if results != nil {
-			results[rule.Key] = dr
-		}
-		out[rule.Key] = outcome
 	}
+	out := make(map[string]PlatformOutcome, len(enabled))
+	if len(enabled) == 0 {
+		return out
+	}
+
+	sem := make(chan struct{}, maxConcurrentPlatformRules)
+	var (
+		mu sync.Mutex
+		wg sync.WaitGroup
+	)
+	for _, rule := range enabled {
+		wg.Add(1)
+		go func(r *PlatformRule) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			var outcome PlatformOutcome
+			var dr *DebugRecorder
+			for attempt := 1; attempt <= mediaRuleAttempts; attempt++ {
+				if results != nil {
+					dr = &DebugRecorder{}
+				}
+				var err error
+				outcome, err = runRuleFn(ctx, client, r, dr)
+				if err == nil || attempt == mediaRuleAttempts || ctx.Err() != nil {
+					break
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(mediaRuleBackoff):
+				}
+			}
+			mu.Lock()
+			if results != nil {
+				results[r.Key] = dr
+			}
+			out[r.Key] = outcome
+			mu.Unlock()
+		}(rule)
+	}
+	wg.Wait()
 	return out
 }
 

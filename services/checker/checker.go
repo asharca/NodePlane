@@ -70,6 +70,8 @@ type NodeResult struct {
 	Enabled         bool                       `json:"enabled"`
 	Alive           bool                       `json:"alive"`
 	LatencyMs       int                        `json:"latency_ms"`
+	JitterMs        int                        `json:"jitter_ms,omitempty"`
+	PacketLossPct   int                        `json:"packet_loss_pct,omitempty"`
 	SpeedKbps       int                        `json:"speed_kbps"`
 	UploadSpeedKbps int                        `json:"upload_speed_kbps"`
 	Country         string                     `json:"country"`
@@ -189,6 +191,8 @@ type progressUpdate struct {
 	Enabled         bool                       `json:"enabled,omitempty"`
 	Alive           bool                       `json:"alive"`
 	LatencyMs       int                        `json:"latency_ms,omitempty"`
+	JitterMs        int                        `json:"jitter_ms,omitempty"`
+	PacketLossPct   int                        `json:"packet_loss_pct,omitempty"`
 	SpeedKbps       int                        `json:"speed_kbps,omitempty"`
 	UploadSpeedKbps int                        `json:"upload_speed_kbps,omitempty"`
 	Country         string                     `json:"country,omitempty"`
@@ -237,13 +241,14 @@ func TriggerCheckInternal(ctx context.Context, subscriptionID string, p *Trigger
 	}
 
 	applyOptionDefaults(&p.Options)
-	optsJSON, _ := json.Marshal(p.Options)
+	var nodeIDsArg any
+	if strings.TrimSpace(p.SubURL) == "" {
+		// Manual / single-node subscriptions have no remote URL; mark as manual-node job.
+		nodeIDsArg = `[]`
+	}
 
-	jobID := uuid.New().String()
-	if _, err := db.Exec(ctx, `
-		INSERT INTO check_jobs (id, subscription_id, user_id, sub_url, speed_test_url, latency_test_url, options_json, status, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'queued', $8)
-	`, jobID, subscriptionID, p.UserID, p.SubURL, speedTestURL, latencyTestURL, optsJSON, time.Now()); err != nil {
+	jobID, err := triggerCheckJob(ctx, subscriptionID, p.UserID, p.SubURL, speedTestURL, latencyTestURL, p.Options, nodeIDsArg)
+	if err != nil {
 		if isActiveJobConflict(err) {
 			return nil, errs.B().Code(errs.FailedPrecondition).Msg("a check is already running").Err()
 		}
@@ -543,7 +548,9 @@ func GetResults(ctx context.Context, subscriptionID string, p *GetResultsParams)
 			FROM check_results cr2
 			JOIN check_jobs cj2 ON cj2.id = cr2.job_id
 			CROSS JOIN LATERAL jsonb_each(cr2.platforms) AS kv(key, value)
-			WHERE cj2.subscription_id = $2 AND cr2.platforms IS NOT NULL AND cr2.platforms <> '{}'::jsonb
+			WHERE cj2.subscription_id = $2
+			  AND cr2.checked_at >= NOW() - INTERVAL '7 days'
+			  AND cr2.platforms IS NOT NULL AND cr2.platforms <> '{}'::jsonb
 			ORDER BY `+key2+`, kv.key, cr2.checked_at DESC
 		),
 		merged_platforms AS (
@@ -560,19 +567,27 @@ func GetResults(ctx context.Context, subscriptionID string, p *GetResultsParams)
 			       COALESCE(n.port, 0) AS port,
 			       COALESCE(COALESCE(n.config, cr.node_config)::text, '') AS config,
 			       cr.alive, cr.latency_ms,
-			       CASE WHEN cr.speed_kbps > 0 THEN cr.speed_kbps
+			       COALESCE(cr.jitter_ms, 0) AS jitter_ms,
+			       COALESCE(cr.packet_loss_pct, 0) AS packet_loss_pct,
+			       CASE WHEN cr.speed_tested THEN cr.speed_kbps
+			            WHEN cr.speed_kbps > 0 THEN cr.speed_kbps
 			            ELSE COALESCE((
 			                SELECT cr2.speed_kbps FROM check_results cr2
 			                JOIN check_jobs cj2 ON cj2.id = cr2.job_id
-			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2 AND cr2.speed_kbps > 0
+			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2
+			                  AND cr2.checked_at >= NOW() - INTERVAL '7 days'
+			                  AND cr2.speed_kbps > 0
 			                ORDER BY cr2.checked_at DESC LIMIT 1
 			            ), 0)
 			       END AS speed_kbps,
-			       CASE WHEN cr.upload_speed_kbps > 0 THEN cr.upload_speed_kbps
+			       CASE WHEN cr.upload_tested THEN cr.upload_speed_kbps
+			            WHEN cr.upload_speed_kbps > 0 THEN cr.upload_speed_kbps
 			            ELSE COALESCE((
 			                SELECT cr2.upload_speed_kbps FROM check_results cr2
 			                JOIN check_jobs cj2 ON cj2.id = cr2.job_id
-			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2 AND cr2.upload_speed_kbps > 0
+			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2
+			                  AND cr2.checked_at >= NOW() - INTERVAL '7 days'
+			                  AND cr2.upload_speed_kbps > 0
 			                ORDER BY cr2.checked_at DESC LIMIT 1
 			            ), 0)
 			       END AS upload_speed_kbps,
@@ -580,7 +595,9 @@ func GetResults(ctx context.Context, subscriptionID string, p *GetResultsParams)
 			            ELSE COALESCE((
 			                SELECT cr2.country FROM check_results cr2
 			                JOIN check_jobs cj2 ON cj2.id = cr2.job_id
-			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2 AND cr2.country <> ''
+			                WHERE `+key2+` = `+key+` AND cj2.subscription_id = $2
+			                  AND cr2.checked_at >= NOW() - INTERVAL '7 days'
+			                  AND cr2.country <> ''
 			                ORDER BY cr2.checked_at DESC LIMIT 1
 			            ), '')
 			       END AS country,
@@ -607,7 +624,8 @@ func GetResults(ctx context.Context, subscriptionID string, p *GetResultsParams)
 		if err := rows.Scan(
 			&r.NodeID, &r.NodeName, &r.NodeType, &r.Enabled,
 			&r.Server, &r.Port, &r.Config,
-			&r.Alive, &r.LatencyMs, &r.SpeedKbps, &r.UploadSpeedKbps, &r.Country, &r.IP,
+			&r.Alive, &r.LatencyMs, &r.JitterMs, &r.PacketLossPct,
+			&r.SpeedKbps, &r.UploadSpeedKbps, &r.Country, &r.IP,
 			&platformsJSON, &r.TrafficBytes,
 		); err != nil {
 			return nil, errs.B().Code(errs.Internal).Msg("scan failed").Err()

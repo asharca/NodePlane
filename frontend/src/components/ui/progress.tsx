@@ -19,7 +19,10 @@ export function Progress({
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-label={label}
-			className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}
+			className={cn(
+				"relative h-1.5 w-full overflow-hidden rounded-full bg-muted",
+				className,
+			)}
 		>
 			<div
 				className="h-full rounded-full bg-[image:var(--color-progress)] transition-[width] duration-300"

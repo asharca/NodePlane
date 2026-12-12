@@ -452,6 +452,10 @@ func backfillClientIPRegions(ctx context.Context) error {
 // buildClientIPDetailMap builds Detail strings for Hysteria2 source IPs.
 // 127.0.0.1 maps to the hy2-renhedata instance; 192.168.122.1 maps to others.
 func buildClientIPDetailMap(ctx context.Context, since time.Time) map[string]string {
+	return buildClientIPDetailMapRange(ctx, since, time.Now().UTC().Add(time.Hour))
+}
+
+func buildClientIPDetailMapRange(ctx context.Context, since, until time.Time) map[string]string {
 	result := make(map[string]string)
 	if db == nil {
 		return result
@@ -467,7 +471,7 @@ func buildClientIPDetailMap(ctx context.Context, since time.Time) map[string]str
 		{"192.168.122.1", "hy2-renhedata", true},
 	}
 	for _, t := range targets {
-		detail := buildSingleClientIPDetail(ctx, since, t.inst, t.negInst, userMap)
+		detail := buildSingleClientIPDetailRange(ctx, since, until, t.inst, t.negInst, userMap)
 		if detail != "" {
 			result[t.ip] = detail
 		}
@@ -478,15 +482,19 @@ func buildClientIPDetailMap(ctx context.Context, since time.Time) map[string]str
 // buildSingleClientIPDetail queries proxy_account_client_ips to build a concise
 // detail string listing correlated accounts and distinct public IP count.
 func buildSingleClientIPDetail(ctx context.Context, since time.Time, instance string, negateInst bool, userMap map[string]accountUserInfo) string {
-	cond := "instance = $2"
+	return buildSingleClientIPDetailRange(ctx, since, time.Now().UTC().Add(time.Hour), instance, negateInst, userMap)
+}
+
+func buildSingleClientIPDetailRange(ctx context.Context, since, until time.Time, instance string, negateInst bool, userMap map[string]accountUserInfo) string {
+	cond := "instance = $3"
 	if negateInst {
-		cond = "instance <> $2"
+		cond = "instance <> $3"
 	}
 	rows, err := db.Query(ctx, `
 		SELECT DISTINCT account, client_ip
 		FROM proxy_account_client_ips
-		WHERE last_seen_at >= $1 AND `+cond,
-		since, instance)
+		WHERE last_seen_at >= $1 AND first_seen_at <= $2 AND `+cond,
+		since, until, instance)
 	if err != nil {
 		return ""
 	}
@@ -600,14 +608,12 @@ func ListProxyClientIPs(ctx context.Context, p *ProxyClientIPsParams) (*ProxyCli
 
 // listProxyClientIPsImpl is the testable core of ListProxyClientIPs.
 func listProxyClientIPsImpl(ctx context.Context, rng string, publicOnly bool) (*ProxyClientIPsResponse, error) {
-	since, _ := resolveRange(rng)
+	since, until, _, _ := resolveTimeWindow(rng)
 
-	records, err := queryClientIPRecords(ctx, since)
+	records, err := queryClientIPRecordsRange(ctx, since, until)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("failed to query client IPs").Err()
 	}
-
-	// Apply filter.
 	if publicOnly {
 		filtered := records[:0]
 		for _, r := range records {
@@ -656,6 +662,10 @@ func listProxyClientIPsImpl(ctx context.Context, rng string, publicOnly bool) (*
 // queryClientIPRecords fetches and enriches all proxy_account_client_ips rows
 // visible within the given time window.
 func queryClientIPRecords(ctx context.Context, since time.Time) ([]ProxyClientIPRecord, error) {
+	return queryClientIPRecordsRange(ctx, since, time.Now().UTC().Add(time.Hour))
+}
+
+func queryClientIPRecordsRange(ctx context.Context, since, until time.Time) ([]ProxyClientIPRecord, error) {
 	if db == nil {
 		return nil, nil
 	}
@@ -670,9 +680,9 @@ func queryClientIPRecords(ctx context.Context, since time.Time) ([]ProxyClientIP
 		       MAX(last_seen_at)                AS last_seen_at,
 		       MAX(ip_region)                   AS ip_region
 		FROM proxy_account_client_ips
-		WHERE last_seen_at >= $1
+		WHERE last_seen_at >= $1 AND first_seen_at <= $2
 		GROUP BY source, account, client_ip
-	`, since)
+	`, since, until)
 	if err != nil {
 		return nil, err
 	}
@@ -709,9 +719,9 @@ func queryClientIPRecords(ctx context.Context, since time.Time) ([]ProxyClientIP
 	trows, err := db.Query(ctx, `
 		SELECT account, COALESCE(SUM(upload_bytes + download_bytes), 0) AS total_bytes
 		FROM proxy_account_minute_stats
-		WHERE source = 'hysteria2' AND bucket_ts >= $1
+		WHERE source = 'hysteria2' AND bucket_ts >= $1 AND bucket_ts <= $2
 		GROUP BY account
-	`, since)
+	`, since, until)
 	if err == nil {
 		trafficMap := make(map[string]int64)
 		for trows.Next() {

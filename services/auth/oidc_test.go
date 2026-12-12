@@ -336,6 +336,8 @@ func TestEmployeeRBACPolicy(t *testing.T) {
 	}
 
 	denied := [][2]string{
+		{"auth", "AdminListUsers"},
+		{"auth", "AdminUpdateUserRole"},
 		{"gateway", "GetConfig"},
 		{"gateway", "ListTrafficActors"},
 		{"gateway", "AdminReviewOverseasRequest"},

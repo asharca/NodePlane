@@ -1,5 +1,5 @@
 {
-  "title": "架构与排查",
-  "defaultOpen": true,
-  "pages": ["architecture", "faq"]
+	"title": "架构与排查",
+	"defaultOpen": true,
+	"pages": ["architecture", "faq"]
 }

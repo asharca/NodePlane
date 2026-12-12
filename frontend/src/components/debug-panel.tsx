@@ -180,8 +180,8 @@ export function DebugPanel({ data }: { data: NodeDebug[] }) {
 				{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 				<span>调试日志</span>
 				<span className="font-normal text-muted-foreground text-xs">
-					（{data.length} 个节点，{data.reduce((n, d) => n + d.traces.length, 0)}{" "}
-					条追踪）
+					（{data.length} 个节点，
+					{data.reduce((n, d) => n + d.traces.length, 0)} 条追踪）
 				</span>
 			</button>
 			{open && (

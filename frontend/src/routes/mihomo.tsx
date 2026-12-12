@@ -105,9 +105,9 @@ const EXPORT_PRESETS = [
 			"target=clash&sort=score&max_latency=800&min_speed=1024&exclude_subs=CF&top=6&fallback_top=4",
 	},
 	{
-		name: "Pool-AI（OpenAI / Gemini 洁净节点 Top 8）",
+		name: "Pool-AI（OpenAI / Gemini 高速节点 Top 8）",
 		params:
-			"target=clash&sort=score&platforms=openai,gemini&max_latency=1500&min_speed=512&exclude_subs=CF&top=8&fallback_top=5",
+			"target=clash&sort=speed_desc&platforms=openai,gemini&max_latency=1500&min_speed=512&exclude_subs=CF&top=8&fallback_top=5",
 	},
 	{
 		name: "Pool-Fast（高速流媒体 / 下载 Top 8）",

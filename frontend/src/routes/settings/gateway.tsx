@@ -43,9 +43,8 @@ function GatewaySettingsPage() {
 	const [claudeGroup, setClaudeGroup] = useState("Claude");
 	const [resGroup, setResGroup] = useState("住宅IP");
 	const [resNamesCSV, setResNamesCSV] = useState("");
-	const [celerityURL, setCelerityURL] = useState("");
-	const [retentionDays, setRetentionDays] = useState("14");
-
+	const [retentionUnlimited, setRetentionUnlimited] = useState(true);
+	const [retentionDays, setRetentionDays] = useState("30");
 	useEffect(() => {
 		const c = cfgQuery.data?.config;
 		if (!c) return;
@@ -58,10 +57,11 @@ function GatewaySettingsPage() {
 		setClaudeGroup(c.claude_group_name);
 		setResGroup(c.residential_group_name);
 		setResNamesCSV(c.residential_proxy_names.join(", "));
-		setCelerityURL(c.celerity_panel_url);
-		setRetentionDays(String(c.traffic_retention_days));
+		setRetentionUnlimited(c.traffic_retention_days === 0);
+		setRetentionDays(
+			c.traffic_retention_days > 0 ? String(c.traffic_retention_days) : "30",
+		);
 	}, [cfgQuery.data]);
-
 	if (cfgQuery.isLoading) {
 		return <Skeleton className="h-64 w-full rounded-xl" />;
 	}
@@ -90,10 +90,13 @@ function GatewaySettingsPage() {
 		setClaudeGroup(cfg.claude_group_name);
 		setResGroup(cfg.residential_group_name);
 		setResNamesCSV(cfg.residential_proxy_names.join(", "));
-		setCelerityURL(cfg.celerity_panel_url);
-		setRetentionDays(String(cfg.traffic_retention_days));
+		setRetentionUnlimited(cfg.traffic_retention_days === 0);
+		setRetentionDays(
+			cfg.traffic_retention_days > 0
+				? String(cfg.traffic_retention_days)
+				: "30",
+		);
 	};
-
 	const isDirty = Boolean(
 		cfg &&
 			(mihomoURL !== cfg.mihomo_api_url ||
@@ -105,10 +108,11 @@ function GatewaySettingsPage() {
 				claudeGroup !== cfg.claude_group_name ||
 				resGroup !== cfg.residential_group_name ||
 				resNamesCSV !== cfg.residential_proxy_names.join(", ") ||
-				celerityURL !== cfg.celerity_panel_url ||
-				retentionDays !== String(cfg.traffic_retention_days)),
+				(retentionUnlimited
+					? cfg.traffic_retention_days !== 0
+					: cfg.traffic_retention_days === 0 ||
+						retentionDays !== String(cfg.traffic_retention_days))),
 	);
-
 	const splitCSV = (raw: string) =>
 		raw
 			.split(",")
@@ -127,11 +131,10 @@ function GatewaySettingsPage() {
 				claude_group_name: claudeGroup.trim(),
 				residential_group_name: resGroup.trim(),
 				residential_proxy_names: splitCSV(resNamesCSV),
-				celerity_panel_url: celerityURL.trim(),
-				traffic_retention_days: Math.max(
-					1,
-					Number.parseInt(retentionDays, 10) || 14,
-				),
+				celerity_panel_url: "",
+				traffic_retention_days: retentionUnlimited
+					? 0
+					: Math.max(1, Number.parseInt(retentionDays, 10) || 30),
 			},
 			{
 				onSuccess: () => {
@@ -297,38 +300,41 @@ function GatewaySettingsPage() {
 				</div>
 			</Panel>
 
-			<Panel title="流量采集与关联平台">
-				<div className="grid gap-3 sm:grid-cols-2">
-					<Field>
-						<FieldLabel htmlFor="gw-retention-days">
-							流量日志保留天数
-						</FieldLabel>
-						<Input
-							id="gw-retention-days"
-							name="traffic_retention_days"
-							type="number"
-							min={1}
-							max={365}
-							value={retentionDays}
-							onChange={(e) => setRetentionDays(e.target.value)}
+			<Panel title="流量采集与数据保留">
+				<div className="space-y-4">
+					<div className="flex items-center justify-between gap-4">
+						<div>
+							<FieldLabel>无限期永久保存</FieldLabel>
+							<FieldDescription>
+								开启后不自动清理历史流量记录，可随时按任意时间范围回溯查询。
+							</FieldDescription>
+						</div>
+						<Switch
+							checked={retentionUnlimited}
+							onCheckedChange={setRetentionUnlimited}
 						/>
-					</Field>
-					<Field>
-						<FieldLabel htmlFor="gw-celerity-url">
-							CELERITY Panel 快捷入口 URL
-						</FieldLabel>
-						<Input
-							id="gw-celerity-url"
-							name="celerity_panel_url"
-							className="font-mono text-xs"
-							value={celerityURL}
-							onChange={(e) => setCelerityURL(e.target.value)}
-							placeholder="https://oversea.rhzy.ai"
-						/>
-					</Field>
+					</div>
+					{!retentionUnlimited && (
+						<Field>
+							<FieldLabel htmlFor="gw-retention-days">
+								流量日志保留天数
+							</FieldLabel>
+							<Input
+								id="gw-retention-days"
+								name="traffic_retention_days"
+								type="number"
+								min={1}
+								max={3650}
+								value={retentionDays}
+								onChange={(e) => setRetentionDays(e.target.value)}
+							/>
+							<FieldDescription>
+								超过保留天数的分钟级流量统计将在后台每小时自动清理。
+							</FieldDescription>
+						</Field>
+					)}
 				</div>
 			</Panel>
-
 			<UnsavedChangesBar
 				dirty={isDirty}
 				saving={updateMut.isPending}

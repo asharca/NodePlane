@@ -143,20 +143,22 @@ func TestMeasureSpeedWithRetry_AllZeroCapped(t *testing.T) {
 	}
 }
 
-func TestMeasureSpeedWithRetry_DefaultUsesMultiCDNMedian(t *testing.T) {
+func TestMeasureSpeedWithRetry_DefaultUsesLowTrafficMultiCDN(t *testing.T) {
 	rs := measureSpeedFn
 	defer func() { measureSpeedFn = rs }()
 
 	cases := []struct {
-		name    string
-		url     string
-		samples []int
-		want    int
+		name      string
+		url       string
+		samples   []int
+		want      int
+		wantCalls int
 	}{
-		{name: "empty uses median", url: "", samples: []int{600, 800, 15000}, want: 800},
-		{name: "legacy default uses multi-CDN tolerating 1 zero", url: defaultSpeedTestURL, samples: []int{0, 6000, 15000}, want: 6000},
-		{name: "only one CDN reachable penalized", url: "", samples: []int{0, 0, 15000}, want: 5000},
-		{name: "all failed", url: "", samples: []int{0, 0, 0}, want: 0},
+		{name: "consistent first two CDNs stop early to save traffic", url: "", samples: []int{600, 800, 15000}, want: 700, wantCalls: 2},
+		{name: "divergent first two CDNs trigger 3rd CDN tie-breaker", url: "", samples: []int{200, 15000, 800}, want: 800, wantCalls: 3},
+		{name: "legacy default tolerates 1 zero and uses 3rd CDN", url: defaultSpeedTestURL, samples: []int{0, 6000, 15000}, want: 6000, wantCalls: 3},
+		{name: "only one CDN reachable penalized", url: "", samples: []int{0, 0, 15000}, want: 5000, wantCalls: 3},
+		{name: "all failed", url: "", samples: []int{0, 0, 0}, want: 0, wantCalls: 3},
 	}
 
 	for _, tc := range cases {
@@ -173,8 +175,11 @@ func TestMeasureSpeedWithRetry_DefaultUsesMultiCDNMedian(t *testing.T) {
 			if got != tc.want {
 				t.Fatalf("got %d, want %d", got, tc.want)
 			}
-			if !reflect.DeepEqual(gotURLs, defaultSpeedTestTargets) {
-				t.Fatalf("targets = %v, want %v", gotURLs, defaultSpeedTestTargets)
+			if len(gotURLs) != tc.wantCalls {
+				t.Fatalf("calls = %d (%v), want %d", len(gotURLs), gotURLs, tc.wantCalls)
+			}
+			if !reflect.DeepEqual(gotURLs, defaultSpeedTestTargets[:tc.wantCalls]) {
+				t.Fatalf("targets = %v, want %v", gotURLs, defaultSpeedTestTargets[:tc.wantCalls])
 			}
 		})
 	}
@@ -219,6 +224,42 @@ func TestMeasureSpeedWithTimeout_RejectsErrorStatusAndTinyBody(t *testing.T) {
 	}
 }
 
+func TestUploadURLFromAndStatusValidation(t *testing.T) {
+	if got := uploadURLFrom("https://speed.cloudflare.com/__down?bytes=524288"); got != "https://speed.cloudflare.com/__up" {
+		t.Fatalf("cloudflare down URL: got %q", got)
+	}
+	if got := uploadURLFrom("https://custom.example/file.bin"); got != "https://speed.cloudflare.com/__up" {
+		t.Fatalf("non-cloudflare URL must fall back to cloudflare default, got %q", got)
+	}
+
+	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}))
+	defer badSrv.Close()
+	if got := measureUploadSpeed(context.Background(), http.DefaultTransport, "", badSrv.URL); got != 0 {
+		t.Fatalf("non-2xx upload response must return 0, got %d", got)
+	}
+}
+
+func TestCheckNode_AliveNodeResolvesIPWithoutMediaApps(t *testing.T) {
+	rp, rg, gap := probeLatencyFn, getProxyIPFn, stabilitySampleGap
+	defer func() { probeLatencyFn, getProxyIPFn, stabilitySampleGap = rp, rg, gap }()
+	stabilitySampleGap = 0
+	probeLatencyFn = func(context.Context, *http.Client, string) (bool, int) { return true, 20 }
+	ipCalled := false
+	getProxyIPFn = func(context.Context, *http.Client) proxyIPInfo {
+		ipCalled = true
+		return proxyIPInfo{IP: "8.8.8.8", Country: "US", ISP: "ISP", Known: true, PurityKnown: true}
+	}
+	mapping := map[string]any{
+		"name": "t", "type": "ss", "server": "127.0.0.1", "port": 1,
+		"cipher": "aes-128-gcm", "password": "x",
+	}
+	res := checkNode(context.Background(), "n1", mapping, "", "", "", CheckOptions{SpeedTest: false, MediaApps: []string{}}, nil, func(string) {})
+	if !res.Alive || !ipCalled || res.IP != "8.8.8.8" || res.Country != "US" || res.IPHosting == nil {
+		t.Fatalf("alive node without MediaApps must still resolve IP/purity, got ipCalled=%v res=%+v", ipCalled, res)
+	}
+}
 func TestMeasureUploadWithRetry_RetriesOnZero(t *testing.T) {
 	ru := measureUploadFn
 	defer func() { measureUploadFn = ru }()
@@ -236,14 +277,16 @@ func TestMeasureUploadWithRetry_RetriesOnZero(t *testing.T) {
 }
 
 func TestCheckNode_AliveNodeRunsAllSelectedTests(t *testing.T) {
-	rp, rs, ru, rg, rr := probeLatencyFn, measureSpeedFn, measureUploadFn, getProxyInfoFn, runRuleFn
+	rp, rs, ru, rg, rr := probeLatencyFn, measureSpeedFn, measureUploadFn, getProxyIPFn, runRuleFn
 	defer func() {
-		probeLatencyFn, measureSpeedFn, measureUploadFn, getProxyInfoFn, runRuleFn = rp, rs, ru, rg, rr
+		probeLatencyFn, measureSpeedFn, measureUploadFn, getProxyIPFn, runRuleFn = rp, rs, ru, rg, rr
 	}()
 	probeLatencyFn = func(context.Context, *http.Client, string) (bool, int) { return true, 25 }
 	measureSpeedFn = func(context.Context, http.RoundTripper, string) int { return 1200 }
 	measureUploadFn = func(context.Context, http.RoundTripper, string, string) int { return 600 }
-	getProxyInfoFn = func(context.Context, *http.Client) (string, string) { return "1.2.3.4", "US" }
+	getProxyIPFn = func(context.Context, *http.Client) proxyIPInfo {
+		return proxyIPInfo{IP: "1.2.3.4", Country: "US", Known: true}
+	}
 	runRuleFn = func(context.Context, *http.Client, *PlatformRule, *DebugRecorder) (PlatformOutcome, error) {
 		return PlatformOutcome{Unlocked: true, Status: "Yes"}, nil
 	}

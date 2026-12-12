@@ -19,23 +19,34 @@ type defaultRule struct {
 
 var defaultRules = []defaultRule{
 	{name: "Netflix", key: "netflix", icon: "simple-icons:netflix", ruleType: "js", sortOrder: 0, def: ScriptDef{Code: `
-var cdn = http_get("https://api.fast.com/netflix/speedtest/v2?https=true&token=YXNkZmFzZGxmbnNkYWZoYXNkZmhrYWxm&urlCount=5");
-if (cdn.status === 403) return {unlocked:false,status:"No (IP Banned)",region:""};
-try { var d = JSON.parse(cdn.body); if (d.targets && d.targets.length && d.targets[0].location && d.targets[0].location.country) return {unlocked:true,status:"Yes",region:d.targets[0].location.country}; } catch(e){}
 var ua = {"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36","Accept-Language":"en-US,en;q=0.9"};
 var r1 = http_get("https://www.netflix.com/title/81280792",{headers:ua});
 var r2 = http_get("https://www.netflix.com/title/70143836",{headers:ua});
-if (r1.status===404 && r2.status===404) return {unlocked:false,status:"Originals Only",region:""};
-if (r1.status===403 || r2.status===403) return {unlocked:false,status:"No",region:""};
-if (r1.status===200||r1.status===301||r2.status===200||r2.status===301) return {unlocked:true,status:"Yes",region:""};
+if (r1.status===403 || r2.status===403) return {unlocked:false,status:"No (IP Banned)",region:""};
+if (r1.status===404 && r2.status===404) {
+  var orig = http_get("https://www.netflix.com/title/80018499",{headers:ua});
+  if (orig.status===200 || orig.status===301) return {unlocked:false,status:"Originals Only",region:""};
+  return {unlocked:false,status:"No",region:""};
+}
+if (r1.status===200||r1.status===301||r2.status===200||r2.status===301) {
+  var region="";
+  try {
+    var cdn = http_get("https://api.fast.com/netflix/speedtest/v2?https=true&token=YXNkZmFzZGxmbnNkYWZoYXNkZmhrYWxm&urlCount=1");
+    var d = JSON.parse(cdn.body);
+    if (d.targets && d.targets.length && d.targets[0].location && d.targets[0].location.country) region = d.targets[0].location.country;
+  } catch(e){}
+  return {unlocked:true,status:"Yes",region:region};
+}
 return {unlocked:false,status:"Failed",region:""};
 `}},
 	{name: "YouTube", key: "youtube", icon: "simple-icons:youtube", ruleType: "js", sortOrder: 1, def: ScriptDef{Code: `
 var r = http_get("https://www.youtube.com/");
-if (r.status !== 200) return {unlocked:false,status:"Failed",region:""};
+var fu = (r.final_url||"").toLowerCase();
 var b = (r.body||"").toLowerCase();
+if (r.status === 429 || fu.indexOf("/sorry/")!==-1 || b.indexOf("unusual traffic")!==-1) return {unlocked:false,status:"Captcha",region:""};
+if (r.status !== 200) return {unlocked:false,status:"Failed",region:""};
 if (b.indexOf("not available in your country")!==-1 || b.indexOf("unavailable in your region")!==-1) return {unlocked:false,status:"No",region:""};
-if (b.indexOf("youtube")!==-1) return {unlocked:true,status:"Yes",region:""};
+if (b.indexOf("ytcfg.set")!==-1 || b.indexOf("youtube")!==-1) return {unlocked:true,status:"Yes",region:""};
 return {unlocked:false,status:"Failed",region:""};
 `}},
 	{name: "YouTube Premium", key: "youtube_premium", icon: "simple-icons:youtube", ruleType: "js", sortOrder: 2, def: ScriptDef{Code: `
@@ -48,9 +59,17 @@ if (r.status>=200 && r.status<300 && (b.indexOf("youtube premium")!==-1 || b.ind
 return {unlocked:false,status:"Failed",region:region};
 `}},
 	{name: "ChatGPT Web", key: "openai", icon: "simple-icons:openai", ruleType: "js", sortOrder: 3, def: ScriptDef{Code: `
-var region=""; var t = http_get("https://chat.openai.com/cdn-cgi/trace"); var m=(t.body||"").match(/(^|\n)loc=([A-Z]{2})/); if(m) region=m[2];
+var region=""; var t = http_get("https://chat.openai.com/cdn-cgi/trace");
+var m=(t.body||"").match(/(^|\n)loc=([A-Z]{2})/); if(m) region=m[2];
+var blocked=["AF","BY","CN","CU","HK","IR","KP","MO","RU","SY"];
+if (region && blocked.indexOf(region)!==-1) return {unlocked:false,status:"Unsupported Country",region:region};
 var r = http_get("https://api.openai.com/compliance/cookie_requirements");
-if ((r.body||"").toLowerCase().indexOf("unsupported_country")!==-1) return {unlocked:false,status:"Unsupported Country",region:region};
+var rb = (r.body||"").toLowerCase();
+if (rb.indexOf("unsupported_country")!==-1) return {unlocked:false,status:"Unsupported Country",region:region};
+if (r.status===403 || r.status===429 || rb.indexOf("sorry, you have been blocked")!==-1 || rb.indexOf("just a moment")!==-1) return {unlocked:false,status:"Blocked",region:region};
+if (r.status<200 || r.status>=300) return {unlocked:false,status:"Failed",region:region};
+var api = http_get("https://api.openai.com/v1/models");
+if (api.status!==401 && api.status!==200) return {unlocked:false,status:"API Blocked",region:region};
 return {unlocked:true,status:"Yes",region:region};
 `}},
 	{name: "ChatGPT iOS", key: "chatgpt_ios", icon: "simple-icons:openai", ruleType: "js", sortOrder: 4, def: ScriptDef{Code: `
@@ -65,14 +84,26 @@ return {unlocked:false,status:"Failed",region:region};
 var t = http_get("https://claude.ai/cdn-cgi/trace"); var m=(t.body||"").match(/(^|\n)loc=([A-Z]{2})/);
 if (!m) return {unlocked:false,status:"Failed",region:""};
 var code=m[2]; var blocked=["AF","BY","CN","CU","HK","IR","KP","MO","RU","SY"];
-var ok = blocked.indexOf(code)===-1;
-return {unlocked:ok,status:ok?"Yes":"No",region:code};
+if (blocked.indexOf(code)!==-1) return {unlocked:false,status:"No",region:code};
+var r = http_get("https://claude.ai/login",{headers:{"Accept":"text/html,application/xhtml+xml"}});
+var lb = (r.body||"").toLowerCase();
+var fu = (r.final_url||"").toLowerCase();
+if (fu.indexOf("app-unavailable")!==-1 || lb.indexOf("app unavailable")!==-1 || lb.indexOf("unavailable in your country")!==-1) return {unlocked:false,status:"No",region:code};
+if (r.status===403 || r.status===429 || lb.indexOf("sorry, you have been blocked")!==-1 || lb.indexOf("just a moment")!==-1) return {unlocked:false,status:"Blocked",region:code};
+if (r.status>=200 && r.status<400) return {unlocked:true,status:"Yes",region:code};
+return {unlocked:false,status:"Failed",region:code};
 `}},
 	{name: "Gemini", key: "gemini", icon: "simple-icons:googlegemini", ruleType: "js", sortOrder: 6, def: ScriptDef{Code: `
-var r = http_get("https://gemini.google.com"); var body=r.body||""; var marker=",2,1,200,\""; var idx=body.indexOf(marker); var code="";
+var ua={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"};
+var r = http_get("https://gemini.google.com",{headers:ua});
+var fu=(r.final_url||"").toLowerCase(); var lb=(r.body||"").toLowerCase();
+if (r.status===429 || fu.indexOf("/sorry/")!==-1 || lb.indexOf("unusual traffic")!==-1) return {unlocked:false,status:"Captcha",region:""};
+if (r.status<200 || r.status>=300) return {unlocked:false,status:"Failed",region:""};
+var body=r.body||""; var marker=",2,1,200,\""; var idx=body.indexOf(marker); var code="";
 if (idx!==-1) code=body.substr(idx+marker.length,3);
 if (!/^[A-Z]{3}$/.test(code)) return {unlocked:false,status:"Failed",region:""};
-var blocked=["CHN","RUS","BLR","CUB","IRN","PRK","SYR","HKG","MAC"]; var ok=blocked.indexOf(code)===-1;
+var blocked=["CHN","RUS","BLR","CUB","IRN","PRK","SYR","HKG","MAC"];
+var ok=blocked.indexOf(code)===-1;
 return {unlocked:ok,status:ok?"Yes":"No",region:code};
 `}},
 	{name: "Grok", key: "grok", icon: "simple-icons:x", ruleType: "js", sortOrder: 7, def: ScriptDef{Code: `
@@ -106,9 +137,15 @@ return {unlocked:false,status:"Failed",region:region};
 	{name: "TikTok", key: "tiktok", icon: "simple-icons:tiktok", ruleType: "js", sortOrder: 9, def: ScriptDef{Code: `
 function st(s,b){ if(s===403||s===451) return "No"; if(!(s>=200&&s<300)) return "Failed"; var t=b.toLowerCase(); if(t.indexOf("access denied")!==-1||t.indexOf("not available in your region")!==-1||t.indexOf("tiktok is not available")!==-1) return "No"; return "Yes"; }
 function rg(b){ var m=b.match(/"region"\s*:\s*"([a-zA-Z-]+)"/); if(m) return m[1].split("-")[0].toUpperCase(); return ""; }
-var r=http_get("https://www.tiktok.com/cdn-cgi/trace"); var region=""; var lm=(r.body||"").match(/(^|\n)loc=([A-Z]{2})/); if(lm) region=lm[2];
-var status=st(r.status, r.body||"");
-if (region==="" || status==="Failed"){ var r2=http_get("https://www.tiktok.com/"); var s2=st(r2.status,r2.body||""); var g2=rg(r2.body||""); if(status!=="No") status=s2; if(region==="") region=g2; }
+var blocked=["CN","HK","MO","IN","RU","KP","IR","SY","CU"];
+var region="";
+try { var tr=http_get("https://www.tiktok.com/cdn-cgi/trace"); var lm=(tr.body||"").match(/(^|\n)loc=([A-Z]{2})/); if(lm) region=lm[2]; } catch(e){}
+if (region && blocked.indexOf(region)!==-1) return {unlocked:false,status:"No",region:region};
+var r2=http_get("https://www.tiktok.com/");
+var status=st(r2.status,r2.body||"");
+var g2=rg(r2.body||"");
+if (g2) region=g2;
+if (region && blocked.indexOf(region)!==-1) return {unlocked:false,status:"No",region:region};
 var ok=status==="Yes";
 return {unlocked:ok,status:status,region:region};
 `}},

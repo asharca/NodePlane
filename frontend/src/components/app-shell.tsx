@@ -3,7 +3,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
 	BookOpen,
 	ChevronsUpDown,
-	ExternalLink,
+	Globe,
 	LogOut,
 	Menu,
 	Network,
@@ -40,7 +40,6 @@ import { getModKeyLabel } from "@/lib/shortcuts";
 import {
 	useAdminOverseasOverview,
 	useAuthConfig,
-	useGatewayConfig,
 	useGatewayStatus,
 	useLatestJobs,
 	useMe,
@@ -48,7 +47,13 @@ import {
 
 const SIDEBAR_KEY = "nodeplane:sidebar-collapsed";
 
-function SidebarFooterLinks({ celerityUrl }: { celerityUrl: string }) {
+function SidebarSearchButton({
+	modKey,
+	onOpen,
+}: {
+	modKey: string;
+	onOpen: () => void;
+}) {
 	const { open, isMobile } = useAnimatedSidebar();
 	const compact = !open && !isMobile;
 
@@ -135,14 +140,6 @@ function SidebarFooterTools({
 				>
 					<BookOpen className="size-4" />
 				</a>
-				{celerityUrl && (
-					<a
-						href={celerityUrl}
-						target="_blank"
-						rel="noreferrer"
-						title="Celerity 面板"
-						aria-label="Celerity 面板"
-						className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
 				<ThemeToggle
 					variant="rectangle"
 					className="size-9 rounded-lg border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:border-border-strong hover:bg-background hover:text-foreground"
@@ -154,9 +151,6 @@ function SidebarFooterTools({
 						title={username}
 						className="grid size-9 place-items-center rounded-lg border border-border/60 bg-background/60 font-semibold text-xs outline-none transition-colors hover:border-border-strong hover:bg-background focus-visible:ring-2 focus-visible:ring-ring/25"
 					>
-						<ExternalLink className="size-4" />
-					</a>
-				)}
 						{hasUser ? (
 							username.slice(0, 1).toUpperCase()
 						) : (
@@ -172,19 +166,12 @@ function SidebarFooterTools({
 	return (
 		<div className="flex flex-col gap-1.5">
 			<div className="flex items-center gap-1.5">
-			{celerityUrl && (
 				<a
 					href="/docs/"
 					className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 font-medium text-foreground text-xs transition-colors hover:border-border-strong hover:bg-background"
-					href={celerityUrl}
-					target="_blank"
-					rel="noreferrer"
-					className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/60 px-3 py-2 font-medium text-foreground text-xs transition-colors hover:bg-background"
 				>
 					<span className="truncate">使用文档</span>
 					<BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
-					<span className="truncate">Celerity 面板</span>
-					<ExternalLink className="size-3.5 shrink-0 text-muted-foreground" />
 				</a>
 				<ThemeToggle
 					variant="rectangle"
@@ -217,7 +204,6 @@ function SidebarFooterTools({
 				</DropdownMenuTrigger>
 				{accountMenuContent}
 			</DropdownMenu>
-			)}
 		</div>
 	);
 }
@@ -234,7 +220,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 	const { data: me } = useMe();
 	const { data: authConfig } = useAuthConfig();
-	const { data: gatewayConfigResp } = useGatewayConfig();
 	const latestJobsQuery = useLatestJobs();
 	const overseaOverviewQuery = useAdminOverseasOverview();
 	const gatewayStatusQuery = useGatewayStatus(15_000);
@@ -245,7 +230,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 	const page = getWorkspacePage(pathname);
 	const username = me?.display_name || me?.username || "当前账号";
-	const celerityUrl = gatewayConfigResp?.config.celerity_panel_url ?? "";
 	const modKey = getModKeyLabel();
 
 	// Context-aware live status badges for sidebar
@@ -421,7 +405,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 							const target = WORKSPACE_NAV.find((item) => item.id === id);
 							if (target) void navigate({ to: target.to });
 						}}
-						footer={<SidebarFooterLinks celerityUrl={celerityUrl} />}
+						headerExtra={
+							<SidebarSearchButton
+								modKey={modKey}
+								onOpen={() => setPaletteOpen(true)}
+							/>
+						}
+						footer={
+							<SidebarFooterTools
+								username={username}
+								hasUser={Boolean(me)}
+								onNavigatePortal={() => void navigate({ to: "/portal" })}
+								onNavigateAccount={() =>
+									void navigate({ to: "/settings/account" })
+								}
+								onLogout={() => void logout()}
+							/>
+						}
 					/>
 				}
 				mobileHeader={

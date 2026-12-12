@@ -207,42 +207,42 @@ func TestNetflowFilteringAndDNSResolution(t *testing.T) {
 	now := time.Date(2026, 12, 10, 7, 20, 15, 0, time.UTC)
 
 	// 1. FakeIP destination -> skipped
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("192.168.10.55"), DstIP: netip.MustParseAddr("198.18.0.5"),
 		InBytes: 5000, InputIface: 17, OutputIface: 23,
 	})
 	// 2. Excluded WireGuard interface (23) -> skipped
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("192.168.10.55"), DstIP: netip.MustParseAddr("104.18.2.2"),
 		InBytes: 5000, InputIface: 17, OutputIface: 23,
 	})
 	// 3. Private remote IP (Zunyi server 10.0.10.2) -> skipped
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("192.168.10.55"), DstIP: netip.MustParseAddr("10.0.10.2"),
 		InBytes: 5000, InputIface: 17, OutputIface: 22,
 	})
 	// 4. Gateway .1 router IP -> skipped
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("192.168.10.1"), DstIP: netip.MustParseAddr("223.5.5.5"),
 		InBytes: 5000, InputIface: 17, OutputIface: 13,
 	})
 	// 5. Valid upload flow with per-client DNS match
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("192.168.10.55"), DstIP: netip.MustParseAddr("113.240.76.246"),
 		InBytes: 1200, Packets: 3, InputIface: 17, OutputIface: 13,
 	})
 	// 6. Valid download flow with per-client DNS match
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("113.240.76.246"), DstIP: netip.MustParseAddr("192.168.10.55"),
 		InBytes: 48000, Packets: 40, InputIface: 13, OutputIface: 17,
 	})
 	// 7. Valid download flow with global DNS match
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("114.114.114.114"), DstIP: netip.MustParseAddr("192.168.11.72"),
 		InBytes: 3000, Packets: 4, InputIface: 13, OutputIface: 17,
 	})
 	// 8. Valid download flow with no DNS match -> falls back to remote IP
-	col.processRecord(now, netflowRecord{
+	col.processRecord(now, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("183.2.172.42"), DstIP: netip.MustParseAddr("192.168.11.72"),
 		InBytes: 9000, Packets: 8, InputIface: 13, OutputIface: 17,
 	})
@@ -309,11 +309,11 @@ func TestNetFlowMergesWithSmartDNSAndLANActorDetail(t *testing.T) {
 	col := newNetflowCollector(newDNSIPResolver())
 	col.resolver.Record(testIP, "113.240.76.246", "www.douyin.com", nowBucket.Add(time.Hour))
 	col.resolver.Record(testIP, "220.181.38.148", "dingtalk.com", nowBucket.Add(time.Hour))
-	col.processRecord(nowBucket, netflowRecord{
+	col.processRecord(nowBucket, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("113.240.76.246"), DstIP: netip.MustParseAddr(testIP),
 		InBytes: 5_000_000, Packets: 3000, InputIface: 13, OutputIface: 17,
 	})
-	col.processRecord(nowBucket, netflowRecord{
+	col.processRecord(nowBucket, "172.16.1.2", netflowRecord{
 		SrcIP: netip.MustParseAddr("220.181.38.148"), DstIP: netip.MustParseAddr(testIP),
 		InBytes: 1_000_000, Packets: 800, InputIface: 13, OutputIface: 17,
 	})
@@ -372,7 +372,7 @@ func TestIPFIXPostNATDownloadAndHairpinFiltering(t *testing.T) {
 
 	resolver := newDNSIPResolver()
 	now := time.Date(2026, 12, 10, 7, 30, 15, 0, time.UTC)
-	resolver.Record("192.168.10.126", "112.65.193.167", "cdn.example.cn", now.Add(30*time.Minute))
+	resolver.Record("192.168.10.126", "112.65.193.167", "cdn.example.cn", time.Now().UTC().Add(30*time.Minute))
 
 	col := newNetflowCollector(resolver)
 
@@ -465,5 +465,178 @@ func TestIPFIXPostNATDownloadAndHairpinFiltering(t *testing.T) {
 	v := buf[k]
 	if v == nil || v.uploadBytes != 2048 || v.downloadBytes != 65536 || v.flowHits != 2 || v.packets != 60 {
 		t.Fatalf("unexpected aggregated bucket for %+v: %+v", k, v)
+	}
+}
+
+func TestPerExporterIfaceAndZunyiClientExclusion(t *testing.T) {
+	t.Setenv("NETFLOW_LAN_CIDRS", "192.168.10.0/23,10.0.1.0/24,10.0.10.0/24")
+	t.Setenv("NETFLOW_EXCLUDE_IFINDEXES", "172.16.1.2:23,172.16.1.2:24")
+	t.Setenv("NETFLOW_EXCLUDE_CLIENT_IPS", "10.0.10.2,10.0.10.4")
+	t.Setenv("NETFLOW_SITE_MAP", "192.168.10.0/23=贵阳,10.0.1.0/24=遵义,10.0.10.0/24=遵义")
+
+	resolver := newDNSIPResolver()
+	now := time.Date(2026, 12, 10, 7, 45, 0, 0, time.UTC)
+	resolver.Record("10.0.1.50", "110.242.68.66", "www.baidu.com", time.Now().UTC().Add(30*time.Minute))
+
+	col := newNetflowCollector(resolver)
+
+	// 1. Guiyang exporter with ifIndex 23 -> dropped
+	col.processRecord(now, "172.16.1.2", netflowRecord{
+		SrcIP: netip.MustParseAddr("192.168.10.55"), DstIP: netip.MustParseAddr("110.242.68.66"),
+		InBytes: 1000, InputIface: 17, OutputIface: 23,
+	})
+	// 2. Zunyi exporter (10.0.10.1) with ifIndex 23 -> NOT excluded for Zunyi
+	col.processRecord(now, "10.0.10.1", netflowRecord{
+		SrcIP: netip.MustParseAddr("10.0.1.50"), DstIP: netip.MustParseAddr("110.242.68.66"),
+		InBytes: 4096, Packets: 5, InputIface: 16, OutputIface: 23,
+	})
+	// 3. Zunyi exporter NAT-return download (IE 226) for 10.0.1.50
+	col.processRecord(now, "10.0.10.1", netflowRecord{
+		SrcIP: netip.MustParseAddr("110.242.68.66"), DstIP: netip.MustParseAddr("218.201.210.211"),
+		PostNATDstIP: netip.MustParseAddr("10.0.1.50"),
+		InBytes:      32768, Packets: 24, InputIface: 3, OutputIface: 16,
+	})
+	// 4. Excluded gateway/server client IPs (10.0.10.2 and 10.0.10.4) -> dropped
+	col.processRecord(now, "10.0.10.1", netflowRecord{
+		SrcIP: netip.MustParseAddr("10.0.10.4"), DstIP: netip.MustParseAddr("104.129.54.183"),
+		InBytes: 50000, InputIface: 17, OutputIface: 2,
+	})
+	col.processRecord(now, "10.0.10.1", netflowRecord{
+		SrcIP: netip.MustParseAddr("10.0.10.2"), DstIP: netip.MustParseAddr("120.79.1.1"),
+		InBytes: 50000, InputIface: 17, OutputIface: 3,
+	})
+
+	buf := col.drainBuffer()
+	if len(buf) != 1 {
+		t.Fatalf("expected exactly 1 bucket for 10.0.1.50, got %d: %+v", len(buf), buf)
+	}
+	k := netflowBucketKey{
+		bucketTS: now.Truncate(time.Minute),
+		sourceIP: "10.0.1.50",
+		host:     "www.baidu.com",
+		site:     "遵义",
+	}
+	v := buf[k]
+	if v == nil || v.uploadBytes != 4096 || v.downloadBytes != 32768 || v.flowHits != 2 {
+		t.Fatalf("unexpected Zunyi bucket %+v: %+v", k, v)
+	}
+	col.mu.Lock()
+	dropIf := col.droppedExcludedIface
+	col.mu.Unlock()
+	if dropIf != 1 {
+		t.Fatalf("expected droppedExcludedIface=1 (only Guiyang exporter), got %d", dropIf)
+	}
+}
+
+func TestDomesticVsOverseasSplitQueriesAndActorDetail(t *testing.T) {
+	if db == nil {
+		t.Skip("no DB available")
+	}
+	ctx := withGatewayAdminAuth("admin-route-split-test")
+	ip1 := "10.0.1.247"
+	cleanup := func() {
+		_, _ = db.Exec(ctx, `DELETE FROM lan_netflow_host_minute_stats WHERE source_ip = $1`, ip1)
+		_, _ = db.Exec(ctx, `DELETE FROM traffic_minute_stats WHERE source_ip = $1`, ip1)
+		_, _ = db.Exec(ctx, `DELETE FROM lan_dns_host_minute_stats WHERE client_ip = $1`, ip1)
+	}
+	cleanup()
+	defer cleanup()
+
+	nowBucket := time.Now().UTC().Truncate(time.Minute)
+
+	// Overseas Mihomo traffic (claude.ai + mixed host github.com)
+	if _, err := db.Exec(ctx, `
+		INSERT INTO traffic_minute_stats (bucket_ts, host, rule_group, outbound, process, source_ip, upload_bytes, download_bytes, conn_hits)
+		VALUES
+			($1, 'claude.ai', 'Claude', '住宅IP', '', $2, 1000, 9000, 10),
+			($1, 'github.com', '开发', '香港-1', '', $2, 500, 1500, 4)
+	`, nowBucket, ip1); err != nil {
+		t.Fatalf("insert traffic_minute_stats: %v", err)
+	}
+
+	// Domestic ROS NetFlow traffic (www.baidu.com + mixed host github.com)
+	if _, err := db.Exec(ctx, `
+		INSERT INTO lan_netflow_host_minute_stats (bucket_ts, source_ip, host, upload_bytes, download_bytes, packets, flow_hits, site)
+		VALUES
+			($1, $2, 'www.baidu.com', 2000, 18000, 30, 8, '遵义'),
+			($1, $2, 'github.com', 100, 900, 5, 2, '遵义')
+	`, nowBucket, ip1); err != nil {
+		t.Fatalf("insert lan_netflow_host_minute_stats: %v", err)
+	}
+
+	t.Setenv("HYSTERIA_ACTIVITY_ENDPOINTS", "")
+	t.Setenv("SMARTDNS_ACTIVITY_ENDPOINT", "")
+
+	// Summary filtered by source_ip
+	sumAll, err := queryTrafficSummary(ctx, "admin-route-split-test", &TrafficRangeParams{Range: "1h", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficSummary all failed: %v", err)
+	}
+	if sumAll.DomesticBytes != 21000 || sumAll.OverseasBytes != 12000 ||
+		sumAll.UploadBytes != 3600 || sumAll.DownloadBytes != 29400 || sumAll.DistinctHosts != 3 {
+		t.Fatalf("unexpected summary all: %+v", sumAll)
+	}
+
+	sumDom, err := queryTrafficSummary(ctx, "admin-route-split-test", &TrafficRangeParams{Range: "1h", Route: "domestic", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficSummary domestic failed: %v", err)
+	}
+	if sumDom.DomesticBytes != 21000 || sumDom.OverseasBytes != 0 || sumDom.DownloadBytes != 18900 || sumDom.DistinctHosts != 2 {
+		t.Fatalf("unexpected summary domestic: %+v", sumDom)
+	}
+
+	// Timeseries merged point
+	tsResp, err := queryTrafficTimeseries(ctx, &TrafficRangeParams{Range: "1h", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficTimeseries failed: %v", err)
+	}
+	if len(tsResp.Points) != 1 || tsResp.Points[0].DomesticBytes != 21000 || tsResp.Points[0].OverseasBytes != 12000 {
+		t.Fatalf("unexpected timeseries points: %+v", tsResp.Points)
+	}
+
+	// Breakdown by host merges github.com across both tables
+	bdHost, err := queryTrafficBreakdown(ctx, &TrafficBreakdownParams{Range: "1h", GroupBy: "host", SourceIP: ip1, Limit: 10})
+	if err != nil {
+		t.Fatalf("queryTrafficBreakdown host failed: %v", err)
+	}
+	if len(bdHost.Rows) != 3 {
+		t.Fatalf("expected 3 breakdown rows, got %+v", bdHost.Rows)
+	}
+	for _, r := range bdHost.Rows {
+		if r.Label == "github.com" && (r.DomesticBytes != 1000 || r.OverseasBytes != 2000 || r.TotalBytes != 3000) {
+			t.Fatalf("expected merged github.com row, got %+v", r)
+		}
+	}
+
+	// Actor summary + detail split
+	actorsResp, err := ListTrafficActors(ctx, &ListTrafficActorsParams{Range: "1h", Kind: "lan_device", Search: ip1})
+	if err != nil {
+		t.Fatalf("ListTrafficActors failed: %v", err)
+	}
+	if len(actorsResp.Actors) != 1 || actorsResp.Actors[0].DomesticBytes != 21000 || actorsResp.Actors[0].OverseasBytes != 12000 || actorsResp.Actors[0].Site != "遵义" {
+		t.Fatalf("unexpected actor summary: %+v", actorsResp.Actors)
+	}
+
+	detail, err := GetTrafficActorDetail(ctx, "lan_device", ip1, &ActorDetailParams{Range: "1h"})
+	if err != nil {
+		t.Fatalf("GetTrafficActorDetail failed: %v", err)
+	}
+	if detail.Actor.DomesticBytes != 21000 || detail.Actor.OverseasBytes != 12000 {
+		t.Fatalf("unexpected detail actor split: %+v", detail.Actor)
+	}
+	routeByHost := map[string]string{}
+	for _, s := range detail.TopSites {
+		routeByHost[s.Host] = s.Route
+	}
+	if routeByHost["www.baidu.com"] != "domestic" || routeByHost["claude.ai"] != "overseas" || routeByHost["github.com"] != "mixed" {
+		t.Fatalf("unexpected site routes: %+v", routeByHost)
+	}
+	var hmDom, hmOver int64
+	for _, hb := range detail.HourlyHeatmap {
+		hmDom += hb.DomesticBytes
+		hmOver += hb.OverseasBytes
+	}
+	if hmDom != 21000 || hmOver != 12000 {
+		t.Fatalf("expected heatmap dom=21000 over=12000, got dom=%d over=%d", hmDom, hmOver)
 	}
 }

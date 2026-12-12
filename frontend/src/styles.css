@@ -26,7 +26,11 @@
 	--glass-border: #0b0b0b14;
 	--glass-strong-bg: #ffffffb3;
 	--glass-thin-bg: #ffffff73;
-	--gradient-bg: linear-gradient(135deg, oklch(99% 0 0) 0%, oklch(96% 0.008 210) 100%);
+	--gradient-bg: linear-gradient(
+		135deg,
+		oklch(99% 0 0) 0%,
+		oklch(96% 0.008 210) 100%
+	);
 	--gradient-accent: linear-gradient(to right, #00bebf 0%, #a37aff 100%);
 	--card-foreground: var(--fg);
 	--popover: var(--bg-elev);
@@ -91,7 +95,11 @@
 	--glass-border: #ffffff14;
 	--glass-strong-bg: #1c1c1c99;
 	--glass-thin-bg: #15151573;
-	--gradient-bg: linear-gradient(135deg, oklch(19% 0 0) 0%, oklch(22% 0.008 210) 100%);
+	--gradient-bg: linear-gradient(
+		135deg,
+		oklch(19% 0 0) 0%,
+		oklch(22% 0.008 210) 100%
+	);
 	--gradient-accent: linear-gradient(to right, #00dadb 0%, #ad8cff 100%);
 	--card-foreground: var(--fg);
 	--popover: var(--bg-elev);
@@ -171,9 +179,15 @@
 	--color-info-line: var(--info-line);
 	--color-solid-success: var(--solid-success);
 
-	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+	--font-sans:
+		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC",
+		"Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI",
+		sans-serif;
 	--font-mono: ui-monospace, monospace;
-	--font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+	--font-display:
+		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC",
+		"Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI",
+		sans-serif;
 
 	--radius-sm: 0.25rem;
 	--radius-md: 0.375rem;
@@ -192,38 +206,75 @@
 	--animate-hero-fade-rise: hero-fade-rise 760ms var(--ease-out) both;
 
 	@keyframes hero-rise {
-		from { opacity: 0; transform: translateY(14px); filter: blur(6px); }
-		to { opacity: 1; transform: translateY(0); filter: blur(0); }
+		from {
+			opacity: 0;
+			transform: translateY(14px);
+			filter: blur(6px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+			filter: blur(0);
+		}
 	}
 	@keyframes hero-fade-rise {
-		from { opacity: 0; transform: translateY(18px); }
-		to { opacity: 1; transform: translateY(0); }
+		from {
+			opacity: 0;
+			transform: translateY(18px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
 	}
 	@keyframes marquee {
-		from { transform: translateX(0); }
-		to { transform: translateX(calc(-100% - var(--gap, 1rem))); }
+		from {
+			transform: translateX(0);
+		}
+		to {
+			transform: translateX(calc(-100% - var(--gap, 1rem)));
+		}
 	}
 	@keyframes marquee-vertical {
-		from { transform: translateY(0); }
-		to { transform: translateY(calc(-100% - var(--gap, 1rem))); }
+		from {
+			transform: translateY(0);
+		}
+		to {
+			transform: translateY(calc(-100% - var(--gap, 1rem)));
+		}
 	}
 	@keyframes shimmer {
-		from { background-position: 200% 0; }
-		to { background-position: -200% 0; }
+		from {
+			background-position: 200% 0;
+		}
+		to {
+			background-position: -200% 0;
+		}
 	}
 	@keyframes toast-countdown {
-		from { transform: scaleX(1); }
-		to { transform: scaleX(0); }
+		from {
+			transform: scaleX(1);
+		}
+		to {
+			transform: scaleX(0);
+		}
 	}
 }
 
 @layer base {
 	* {
 		border-color: var(--border);
-		scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
 	}
-	*:hover {
-		scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent;
+	@supports not selector(::-webkit-scrollbar) {
+		* {
+			scrollbar-width: thin;
+			scrollbar-color: color-mix(in oklab, var(--foreground) 16%, transparent)
+				transparent;
+		}
+		*:hover {
+			scrollbar-color: color-mix(in oklab, var(--foreground) 28%, transparent)
+				transparent;
+		}
 	}
 	*::-webkit-scrollbar {
 		width: 7px;
@@ -317,7 +368,9 @@
 		background: var(--glass-bg);
 		backdrop-filter: blur(20px) saturate(160%);
 		border: 1px solid var(--glass-border);
-		box-shadow: 0 1px 0 0 rgb(255 255 255 / 0.06) inset, 0 24px 60px -24px rgb(0 0 0 / 0.45);
+		box-shadow:
+			0 1px 0 0 rgb(255 255 255 / 0.06) inset,
+			0 24px 60px -24px rgb(0 0 0 / 0.45);
 	}
 	.glass-strong {
 		background: var(--glass-strong-bg);

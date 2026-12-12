@@ -227,9 +227,6 @@ func (s *Service) Create(ctx context.Context, p *CreateParams) (*ScheduledJob, e
 	if err != nil {
 		return nil, errs.B().Code(errs.NotFound).Msg("subscription not found").Err()
 	}
-	if sub.Kind == subsvc.KindNode {
-		return nil, errs.B().Code(errs.InvalidArgument).Msg("single-node groups cannot be scheduled").Err()
-	}
 
 	// Resolve options with defaults
 	opts := defaultCheckOptions()

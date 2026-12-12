@@ -426,6 +426,13 @@ func handleOIDCCallback(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		rlog.Info("oidc login granted", "role", "admin", "user_id", userID, "sub", idClaims.Sub, "email", idClaims.Email)
+	} else if manualID, ok, err := resolveManualAdminUser(req.Context(), idToken.Issuer, &idClaims); err != nil {
+		rlog.Error("failed to resolve manual admin user", "err", err)
+		redirectLoginError(w, req, origin, "bind_failed")
+		return
+	} else if ok {
+		userID = manualID
+		rlog.Info("oidc login granted", "role", "admin", "source", "manual", "user_id", userID, "sub", idClaims.Sub, "email", idClaims.Email)
 	} else if cfg.AllowEmployeePortal {
 		userID, err = resolveOrCreateEmployeeUser(req.Context(), idToken.Issuer, &idClaims)
 		if err != nil {
@@ -529,6 +536,54 @@ func hasGroup(claims *oidcClaims, targetGroup string) bool {
 		}
 	}
 	return false
+}
+
+func isEnvLockedAdmin(cfg oidcSettings, userID, email, oidcSub string) bool {
+	if cfg.WorkspaceUserID != "" && userID == cfg.WorkspaceUserID {
+		return true
+	}
+	if oidcSub != "" && slices.Contains(cfg.AdminSubs, oidcSub) {
+		return true
+	}
+	if normEmail := strings.ToLower(strings.TrimSpace(email)); normEmail != "" && slices.Contains(cfg.AdminEmails, normEmail) {
+		return true
+	}
+	return false
+}
+
+// resolveManualAdminUser honors admins promoted via User Management (role='admin' AND
+// role_source='manual') across subsequent OIDC logins without touching OIDC_WORKSPACE_USER_ID.
+func resolveManualAdminUser(ctx context.Context, issuer string, claims *oidcClaims) (string, bool, error) {
+	if claims == nil || claims.Sub == "" {
+		return "", false, nil
+	}
+	var existingID, existingRole, roleSource string
+	err := db.QueryRow(ctx, `
+		SELECT id, COALESCE(NULLIF(role, ''), 'user'), COALESCE(NULLIF(role_source, ''), 'auto')
+		FROM users
+		WHERE oidc_issuer = $1 AND oidc_sub = $2
+		LIMIT 1
+	`, issuer, claims.Sub).Scan(&existingID, &existingRole, &roleSource)
+	if err != nil || existingID == "" {
+		return "", false, nil
+	}
+	if existingRole != "admin" || roleSource != "manual" {
+		return "", false, nil
+	}
+	email := strings.TrimSpace(claims.Email)
+	displayName := strings.TrimSpace(claims.Name)
+	if displayName == "" {
+		displayName = strings.TrimSpace(claims.PreferredUsername)
+	}
+	if _, err := db.Exec(ctx, `
+		UPDATE users
+		SET email = COALESCE(NULLIF($2, ''), email),
+		    display_name = COALESCE(NULLIF($3, ''), display_name)
+		WHERE id = $1
+	`, existingID, email, displayName); err != nil {
+		return "", false, err
+	}
+	return existingID, true, nil
 }
 
 func resolveOrBindAdminUser(ctx context.Context, cfg oidcSettings, issuer string, claims *oidcClaims) (string, error) {

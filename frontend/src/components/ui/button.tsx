@@ -1,5 +1,5 @@
-import { LoaderCircle } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { LoaderCircle } from "lucide-react";
 import {
 	Button as MotionButton,
 	type ButtonProps as MotionButtonProps,

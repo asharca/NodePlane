@@ -389,6 +389,53 @@ func bindDeviceOwner(ctx context.Context, ip, userID, displayName, site string) 
 	`, ip, userID, displayName, site)
 }
 
+func formatOwnedDeviceAlias(ownerDisplayName, deviceName string) string {
+	dev := strings.TrimSpace(deviceName)
+	if dev == "" {
+		return ""
+	}
+	owner := strings.TrimSpace(ownerDisplayName)
+	if owner != "" && !strings.Contains(dev, owner) {
+		return owner + " · " + dev
+	}
+	return dev
+}
+
+// bindDeviceOwnerWithAlias binds a device IP to an owner and optionally records a
+// human-friendly machine remark in custom_name (prefixed with ownerDisplayName) so
+// multiple machines owned by the same user remain distinct in actor analytics.
+func bindDeviceOwnerWithAlias(ctx context.Context, ip, userID, ownerDisplayName, deviceName, site string) {
+	if strings.TrimSpace(deviceName) == "" {
+		bindDeviceOwner(ctx, ip, userID, ownerDisplayName, site)
+		return
+	}
+	if db == nil {
+		return
+	}
+	ip = strings.TrimSpace(ip)
+	userID = strings.TrimSpace(userID)
+	ownerDisplayName = strings.TrimSpace(ownerDisplayName)
+	site = strings.TrimSpace(site)
+	if ip == "" || userID == "" {
+		return
+	}
+	if site == "" {
+		site = inferSiteFromIP(ip)
+	}
+	customName := formatOwnedDeviceAlias(ownerDisplayName, deviceName)
+	_, _ = db.Exec(ctx, `
+		INSERT INTO gateway_device_aliases (ip, custom_name, owner_user_id, owner_display_name, site, last_seen, updated_at)
+		VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+		ON CONFLICT (ip) DO UPDATE SET
+			custom_name        = EXCLUDED.custom_name,
+			owner_user_id      = EXCLUDED.owner_user_id,
+			owner_display_name = CASE WHEN EXCLUDED.owner_display_name <> '' THEN EXCLUDED.owner_display_name ELSE gateway_device_aliases.owner_display_name END,
+			site               = CASE WHEN gateway_device_aliases.site <> '' THEN gateway_device_aliases.site ELSE EXCLUDED.site END,
+			last_seen          = NOW(),
+			updated_at         = NOW()
+	`, ip, customName, userID, ownerDisplayName, site)
+}
+
 //encore:api auth method=GET path=/gateway/devices
 func ListDevices(ctx context.Context) (*DevicesResponse, error) {
 	if _, err := requireAuthUser(); err != nil {

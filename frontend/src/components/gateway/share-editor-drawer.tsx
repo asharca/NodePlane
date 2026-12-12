@@ -24,6 +24,7 @@ import {
 } from "@/queries";
 
 const NONE_SENTINEL = "__none__";
+const BUILTIN_TEMPLATE_SENTINEL = "__builtin__";
 
 const BOUND_SOURCE_OPTIONS = [
 	{ value: NONE_SENTINEL, label: "不绑定远程账号" },
@@ -47,6 +48,7 @@ const QUICK_PLATFORMS = [
 ] as const;
 
 const EMPTY_AVAILABLE_NODES: gateway.AvailableNodeItem[] = [];
+const EMPTY_TEMPLATES: gateway.ClashTemplateItem[] = [];
 
 type AssignMode = "none" | "manual" | "rules";
 
@@ -83,12 +85,14 @@ export function ShareEditorDrawer({
 	share,
 	relays,
 	subscriptions,
+	templates = EMPTY_TEMPLATES,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	share: gateway.UserShareItem | null;
 	relays: gateway.RelayEntryItem[];
 	subscriptions: subscription.Subscription[];
+	templates?: gateway.ClashTemplateItem[];
 }) {
 	const isEdit = Boolean(share);
 
@@ -110,11 +114,19 @@ export function ShareEditorDrawer({
 		share?.allow_all_nodes ?? false,
 	);
 
+	const defaultTemplateID = useMemo(
+		() => templates.find((t) => t.is_default)?.id ?? "",
+		[templates],
+	);
+
 	const [useRelay, setUseRelay] = useState(
 		(share?.relay_mode || "relay") === "relay",
 	);
 	const [routeLANViaRelay, setRouteLANViaRelay] = useState(
 		share?.route_lan_via_relay ?? false,
+	);
+	const [clashTemplateID, setClashTemplateID] = useState(
+		share?.clash_template_id ?? defaultTemplateID,
 	);
 
 	// Advanced fields (collapsed by default)
@@ -159,6 +171,9 @@ export function ShareEditorDrawer({
 		setAllowAllNodes(share?.allow_all_nodes ?? false);
 		setUseRelay((share?.relay_mode || "relay") === "relay");
 		setRouteLANViaRelay(share?.route_lan_via_relay ?? false);
+		setClashTemplateID(
+			share ? (share.clash_template_id ?? "") : defaultTemplateID,
+		);
 		setAdvancedOpen(false);
 		setRelayEntryIDs(share?.relay_entry_ids ?? []);
 		setRelayAuthOverride("");
@@ -230,6 +245,7 @@ export function ShareEditorDrawer({
 			top_n: Math.max(0, Number.parseInt(topN || "0", 10) || 0),
 			exclude_name: excludeName.trim(),
 			route_lan_via_relay: useRelay ? routeLANViaRelay : false,
+			clash_template_id: clashTemplateID,
 			remark: remark.trim(),
 		};
 
@@ -365,9 +381,8 @@ export function ShareEditorDrawer({
 
 					{assignMode === "none" ? (
 						<div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-muted-foreground text-xs">
-							当前仅保留该用户原有的 Celerity 遵义 Hysteria2 入口，不会下发任何
-							NodePlane
-							海外节点。如需分配节点，请切换到「勾选具体节点」或「按订阅/地区」。
+							当前仅下发该用户的遵义 Hysteria2
+							中转入口，不额外分配海外测活节点。如需分配海外节点，请切换到「勾选具体节点」或「按订阅/地区」。
 						</div>
 					) : assignMode === "rules" ? (
 						<div className="space-y-3 pt-1">
@@ -556,12 +571,56 @@ export function ShareEditorDrawer({
 					)}
 				</div>
 
+				<div className="space-y-3 rounded-xl border border-border/70 p-3.5 text-xs">
+					<Select
+						label="Clash 配置模板"
+						value={clashTemplateID || BUILTIN_TEMPLATE_SENTINEL}
+						onValueChange={(v) => {
+							if (!v) return;
+							setClashTemplateID(v === BUILTIN_TEMPLATE_SENTINEL ? "" : v);
+						}}
+						items={[
+							{
+								value: BUILTIN_TEMPLATE_SENTINEL,
+								label: "内置智能分流（自动按地区 / AI / 流媒体分组）",
+							},
+							...templates.map((t) => ({
+								value: t.id,
+								label: t.is_default ? `${t.name}（默认）` : t.name,
+							})),
+						]}
+					/>
+					<p className="text-[11px] text-muted-foreground">
+						{clashTemplateID
+							? "将按所选 Clash YAML 模板的代理组与分流规则下发（占位符自动替换为下方启用节点）。"
+							: "使用内置智能模板，自动生成按国家、AI 服务与流媒体拆分的策略组。"}
+					</p>
+
+					{!isEdit && (
+						<Field className="border-border/50 border-t pt-2.5">
+							<FieldLabel htmlFor="share-new-account">
+								Hysteria2 账号名（可选）
+							</FieldLabel>
+							<Input
+								id="share-new-account"
+								value={boundAccount}
+								onChange={(e) => setBoundAccount(e.target.value)}
+								placeholder="留空自动生成英文账号与随机密码（如 zhaoyinqi）"
+							/>
+							<FieldDescription>
+								创建后 NodePlane 会自动签发 Hysteria2 连接凭据，10.0.10.2
+								认证服务即时生效。
+							</FieldDescription>
+						</Field>
+					)}
+				</div>
+
 				<div className="space-y-2.5 rounded-xl border border-border/70 p-3.5 text-xs">
 					<div className="flex items-center justify-between">
 						<div>
 							<p className="font-medium">经遵义中转出海</p>
 							<p className="text-[11px] text-muted-foreground">
-								自动使用该用户在 Celerity 的原有 Hysteria2 入口作为前置中转
+								为用户分配遵义 Hysteria2 入口作为前置中转或直接出海节点
 							</p>
 						</div>
 						<Switch
@@ -570,12 +629,42 @@ export function ShareEditorDrawer({
 						/>
 					</div>
 
-					{useRelay && (
+					{useRelay && relays.length > 0 && (
+						<div className="space-y-1.5 border-border/50 border-t pt-2.5">
+							<p className="font-medium text-[11px] text-muted-foreground">
+								可用中转入口（全不选 = 允许使用全部已启用入口）
+							</p>
+							<div className="grid grid-cols-1 gap-1.5">
+								{relays.map((r) => (
+									<div
+										key={r.id}
+										className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-1.5 text-xs"
+									>
+										<Checkbox
+											checked={relayEntryIDs.includes(r.id)}
+											label={r.name}
+											onCheckedChange={(v) =>
+												setRelayEntryIDs((prev) =>
+													toggleItem(prev, r.id, Boolean(v)),
+												)
+											}
+										/>
+										<span className="font-mono text-[11px] text-muted-foreground">
+											{r.server}:{r.port}
+										</span>
+									</div>
+								))}
+							</div>
+						</div>
+					)}
+
+					{useRelay && !clashTemplateID && (
 						<div className="flex items-center justify-between border-border/50 border-t pt-2.5">
 							<div>
 								<p className="font-medium">允许访问公司内网</p>
 								<p className="text-[11px] text-muted-foreground">
-									自动附带 rhzy.ai / rhdata.cn 及内网网段走遵义中转规则
+									内置模板下自动附带 rhzy.ai / rhdata.cn
+									及内网网段走遵义中转规则
 								</p>
 							</div>
 							<Switch
@@ -602,38 +691,9 @@ export function ShareEditorDrawer({
 
 					{advancedOpen && (
 						<div className="space-y-3 border-border/60 border-t p-3.5">
-							{useRelay && relays.length > 0 && (
-								<div className="space-y-1.5">
-									<p className="font-medium text-[11px] text-muted-foreground">
-										指定中转入口（留空自动使用全部已启用入口）
-									</p>
-									<div className="grid grid-cols-1 gap-1.5">
-										{relays.map((r) => (
-											<div
-												key={r.id}
-												className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-1.5 text-xs"
-											>
-												<Checkbox
-													checked={relayEntryIDs.includes(r.id)}
-													label={r.name}
-													onCheckedChange={(v) =>
-														setRelayEntryIDs((prev) =>
-															toggleItem(prev, r.id, Boolean(v)),
-														)
-													}
-												/>
-												<span className="font-mono text-[11px] text-muted-foreground">
-													{r.server}:{r.port}
-												</span>
-											</div>
-										))}
-									</div>
-								</div>
-							)}
-
 							<Field>
 								<FieldLabel htmlFor="share-auth-override">
-									中转认证凭据覆盖（Celerity 用户已自动同步）
+									Hysteria2 认证凭据覆盖
 								</FieldLabel>
 								<Input
 									id="share-auth-override"

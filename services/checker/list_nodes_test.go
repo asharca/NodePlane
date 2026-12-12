@@ -148,3 +148,52 @@ func TestListNodesIgnoresFailedJobResults(t *testing.T) {
 		t.Fatalf("failed job replaced last completed liveness: %+v", nodes[0])
 	}
 }
+
+func TestListNodesMatchesNodesWithProtocolDiscriminators(t *testing.T) {
+	ctx := context.Background()
+	subID := "sub-proto-id-" + uuid.New().String()
+	userID := "user-proto-id"
+
+	proxies := []map[string]any{
+		{"name": "JP-Relay", "type": "vmess", "server": "relay.example", "port": 443, "uuid": "uuid-jp", "ws-opts": map[string]any{"path": "/jp"}},
+		{"name": "US-Relay", "type": "vmess", "server": "relay.example", "port": 443, "uuid": "uuid-us", "ws-opts": map[string]any{"path": "/us"}},
+	}
+	ids, err := defaultJobStore.replaceNodes(ctx, subID, proxies)
+	if err != nil {
+		t.Fatalf("replaceNodes: %v", err)
+	}
+
+	jobID := insertJob(t, ctx, subID, userID)
+	if err := defaultJobStore.insertResult(ctx, jobID, ids[0], proxies[0], nodeCheckResult{
+		NodeName: "JP-Relay", Alive: true, LatencyMs: 55, JitterMs: 4, SpeedKbps: 1200, SpeedTested: true, Country: "JP", IP: "1.1.1.1",
+		Platforms: map[string]PlatformOutcome{"openai": {Unlocked: true, Status: "Yes"}},
+	}); err != nil {
+		t.Fatalf("insert JP: %v", err)
+	}
+	if err := defaultJobStore.insertResult(ctx, jobID, ids[1], proxies[1], nodeCheckResult{
+		NodeName: "US-Relay", Alive: true, LatencyMs: 140, JitterMs: 9, SpeedKbps: 2400, SpeedTested: true, Country: "US", IP: "2.2.2.2",
+		Platforms: map[string]PlatformOutcome{"gemini": {Unlocked: true, Status: "Yes"}},
+	}); err != nil {
+		t.Fatalf("insert US: %v", err)
+	}
+
+	nodes, err := defaultJobStore.listNodes(ctx, subID)
+	if err != nil {
+		t.Fatalf("listNodes: %v", err)
+	}
+	if len(nodes) != 2 {
+		t.Fatalf("want 2 nodes, got %d", len(nodes))
+	}
+	byName := map[string]Node{}
+	for _, n := range nodes {
+		byName[n.NodeName] = n
+	}
+	jp := byName["JP-Relay"]
+	if !jp.Alive || jp.LatencyMs != 55 || jp.SpeedKbps != 1200 || jp.Country != "JP" || !jp.Platforms["openai"].Unlocked || jp.Platforms["gemini"].Unlocked {
+		t.Fatalf("JP-Relay mismatch: %+v", jp)
+	}
+	us := byName["US-Relay"]
+	if !us.Alive || us.LatencyMs != 140 || us.SpeedKbps != 2400 || us.Country != "US" || !us.Platforms["gemini"].Unlocked || us.Platforms["openai"].Unlocked {
+		t.Fatalf("US-Relay mismatch: %+v", us)
+	}
+}

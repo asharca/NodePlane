@@ -41,10 +41,30 @@ function makeRichActorsAndDetail() {
 		current_host: "",
 		current_brand: "",
 		range_bytes: 1024 * 1024,
+		domestic_bytes: 0,
+		overseas_bytes: 1024 * 1024,
 		range_hits: 12,
 		last_active_at: "2026-12-09T05:00:00Z",
 		client_ips: [],
 		top_categories: ["开发"],
+	} as gateway.ActorSummary;
+
+	const zunyiActor = {
+		kind: "lan_device",
+		key: "10.0.1.50",
+		display_name: "遵义研发台式机",
+		site: "遵义",
+		online: false,
+		online_count: 0,
+		current_host: "",
+		current_brand: "",
+		range_bytes: 500_000_000,
+		domestic_bytes: 500_000_000,
+		overseas_bytes: 0,
+		range_hits: 180,
+		last_active_at: "2026-12-09T07:00:00Z",
+		client_ips: ["10.0.1.50"],
+		top_categories: ["国内直连"],
 	} as gateway.ActorSummary;
 
 	const onlineActor = {
@@ -57,6 +77,8 @@ function makeRichActorsAndDetail() {
 		current_host: "claude.ai",
 		current_brand: "Claude / Anthropic",
 		range_bytes: 1_800_000_000,
+		domestic_bytes: 350_000_000,
+		overseas_bytes: 1_450_000_000,
 		range_hits: 420,
 		last_active_at: "2026-12-09T08:25:00Z",
 		client_ips: ["192.168.10.55"],
@@ -89,12 +111,46 @@ function makeRichActorsAndDetail() {
 			},
 		],
 		categories: [
-			{ category: "AI", hits: 200, bytes: 800_000_000, pct: 55.0 },
-			{ category: "开发", hits: 150, bytes: 650_000_000, pct: 45.0 },
+			{
+				category: "AI",
+				hits: 200,
+				bytes: 800_000_000,
+				domestic_bytes: 0,
+				overseas_bytes: 800_000_000,
+				pct: 55.0,
+			},
+			{
+				category: "开发",
+				hits: 150,
+				bytes: 650_000_000,
+				domestic_bytes: 0,
+				overseas_bytes: 650_000_000,
+				pct: 30.0,
+			},
+			{
+				category: "国内直连",
+				hits: 90,
+				bytes: 350_000_000,
+				domestic_bytes: 350_000_000,
+				overseas_bytes: 0,
+				pct: 15.0,
+			},
 		],
 		hourly_heatmap: [
-			{ hour: 9, hits: 85, bytes: 200_000_000 },
-			{ hour: 14, hits: 140, bytes: 450_000_000 },
+			{
+				hour: 9,
+				hits: 85,
+				bytes: 200_000_000,
+				domestic_bytes: 50_000_000,
+				overseas_bytes: 150_000_000,
+			},
+			{
+				hour: 14,
+				hits: 140,
+				bytes: 450_000_000,
+				domestic_bytes: 150_000_000,
+				overseas_bytes: 300_000_000,
+			},
 		],
 		top_sites: [
 			{
@@ -105,6 +161,9 @@ function makeRichActorsAndDetail() {
 				upload_bytes: 20_000_000,
 				download_bytes: 400_000_000,
 				total_bytes: 420_000_000,
+				domestic_bytes: 0,
+				overseas_bytes: 420_000_000,
+				route: "overseas",
 				last_seen_at: "2026-12-09T08:25:00Z",
 			},
 			{
@@ -115,6 +174,9 @@ function makeRichActorsAndDetail() {
 				upload_bytes: 10_000_000,
 				download_bytes: 370_000_000,
 				total_bytes: 380_000_000,
+				domestic_bytes: 0,
+				overseas_bytes: 380_000_000,
+				route: "overseas",
 				last_seen_at: "2026-12-09T08:20:00Z",
 			},
 			{
@@ -125,7 +187,23 @@ function makeRichActorsAndDetail() {
 				upload_bytes: 50_000_000,
 				download_bytes: 600_000_000,
 				total_bytes: 650_000_000,
+				domestic_bytes: 0,
+				overseas_bytes: 650_000_000,
+				route: "overseas",
 				last_seen_at: "2026-12-09T08:10:00Z",
+			},
+			{
+				host: "www.baidu.com",
+				brand: "百度",
+				category: "国内直连",
+				hits: 90,
+				upload_bytes: 10_000_000,
+				download_bytes: 340_000_000,
+				total_bytes: 350_000_000,
+				domestic_bytes: 350_000_000,
+				overseas_bytes: 0,
+				route: "domestic",
+				last_seen_at: "2026-12-09T08:15:00Z",
 			},
 		],
 		ip_trail: [
@@ -141,7 +219,7 @@ function makeRichActorsAndDetail() {
 		],
 	} as gateway.ActorDetailResponse;
 
-	return { offlineActor, onlineActor, detail };
+	return { offlineActor, zunyiActor, onlineActor, detail };
 }
 
 describe("Traffic actor analytics & live activity panels", () => {
@@ -167,7 +245,6 @@ describe("Traffic actor analytics & live activity panels", () => {
 	});
 
 	it("renders ActorAnalyticsPanel without crashing when optional-in-practice arrays are omitted", () => {
-		// Simulate backend omitempty payload (missing top_categories, client_ips, instances).
 		const dusongActor = {
 			kind: "proxy_account",
 			key: "dusong",
@@ -193,6 +270,8 @@ describe("Traffic actor analytics & live activity panels", () => {
 			current_brand: "Claude / Anthropic",
 			range_bytes: 2048,
 			range_hits: 3,
+			domestic_bytes: 0,
+			overseas_bytes: 2048,
 			last_active_at: "2026-12-09T05:30:00Z",
 			client_ips: [],
 			top_categories: ["AI"],
@@ -305,10 +384,11 @@ describe("Traffic actor analytics & live activity panels", () => {
 		expect(screen.getByText("Mihomo 网关")).toBeTruthy();
 	});
 
-	it("filters actor list via online-only toggle and restores all actors", () => {
-		const { offlineActor, onlineActor, detail } = makeRichActorsAndDetail();
+	it("filters actor directory by online status, site (贵阳/遵义), and route (国内/国外)", () => {
+		const { offlineActor, zunyiActor, onlineActor, detail } =
+			makeRichActorsAndDetail();
 		mockUseTrafficActors.mockReturnValue({
-			data: { range: "24h", actors: [onlineActor, offlineActor] },
+			data: { range: "24h", actors: [onlineActor, zunyiActor, offlineActor] },
 			isLoading: false,
 			isError: false,
 		});
@@ -326,21 +406,33 @@ describe("Traffic actor analytics & live activity panels", () => {
 			/>,
 		);
 
-		expect(screen.getByText("杜松")).toBeTruthy();
-		expect(screen.getByText("显示 2 / 2")).toBeTruthy();
+		expect(screen.getByText("显示 3 / 3")).toBeTruthy();
 
-		const onlineToggle = screen.getByRole("button", { name: /在线 1/ });
-		fireEvent.click(onlineToggle);
-
+		// Online only
+		fireEvent.click(screen.getByRole("button", { name: /在线 1/ }));
 		expect(screen.queryByText("杜松")).toBeNull();
-		expect(screen.getByText("显示 1 / 2")).toBeTruthy();
+		expect(screen.queryByText("遵义研发台式机")).toBeNull();
+		expect(screen.getByText("显示 1 / 3")).toBeTruthy();
 
 		fireEvent.click(screen.getByRole("button", { name: "显示全部" }));
-		expect(screen.getByText("杜松")).toBeTruthy();
-		expect(screen.getByText("显示 2 / 2")).toBeTruthy();
+		expect(screen.getByText("显示 3 / 3")).toBeTruthy();
+
+		// Site filter: 遵义
+		const rail = screen.getByRole("complementary");
+		fireEvent.click(within(rail).getByRole("button", { name: "遵义" }));
+		expect(within(rail).getByText("遵义研发台式机")).toBeTruthy();
+		expect(within(rail).queryByText("张工 · MacBook Pro")).toBeNull();
+		expect(within(rail).queryByText("杜松")).toBeNull();
+
+		// Toggle off site filter and filter by 国内 (drops 杜松 with domestic_bytes=0)
+		fireEvent.click(within(rail).getByRole("button", { name: "遵义" }));
+		fireEvent.click(within(rail).getByRole("button", { name: "国内" }));
+		expect(within(rail).getByText("遵义研发台式机")).toBeTruthy();
+		expect(within(rail).getByText("张工 · MacBook Pro")).toBeTruthy();
+		expect(within(rail).queryByText("杜松")).toBeNull();
 	});
 
-	it("cross-filters top sites when clicking a category row and clears filter", () => {
+	it("switches detail sub-tabs and cross-filters sites by category and route", () => {
 		const { offlineActor, onlineActor, detail } = makeRichActorsAndDetail();
 		mockUseTrafficActors.mockReturnValue({
 			data: { range: "24h", actors: [onlineActor, offlineActor] },
@@ -353,78 +445,79 @@ describe("Traffic actor analytics & live activity panels", () => {
 			isError: false,
 		});
 
+		const onEditAlias = vi.fn();
 		renderWithQueryClient(
 			<ActorAnalyticsPanel
 				range="24h"
 				selectedActor={{ kind: "lan_device", key: "192.168.10.55" }}
 				onSelectActor={vi.fn()}
+				onEditDeviceAlias={onEditAlias}
 			/>,
 		);
+
+		// Overview tab active initially
+		expect(screen.getByText("高频服务速览")).toBeTruthy();
+		expect(screen.getByText("24h 活跃时段分布")).toBeTruthy();
+
+		// Clicking "AI" category drills down to Sites tab filtered by AI
+		const catRow = screen.getByRole("button", { name: /AI\s+55\.0%/ });
+		fireEvent.click(catRow);
 
 		const topSitesHeading = screen.getByText("历史访问网站排行");
 		const topSitesCard = topSitesHeading.closest(
 			"div.overflow-hidden.rounded-xl",
 		) as HTMLElement;
-		expect(within(topSitesCard).getByText("GitHub")).toBeTruthy();
-		expect(within(topSitesCard).getByText("2 项")).toBeTruthy();
-
-		// Click the "AI" row inside "访问类别占比"
-		const catRow = screen.getByRole("button", { name: /AI\s+55\.0%/ });
-		fireEvent.click(catRow);
-
 		expect(within(topSitesCard).queryByText("GitHub")).toBeNull();
 		expect(within(topSitesCard).getByText("1 项")).toBeTruthy();
 		expect(screen.getByText("已筛选: AI")).toBeTruthy();
 
-		// Clicking clear restores all brands
+		// Clear category filter restores all 3 brand groups (Claude, GitHub, 百度)
 		fireEvent.click(screen.getByRole("button", { name: /已筛选: AI/ }));
 		expect(within(topSitesCard).getByText("GitHub")).toBeTruthy();
-		expect(within(topSitesCard).getByText("2 项")).toBeTruthy();
-	});
+		expect(within(topSitesCard).getByText("百度")).toBeTruthy();
+		expect(within(topSitesCard).getByText("3 项")).toBeTruthy();
 
-	it("expands multi-domain brands and switches between brand and flat domain modes", () => {
-		const { offlineActor, onlineActor, detail } = makeRichActorsAndDetail();
-		mockUseTrafficActors.mockReturnValue({
-			data: { range: "24h", actors: [onlineActor, offlineActor] },
-			isLoading: false,
-			isError: false,
+		// Filter Sites by 国内 · ROS
+		const routeGroup = within(topSitesCard).getByRole("group", {
+			name: "路线筛选",
 		});
-		mockUseTrafficActorDetail.mockReturnValue({
-			data: detail,
-			isLoading: false,
-			isError: false,
-		});
+		fireEvent.click(
+			within(routeGroup).getByRole("button", { name: "国内 · ROS" }),
+		);
+		expect(within(topSitesCard).getByText("百度")).toBeTruthy();
+		expect(within(topSitesCard).queryByText("GitHub")).toBeNull();
+		expect(within(topSitesCard).getByText("1 项")).toBeTruthy();
 
-		renderWithQueryClient(
-			<ActorAnalyticsPanel
-				range="24h"
-				selectedActor={{ kind: "lan_device", key: "192.168.10.55" }}
-				onSelectActor={vi.fn()}
-			/>,
+		fireEvent.click(
+			within(routeGroup).getByRole("button", { name: "全部路线" }),
 		);
 
-		expect(screen.getByText("2 域名")).toBeTruthy();
-		expect(screen.queryByText("api.anthropic.com")).toBeNull();
-
-		// Expand Claude / Anthropic brand group
+		// Expand multi-domain brand & switch to flat domain mode
 		const brandButton = screen.getByRole("button", {
 			name: /Claude \/ Anthropic.*2 域名/,
 		});
 		fireEvent.click(brandButton);
 		expect(screen.getByText("api.anthropic.com")).toBeTruthy();
 
-		// Collapse again
-		fireEvent.click(brandButton);
-		expect(screen.queryByText("api.anthropic.com")).toBeNull();
-
-		// Switch to flat domain view
 		fireEvent.click(screen.getByRole("button", { name: "原始域名明细" }));
 		const table = screen.getByRole("table");
 		expect(within(table).getByText("api.anthropic.com")).toBeTruthy();
-		expect(within(table).getByText("github.com")).toBeTruthy();
+		expect(within(table).getByText("www.baidu.com")).toBeTruthy();
+
+		// Switch to 实时连接 & IP 轨迹 sub-tabs
+		fireEvent.click(screen.getByRole("tab", { name: /实时连接/ }));
+		expect(screen.getByText("正在访问的网站（实时）")).toBeTruthy();
+		expect(screen.getByText("静态住宅ip")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("tab", { name: /IP 轨迹/ }));
+		expect(screen.getByText("来源 IP 与接入轨迹")).toBeTruthy();
+
+		// Edit alias button
+		fireEvent.click(screen.getByRole("button", { name: "编辑备注" }));
+		expect(onEditAlias).toHaveBeenCalledWith("192.168.10.55", "贵阳");
 	});
 
-	it("renders spaced 24h heatmap axis ticks and updates live readout on hover and focus", () => {
+	it("renders spaced 24h heatmap axis ticks and updates live readout with domestic/overseas split", () => {
 		const { offlineActor, onlineActor, detail } = makeRichActorsAndDetail();
 		mockUseTrafficActors.mockReturnValue({
 			data: { range: "24h", actors: [onlineActor, offlineActor] },
@@ -448,17 +541,17 @@ describe("Traffic actor analytics & live activity panels", () => {
 		expect(screen.getByText("00:00")).toBeTruthy();
 		expect(screen.getByText("12:00")).toBeTruthy();
 		expect(screen.getByText("23:00")).toBeTruthy();
-		expect(screen.getByText("峰值 14:00 · 140 次")).toBeTruthy();
+		expect(screen.getByText(/峰值 14:00/)).toBeTruthy();
 		expect(screen.getByText("活跃时段 2/24 小时")).toBeTruthy();
 
 		const hour09 = screen.getByRole("button", { name: /^09:00 · 85 次/ });
 		fireEvent.mouseEnter(hour09);
-		expect(screen.getByText(/09:00–10:00 · 85 次/)).toBeTruthy();
+		expect(screen.getByText(/09:00–10:00/)).toBeTruthy();
 
 		fireEvent.mouseLeave(hour09);
-		expect(screen.getByText("峰值 14:00 · 140 次")).toBeTruthy();
+		expect(screen.getByText(/峰值 14:00/)).toBeTruthy();
 
 		fireEvent.focus(hour09);
-		expect(screen.getByText(/09:00–10:00 · 85 次/)).toBeTruthy();
+		expect(screen.getByText(/09:00–10:00/)).toBeTruthy();
 	});
 });

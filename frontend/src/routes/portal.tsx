@@ -221,6 +221,7 @@ export function PortalScreen() {
 		applyMut.mutate(
 			{
 				device_ip: targetIP,
+				device_name: detected?.device_name ?? "",
 				duration: applyDuration,
 				reason: reason.trim(),
 				request_oversea: requestOversea,

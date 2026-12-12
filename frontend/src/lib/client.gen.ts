@@ -119,6 +119,28 @@ export interface ClientOptions {
  * services/auth/auth.go
  */
 export namespace auth {
+    export interface AdminUpdateUserRoleParams {
+        role: string
+    }
+
+    export interface AdminUserItem {
+        id: string
+        username: string
+        email: string
+        "display_name": string
+        role: string
+        "role_source": string
+        "auth_provider": string
+        "is_env_admin": boolean
+        "created_at": string
+    }
+
+    export interface AdminUsersResponse {
+        users: AdminUserItem[]
+        total: number
+        "admin_count": number
+    }
+
     export interface AuthConfigResponse {
         "oidc_enabled": boolean
         "provider_name": string
@@ -194,6 +216,8 @@ export namespace auth {
 
         constructor(baseClient: BaseClient) {
             this.baseClient = baseClient
+            this.AdminListUsers = this.AdminListUsers.bind(this)
+            this.AdminUpdateUserRole = this.AdminUpdateUserRole.bind(this)
             this.AuthConfig = this.AuthConfig.bind(this)
             this.ChangePassword = this.ChangePassword.bind(this)
             this.ExchangeOIDC = this.ExchangeOIDC.bind(this)
@@ -204,6 +228,18 @@ export namespace auth {
             this.OIDCStart = this.OIDCStart.bind(this)
             this.Register = this.Register.bind(this)
             this.UpdateProfile = this.UpdateProfile.bind(this)
+        }
+
+        public async AdminListUsers(): Promise<AdminUsersResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/auth/admin/users`)
+            return await resp.json() as AdminUsersResponse
+        }
+
+        public async AdminUpdateUserRole(id: string, params: AdminUpdateUserRoleParams): Promise<AdminUserItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PATCH", `/auth/admin/users/${encodeURIComponent(id)}/role`, JSON.stringify(params))
+            return await resp.json() as AdminUserItem
         }
 
         public async AuthConfig(): Promise<AuthConfigResponse> {
@@ -923,6 +959,8 @@ export namespace gateway {
         "current_host": string
         "current_brand": string
         "range_bytes": number
+        "domestic_bytes": number
+        "overseas_bytes": number
         "range_hits": number
         "last_active_at": string
         "client_ips": string[]
@@ -988,6 +1026,7 @@ export namespace gateway {
 
     export interface ApplyOverseasParams {
         "device_ip": string
+        "device_name": string
         duration: string
         reason: string
         "request_oversea": boolean
@@ -1012,7 +1051,24 @@ export namespace gateway {
         category: string
         hits: number
         bytes: number
+        "domestic_bytes": number
+        "overseas_bytes": number
         pct: number
+    }
+
+    export interface ClashTemplateItem {
+        id: string
+        name: string
+        description: string
+        "yaml_content": string
+        "is_default": boolean
+        "share_count": number
+        "created_at": string
+        "updated_at": string
+    }
+
+    export interface ClashTemplatesResponse {
+        templates: ClashTemplateItem[]
     }
 
     /**
@@ -1067,6 +1123,13 @@ export namespace gateway {
         connections: ConnectionItem[]
     }
 
+    export interface CreateClashTemplateParams {
+        name: string
+        description: string
+        "yaml_content": string
+        "is_default": boolean
+    }
+
     export interface CreateRelayEntryParams {
         name: string
         protocol: string
@@ -1102,6 +1165,7 @@ export namespace gateway {
         "top_n": number
         "exclude_name": string
         "route_lan_via_relay": boolean
+        "clash_template_id": string
         remark: string
     }
 
@@ -1170,6 +1234,8 @@ export namespace gateway {
         hour: number
         hits: number
         bytes: number
+        "domestic_bytes": number
+        "overseas_bytes": number
     }
 
     export interface IPTrailEntry {
@@ -1229,6 +1295,7 @@ export namespace gateway {
         "user_display_name": string
         "user_email": string
         "device_ip": string
+        "device_name": string
         "mac_address": string
         site: string
         "router_device": string
@@ -1258,6 +1325,7 @@ export namespace gateway {
         "user_display_name": string
         "user_email": string
         "device_ip": string
+        "device_name": string
         "mac_address": string
         site: string
         "router_device": string
@@ -1300,6 +1368,18 @@ export namespace gateway {
         "display_name": string
         email: string
         role: string
+    }
+
+    export interface PreviewClashTemplateParams {
+        "yaml_content": string
+        "share_id": string
+    }
+
+    export interface PreviewClashTemplateResponse {
+        "rendered_yaml": string
+        "proxy_count": number
+        "group_count": number
+        "rule_count": number
     }
 
     export interface ProviderSummary {
@@ -1516,11 +1596,13 @@ export namespace gateway {
 
     export interface SelectProxyParams {
         target: string
+        "close_connections": boolean
     }
 
     export interface SelectProxyResponse {
         group: string
         target: string
+        "closed_connections": number
     }
 
     export interface SetRuleDisabledParams {
@@ -1556,6 +1638,13 @@ export namespace gateway {
         "upload_bytes": number
         "download_bytes": number
         "total_bytes": number
+        "domestic_bytes": number
+        "overseas_bytes": number
+        /**
+         * "domestic" | "overseas" | "mixed"
+         */
+        route: string
+
         "last_seen_at": string
     }
 
@@ -1626,6 +1715,11 @@ export namespace gateway {
     export interface TrafficBreakdownParams {
         Range: string
         /**
+         * "", "domestic", "overseas"
+         */
+        Route: string
+
+        /**
          * outbound, rule_group, host, source_ip, process
          */
         GroupBy: string
@@ -1652,6 +1746,8 @@ export namespace gateway {
         "download_bytes": number
         "total_bytes": number
         "conn_hits": number
+        "domestic_bytes": number
+        "overseas_bytes": number
     }
 
     export interface TrafficRangeParams {
@@ -1659,6 +1755,11 @@ export namespace gateway {
          * 1h, 6h, 24h, 7d, 14d
          */
         Range: string
+
+        /**
+         * "", "domestic", "overseas"
+         */
+        Route: string
 
         SourceIP: string
         Host: string
@@ -1672,6 +1773,8 @@ export namespace gateway {
         "upload_bytes": number
         "download_bytes": number
         "conn_hits": number
+        "domestic_bytes": number
+        "overseas_bytes": number
     }
 
     export interface TrafficSummaryResponse {
@@ -1679,6 +1782,12 @@ export namespace gateway {
         "upload_bytes": number
         "download_bytes": number
         "conn_hits": number
+        "domestic_upload_bytes": number
+        "domestic_download_bytes": number
+        "domestic_bytes": number
+        "overseas_upload_bytes": number
+        "overseas_download_bytes": number
+        "overseas_bytes": number
         "distinct_hosts": number
         "distinct_outbounds": number
         "top_outbound": string
@@ -1690,6 +1799,13 @@ export namespace gateway {
     export interface TrafficTimeseriesResponse {
         "bucket_seconds": number
         points: TrafficSeriesPoint[]
+    }
+
+    export interface UpdateClashTemplateParams {
+        name: string
+        description: string
+        "yaml_content": string
+        "is_default": boolean
     }
 
     export interface UpdateConfigParams {
@@ -1743,6 +1859,7 @@ export namespace gateway {
         "top_n": number
         "exclude_name": string
         "route_lan_via_relay": boolean
+        "clash_template_id": string
         remark: string
     }
 
@@ -1776,6 +1893,7 @@ export namespace gateway {
         "top_n": number
         "exclude_name": string
         "route_lan_via_relay": boolean
+        "clash_template_id": string
         remark: string
         "external_source": string
         "external_id": string
@@ -1809,8 +1927,10 @@ export namespace gateway {
             this.ClearTraffic = this.ClearTraffic.bind(this)
             this.CloseAllConnections = this.CloseAllConnections.bind(this)
             this.CloseConnection = this.CloseConnection.bind(this)
+            this.CreateClashTemplate = this.CreateClashTemplate.bind(this)
             this.CreateRelayEntry = this.CreateRelayEntry.bind(this)
             this.CreateUserShare = this.CreateUserShare.bind(this)
+            this.DeleteClashTemplate = this.DeleteClashTemplate.bind(this)
             this.DeleteRelayEntry = this.DeleteRelayEntry.bind(this)
             this.DeleteUserShare = this.DeleteUserShare.bind(this)
             this.GetConfig = this.GetConfig.bind(this)
@@ -1821,7 +1941,9 @@ export namespace gateway {
             this.GetTrafficBreakdown = this.GetTrafficBreakdown.bind(this)
             this.GetTrafficSummary = this.GetTrafficSummary.bind(this)
             this.GetTrafficTimeseries = this.GetTrafficTimeseries.bind(this)
+            this.Hysteria2HTTPAuth = this.Hysteria2HTTPAuth.bind(this)
             this.ListAvailableNodes = this.ListAvailableNodes.bind(this)
+            this.ListClashTemplates = this.ListClashTemplates.bind(this)
             this.ListConnections = this.ListConnections.bind(this)
             this.ListDevices = this.ListDevices.bind(this)
             this.ListProviders = this.ListProviders.bind(this)
@@ -1835,6 +1957,7 @@ export namespace gateway {
             this.ListTrafficActors = this.ListTrafficActors.bind(this)
             this.ListUserShareLogs = this.ListUserShareLogs.bind(this)
             this.ListUserShares = this.ListUserShares.bind(this)
+            this.PreviewClashTemplate = this.PreviewClashTemplate.bind(this)
             this.RefreshProviders = this.RefreshProviders.bind(this)
             this.RefreshRuleProviders = this.RefreshRuleProviders.bind(this)
             this.RotateUserShareToken = this.RotateUserShareToken.bind(this)
@@ -1846,6 +1969,7 @@ export namespace gateway {
             this.SyncDHCPDevices = this.SyncDHCPDevices.bind(this)
             this.TestProxyDelay = this.TestProxyDelay.bind(this)
             this.ToggleOverseasAccess = this.ToggleOverseasAccess.bind(this)
+            this.UpdateClashTemplate = this.UpdateClashTemplate.bind(this)
             this.UpdateConfig = this.UpdateConfig.bind(this)
             this.UpdateRelayEntry = this.UpdateRelayEntry.bind(this)
             this.UpdateUserShare = this.UpdateUserShare.bind(this)
@@ -1912,6 +2036,12 @@ export namespace gateway {
             await this.baseClient.callTypedAPI("DELETE", `/gateway/connections/${encodeURIComponent(id)}`)
         }
 
+        public async CreateClashTemplate(params: CreateClashTemplateParams): Promise<ClashTemplateItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/clash-templates`, JSON.stringify(params))
+            return await resp.json() as ClashTemplateItem
+        }
+
         public async CreateRelayEntry(params: CreateRelayEntryParams): Promise<RelayEntryItem> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/relay-entries`, JSON.stringify(params))
@@ -1922,6 +2052,10 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/shares`, JSON.stringify(params))
             return await resp.json() as UserShareItem
+        }
+
+        public async DeleteClashTemplate(id: string): Promise<void> {
+            await this.baseClient.callTypedAPI("DELETE", `/gateway/clash-templates/${encodeURIComponent(id)}`)
         }
 
         public async DeleteRelayEntry(id: string): Promise<void> {
@@ -1984,6 +2118,7 @@ export namespace gateway {
                 outbound:     params.Outbound,
                 process:      params.Process,
                 range:        params.Range,
+                route:        params.Route,
                 "rule_group": params.RuleGroup,
                 "source_ip":  params.SourceIP,
             })
@@ -2000,6 +2135,7 @@ export namespace gateway {
                 outbound:     params.Outbound,
                 process:      params.Process,
                 range:        params.Range,
+                route:        params.Route,
                 "rule_group": params.RuleGroup,
                 "source_ip":  params.SourceIP,
             })
@@ -2016,6 +2152,7 @@ export namespace gateway {
                 outbound:     params.Outbound,
                 process:      params.Process,
                 range:        params.Range,
+                route:        params.Route,
                 "rule_group": params.RuleGroup,
                 "source_ip":  params.SourceIP,
             })
@@ -2025,10 +2162,24 @@ export namespace gateway {
             return await resp.json() as TrafficTimeseriesResponse
         }
 
+        /**
+         * Hysteria2HTTPAuth authenticates incoming Hysteria2 client connections directly against
+         * NodePlane's gateway_user_shares (and optionally enforces per-relay assignment via ?relay=<id>).
+         */
+        public async Hysteria2HTTPAuth(method: "POST", body?: RequestInit["body"], options?: CallParameters): Promise<globalThis.Response> {
+            return this.baseClient.callAPI(method, `/gateway/hy2/auth`, body, options)
+        }
+
         public async ListAvailableNodes(): Promise<AvailableNodesResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("GET", `/gateway/available-nodes`)
             return await resp.json() as AvailableNodesResponse
+        }
+
+        public async ListClashTemplates(): Promise<ClashTemplatesResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("GET", `/gateway/clash-templates`)
+            return await resp.json() as ClashTemplatesResponse
         }
 
         public async ListConnections(): Promise<ConnectionsResponse> {
@@ -2133,6 +2284,12 @@ export namespace gateway {
             return await resp.json() as UserSharesResponse
         }
 
+        public async PreviewClashTemplate(params: PreviewClashTemplateParams): Promise<PreviewClashTemplateResponse> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("POST", `/gateway/clash-templates/preview`, JSON.stringify(params))
+            return await resp.json() as PreviewClashTemplateResponse
+        }
+
         public async RefreshProviders(params: RefreshProvidersParams): Promise<RefreshProvidersResponse> {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/providers/refresh`, JSON.stringify(params))
@@ -2198,6 +2355,12 @@ export namespace gateway {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI("POST", `/gateway/portal/toggle`, JSON.stringify(params))
             return await resp.json() as OverseaAccessGrant
+        }
+
+        public async UpdateClashTemplate(id: string, params: UpdateClashTemplateParams): Promise<ClashTemplateItem> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI("PUT", `/gateway/clash-templates/${encodeURIComponent(id)}`, JSON.stringify(params))
+            return await resp.json() as ClashTemplateItem
         }
 
         public async UpdateConfig(params: UpdateConfigParams): Promise<GetConfigResponse> {

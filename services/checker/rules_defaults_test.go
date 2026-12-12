@@ -31,13 +31,22 @@ func evalDefault(t *testing.T, key string, byURL map[string]mockResp) PlatformOu
 	return out
 }
 
-func TestDefaultRule_ClaudeBlocklist(t *testing.T) {
-	// loc=US → unlocked
+func TestDefaultRule_ClaudeBlocklistAndWAF(t *testing.T) {
+	// loc=US + login 200 → unlocked
 	out := evalDefault(t, "claude", map[string]mockResp{
 		"https://claude.ai/cdn-cgi/trace": {status: 200, body: "fl=AAA\nloc=US\n"},
+		"https://claude.ai/login":         {status: 200, body: "<html>Sign in to Claude</html>"},
 	})
 	if !out.Unlocked || out.Region != "US" {
-		t.Fatalf("US: got %+v", out)
+		t.Fatalf("US clean: got %+v", out)
+	}
+	// loc=US + Cloudflare 403 / challenge → Blocked (no longer false positive)
+	out = evalDefault(t, "claude", map[string]mockResp{
+		"https://claude.ai/cdn-cgi/trace": {status: 200, body: "fl=AAA\nloc=US\n"},
+		"https://claude.ai/login":         {status: 403, body: "Just a moment..."},
+	})
+	if out.Unlocked || out.Status != "Blocked" || out.Region != "US" {
+		t.Fatalf("US WAF blocked: got %+v", out)
 	}
 	// loc=CN → blocked
 	out = evalDefault(t, "claude", map[string]mockResp{
@@ -48,6 +57,25 @@ func TestDefaultRule_ClaudeBlocklist(t *testing.T) {
 	}
 }
 
+func TestDefaultRule_NetflixOriginalsNotShortCircuitedByFastCom(t *testing.T) {
+	out := evalDefault(t, "netflix", map[string]mockResp{
+		"https://www.netflix.com/title/81280792": {status: 404, body: ""},
+		"https://www.netflix.com/title/70143836": {status: 404, body: ""},
+		"https://www.netflix.com/title/80018499": {status: 200, body: "ok"},
+	})
+	if out.Unlocked || out.Status != "Originals Only" {
+		t.Fatalf("originals-only node must not be marked unlocked, got %+v", out)
+	}
+}
+
+func TestDefaultRule_TikTokBlocksRestrictedRegions(t *testing.T) {
+	out := evalDefault(t, "tiktok", map[string]mockResp{
+		"https://www.tiktok.com/cdn-cgi/trace": {status: 200, body: "loc=HK\n"},
+	})
+	if out.Unlocked || out.Status != "No" || out.Region != "HK" {
+		t.Fatalf("HK must be blocked for TikTok, got %+v", out)
+	}
+}
 func TestDefaultRule_BilibiliCN(t *testing.T) {
 	out := evalDefault(t, "bilibili_cn", map[string]mockResp{
 		"https://api.bilibili.com/pgc/player/web/playurl?avid=82846771&qn=0&type=&otype=json&ep_id=307247&fourk=1&fnver=0&fnval=16&module=bangumi": {status: 200, body: `{"code":0}`},
@@ -63,6 +91,71 @@ func TestDefaultRule_SpotifyBlocked(t *testing.T) {
 	})
 	if out.Unlocked || out.Status != "No" {
 		t.Fatalf("got %+v", out)
+	}
+}
+
+func TestDefaultRule_OpenAIStrictChecks(t *testing.T) {
+	// Healthy US node: trace=US, compliance=200, api/v1/models=401 -> unlocked.
+	out := evalDefault(t, "openai", map[string]mockResp{
+		"https://chat.openai.com/cdn-cgi/trace":                  {status: 200, body: "loc=US\n"},
+		"https://api.openai.com/compliance/cookie_requirements":  {status: 200, body: `{}`},
+		"https://api.openai.com/v1/models":                       {status: 401, body: `{"error":{"code":"invalid_api_key"}}`},
+	})
+	if !out.Unlocked || out.Status != "Yes" || out.Region != "US" {
+		t.Fatalf("healthy US: got %+v", out)
+	}
+
+	// Blocked compliance endpoint (403) must NOT be treated as unlocked.
+	out = evalDefault(t, "openai", map[string]mockResp{
+		"https://chat.openai.com/cdn-cgi/trace":                 {status: 200, body: "loc=US\n"},
+		"https://api.openai.com/compliance/cookie_requirements": {status: 403, body: "Attention Required"},
+	})
+	if out.Unlocked || out.Status != "Blocked" {
+		t.Fatalf("403 compliance: got %+v", out)
+	}
+
+	// API endpoint returning 403 must be rejected even if compliance passed.
+	out = evalDefault(t, "openai", map[string]mockResp{
+		"https://chat.openai.com/cdn-cgi/trace":                 {status: 200, body: "loc=JP\n"},
+		"https://api.openai.com/compliance/cookie_requirements": {status: 200, body: `{}`},
+		"https://api.openai.com/v1/models":                      {status: 403, body: "forbidden"},
+	})
+	if out.Unlocked || out.Status != "API Blocked" {
+		t.Fatalf("403 api: got %+v", out)
+	}
+
+	// Blocked region from trace (HK) must be rejected immediately.
+	out = evalDefault(t, "openai", map[string]mockResp{
+		"https://chat.openai.com/cdn-cgi/trace": {status: 200, body: "loc=HK\n"},
+	})
+	if out.Unlocked || out.Region != "HK" {
+		t.Fatalf("HK trace: got %+v", out)
+	}
+}
+
+func TestDefaultRule_GeminiCaptchaDetection(t *testing.T) {
+	// Clean US node on gemini.google.com -> unlocked (no extra google.com/search check that false-positives).
+	out := evalDefault(t, "gemini", map[string]mockResp{
+		"https://gemini.google.com": {status: 200, body: `foo,2,1,200,"USA"bar`},
+	})
+	if !out.Unlocked || out.Status != "Yes" || out.Region != "USA" {
+		t.Fatalf("clean USA: got %+v", out)
+	}
+
+	// Direct Gemini unusual traffic / captcha page -> rejected.
+	out = evalDefault(t, "gemini", map[string]mockResp{
+		"https://gemini.google.com": {status: 429, body: `Our systems have detected unusual traffic from your computer network.`},
+	})
+	if out.Unlocked || out.Status != "Captcha" {
+		t.Fatalf("direct captcha: got %+v", out)
+	}
+
+	// Blocked region (HKG) -> rejected.
+	out = evalDefault(t, "gemini", map[string]mockResp{
+		"https://gemini.google.com": {status: 200, body: `foo,2,1,200,"HKG"bar`},
+	})
+	if out.Unlocked || out.Status != "No" || out.Region != "HKG" {
+		t.Fatalf("HKG blocked: got %+v", out)
 	}
 }
 

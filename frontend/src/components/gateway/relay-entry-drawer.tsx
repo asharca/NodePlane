@@ -1,20 +1,20 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "@/lib/toast";
 import {
 	Field,
 	FieldDescription,
 	FieldLabel,
+	IconButton,
 } from "@/components/layout-primitives";
-import { IconButton } from "@/components/layout-primitives";
-import { Select } from "@/components/ui/select";
 import { Drawer } from "@/components/motion/drawer";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { isApiError } from "@/lib/client";
 import type { gateway } from "@/lib/client.gen";
+import { toast } from "@/lib/toast";
 import { useCreateRelayEntry, useUpdateRelayEntry } from "@/queries";
 
 const PROTOCOL_OPTIONS = [
@@ -139,12 +139,12 @@ export function RelayEntryDrawer({
 			ariaLabel={isEdit ? "编辑中转入口" : "新增中转入口"}
 			className="w-[460px] max-w-[94vw]"
 		>
-			<div className="flex items-center justify-between border-b border-border px-5 py-4">
+			<div className="flex items-center justify-between border-border border-b px-5 py-4">
 				<div>
-					<h2 className="text-base font-semibold">
+					<h2 className="font-semibold text-base">
 						{isEdit ? "编辑遵义中转入口" : "新增遵义中转入口"}
 					</h2>
-					<p className="mt-0.5 text-xs text-muted-foreground">
+					<p className="mt-0.5 text-muted-foreground text-xs">
 						用户订阅中的海外节点将通过该入口链路出海，便于网关统计流量
 					</p>
 				</div>
@@ -223,7 +223,7 @@ export function RelayEntryDrawer({
 						disabled={clearAuth}
 					/>
 					{entry?.has_default_auth && (
-						<label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+						<label className="mt-1 flex items-center gap-2 text-muted-foreground text-xs">
 							<Checkbox
 								checked={clearAuth}
 								onCheckedChange={(v) => setClearAuth(Boolean(v))}
@@ -309,7 +309,7 @@ export function RelayEntryDrawer({
 					/>
 				</div>
 
-				<div className="mt-auto flex items-center justify-end gap-2 border-t border-border pt-4">
+				<div className="mt-auto flex items-center justify-end gap-2 border-border border-t pt-4">
 					<Button
 						type="button"
 						variant="outline"

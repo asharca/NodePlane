@@ -4,6 +4,7 @@ import {
 	ChevronRight,
 	Clock,
 	Globe,
+	LayoutDashboard,
 	Monitor,
 	Network,
 	Pencil,
@@ -15,11 +16,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
-import {
-	Panel,
-	SearchInput,
-	StatusBadge,
-} from "@/components/layout-primitives";
+import { SearchInput, StatusBadge } from "@/components/layout-primitives";
 import { RequestError } from "@/components/request-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -68,12 +65,23 @@ const RANGE_LABELS: Record<string, string> = {
 	"24h": "近 24 小时",
 	"7d": "近 7 天",
 	"14d": "近 14 天",
+	"30d": "近 30 天",
+	"90d": "近 90 天",
+	"180d": "近 180 天",
+	"365d": "近 1 年",
+	all: "全部历史",
 };
 
 function formatRangeLabel(range: string): string {
-	return RANGE_LABELS[range] ?? range;
+	if (RANGE_LABELS[range]) return RANGE_LABELS[range];
+	if (range.startsWith("custom:")) {
+		const [fromRaw, toRaw] = range.slice("custom:".length).split("..");
+		if (fromRaw && toRaw) {
+			return `${fmtDateTime(fromRaw)} ~ ${fmtDateTime(toRaw)}`;
+		}
+	}
+	return range;
 }
-
 interface CategoryStyle {
 	bar: string;
 	dot: string;
@@ -168,6 +176,60 @@ function CategoryTag({
 	);
 }
 
+type SiteRoute = "domestic" | "overseas" | "mixed";
+
+function inferSiteRoute(s: gateway.SiteVisitSummary): SiteRoute {
+	if (s.route === "domestic" || s.route === "overseas" || s.route === "mixed") {
+		return s.route;
+	}
+	const dom = s.domestic_bytes ?? 0;
+	const over = s.overseas_bytes ?? 0;
+	if (dom > 0 && over > 0) return "mixed";
+	if (dom > 0) return "domestic";
+	if (over > 0) return "overseas";
+	if (s.category === "国内直连") return "domestic";
+	return "overseas";
+}
+
+function mergeGroupRoute(a: SiteRoute, b: SiteRoute): SiteRoute {
+	if (a === b) return a;
+	return "mixed";
+}
+
+function RouteBadge({ route }: { route: SiteRoute }) {
+	if (route === "domestic") {
+		return (
+			<span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-teal-500/30 bg-teal-500/10 px-1.5 py-0.5 font-medium text-[10px] text-teal-700 leading-tight dark:text-teal-400">
+				<span
+					aria-hidden="true"
+					className="size-1.5 rounded-full bg-teal-500"
+				/>
+				国内 · ROS
+			</span>
+		);
+	}
+	if (route === "mixed") {
+		return (
+			<span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-medium text-[10px] text-amber-700 leading-tight dark:text-amber-400">
+				<span
+					aria-hidden="true"
+					className="size-1.5 rounded-full bg-amber-500"
+				/>
+				混合路线
+			</span>
+		);
+	}
+	return (
+		<span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-medium text-[10px] text-indigo-700 leading-tight dark:text-indigo-400">
+			<span
+				aria-hidden="true"
+				className="size-1.5 rounded-full bg-indigo-500"
+			/>
+			国外 · Mihomo
+		</span>
+	);
+}
+
 function SegmentedToggle<T extends string>({
 	value,
 	onChange,
@@ -222,36 +284,45 @@ export interface ActorAnalyticsPanelProps {
 	selectedActor: { kind: string; key: string } | null;
 	onSelectActor: (actor: { kind: string; key: string } | null) => void;
 	onEditDeviceAlias?: (ip: string, site?: string) => void;
+	className?: string;
 }
 
 interface BrandGroup {
 	brand: string;
 	category: string;
+	route: SiteRoute;
 	hits: number;
 	upload_bytes: number;
 	download_bytes: number;
 	total_bytes: number;
+	domestic_bytes: number;
+	overseas_bytes: number;
 	last_seen_at: string;
 	subdomains: gateway.SiteVisitSummary[];
 }
+
+type DetailTab = "overview" | "sites" | "live" | "ip";
+type RouteFilter = "all" | "domestic" | "overseas";
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
 const EMPTY_ACTORS: gateway.ActorSummary[] = [];
-const INITIAL_LIVE_LIMIT = 6;
-const INITIAL_SITES_LIMIT = 20;
+const INITIAL_SITES_LIMIT = 30;
 
 export function ActorAnalyticsPanel({
 	range,
 	selectedActor,
 	onSelectActor,
 	onEditDeviceAlias,
+	className,
 }: ActorAnalyticsPanelProps) {
 	const [listSearch, setListSearch] = useState("");
 	const [listKind, setListKind] = useState("");
 	const [onlyOnline, setOnlyOnline] = useState(false);
+	const [siteFilter, setSiteFilter] = useState<"" | "贵阳" | "遵义">("");
+	const [actorRouteFilter, setActorRouteFilter] = useState<RouteFilter>("all");
 
 	const actorsQuery = useTrafficActors({
 		Range: range,
@@ -268,10 +339,19 @@ export function ActorAnalyticsPanel({
 		[actors],
 	);
 
-	const visibleActors = useMemo(
-		() => (onlyOnline ? actors.filter((a) => a.online) : actors),
-		[actors, onlyOnline],
-	);
+	const visibleActors = useMemo(() => {
+		return actors.filter((a) => {
+			if (onlyOnline && !a.online) return false;
+			if (siteFilter && a.site !== siteFilter) return false;
+			if (actorRouteFilter === "domestic" && (a.domestic_bytes ?? 0) <= 0) {
+				return false;
+			}
+			if (actorRouteFilter === "overseas" && (a.overseas_bytes ?? 0) <= 0) {
+				return false;
+			}
+			return true;
+		});
+	}, [actors, onlyOnline, siteFilter, actorRouteFilter]);
 
 	const useBytesScale = useMemo(
 		() => visibleActors.some((a) => a.range_bytes > 0),
@@ -287,231 +367,341 @@ export function ActorAnalyticsPanel({
 		return max;
 	}, [visibleActors, useBytesScale]);
 
-	// Auto-select first
+	// Auto-select first actor
 	useEffect(() => {
 		if (!selectedActor && actors.length > 0) {
 			onSelectActor({ kind: actors[0].kind, key: actors[0].key });
 		}
 	}, [selectedActor, actors, onSelectActor]);
 
-	const hasFilters = Boolean(listSearch.trim() || listKind || onlyOnline);
+	const hasFilters = Boolean(
+		listSearch.trim() ||
+			listKind ||
+			onlyOnline ||
+			siteFilter ||
+			actorRouteFilter !== "all",
+	);
+
+	const resetListFilters = () => {
+		setListSearch("");
+		setListKind("");
+		setOnlyOnline(false);
+		setSiteFilter("");
+		setActorRouteFilter("all");
+	};
 
 	return (
-		<Panel
-			title="按人分析 · 用户与设备访问画像"
-			description="点击左侧任意人员或内网设备，查看其此刻正在访问的网站、历史访问域名排行、类别偏好与 24 小时活跃时段。"
-			actions={
-				<div className="flex flex-wrap items-center gap-1.5">
-					<button
-						type="button"
-						aria-pressed={onlyOnline}
-						onClick={() => setOnlyOnline((v) => !v)}
-						className={cn(
-							"inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 font-medium text-xs transition-colors",
-							onlyOnline
-								? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-								: "border-border bg-background text-muted-foreground hover:text-foreground",
-						)}
-					>
-						<StatusDot tone="success" pulse={onlineCount > 0} />
-						<span>
-							{onlyOnline ? `仅看在线 (${onlineCount})` : `在线 ${onlineCount}`}
-						</span>
-					</button>
-					<span className="inline-flex h-7 items-center rounded-full border border-border bg-muted/50 px-2.5 text-muted-foreground text-xs tabular-nums">
-						共 {actors.length}
-					</span>
-					<span className="inline-flex h-7 items-center rounded-full border border-border bg-muted/50 px-2.5 text-muted-foreground text-xs">
-						{formatRangeLabel(range)}
-					</span>
-				</div>
-			}
+		<section
+			aria-label="按人分析 · 用户与设备访问画像"
+			className={cn(
+				"flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-background lg:flex-row",
+				className,
+			)}
 		>
-			<div className="grid items-start gap-4 lg:grid-cols-[312px_minmax(0,1fr)]">
-				{/* Left column – integrated Actor Directory Rail */}
-				<div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/50 lg:max-h-[780px]">
-					<div className="shrink-0 space-y-2.5 border-border/70 border-b p-3">
-						<SearchInput
-							label="搜索人员或设备"
-							placeholder="搜索姓名、账号或 IP..."
-							value={listSearch}
-							onChange={(v) => setListSearch(v)}
-							onClear={() => setListSearch("")}
-							className="h-8 max-w-none text-xs"
-						/>
-						<SegmentedToggle
-							ariaLabel="类型筛选"
-							value={listKind || "all"}
-							onChange={(v) => setListKind(v === "all" ? "" : v)}
-							fullWidth
-							options={[
-								{ value: "all", label: "全部" },
-								{ value: "proxy_account", label: "远程用户" },
-								{ value: "lan_device", label: "内网设备" },
-							]}
-						/>
+			{/* Left column – pinned directory rail with independent scroll */}
+			<aside className="flex min-h-0 w-full shrink-0 flex-col border-border/80 border-b bg-muted/15 lg:w-[304px] lg:border-r lg:border-b-0 xl:w-[324px]">
+				<div className="shrink-0 space-y-2 border-border/70 border-b p-3">
+					<div className="flex items-center justify-between gap-2">
+						<span className="font-semibold text-xs">用户与设备目录</span>
+						<span className="text-[11px] text-muted-foreground tabular-nums">
+							{formatRangeLabel(range)} · 共 {actors.length}
+						</span>
 					</div>
 
-					<div className="max-h-[360px] min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain p-2 lg:max-h-none">
-						{actorsQuery.isLoading ? (
-							[0, 1, 2, 3, 4].map((key) => (
-								<div
-									key={key}
-									className="space-y-2 rounded-xl border border-border/50 bg-background/60 p-3"
+					<SearchInput
+						label="搜索人员或设备"
+						placeholder="搜索姓名、账号或 IP..."
+						value={listSearch}
+						onChange={(v) => setListSearch(v)}
+						onClear={() => setListSearch("")}
+						className="h-8 max-w-none text-xs"
+					/>
+
+					<SegmentedToggle
+						ariaLabel="类型筛选"
+						value={listKind || "all"}
+						onChange={(v) => setListKind(v === "all" ? "" : v)}
+						fullWidth
+						options={[
+							{ value: "all", label: "全部" },
+							{ value: "proxy_account", label: "远程用户" },
+							{ value: "lan_device", label: "内网设备" },
+						]}
+					/>
+
+					{/* Compact filter pills: online + site + route */}
+					<div className="flex flex-wrap items-center gap-1">
+						<button
+							type="button"
+							aria-pressed={onlyOnline}
+							onClick={() => setOnlyOnline((v) => !v)}
+							className={cn(
+								"inline-flex h-6 items-center gap-1 rounded-md border px-2 font-medium text-[11px] transition-colors",
+								onlyOnline
+									? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+									: "border-border bg-background text-muted-foreground hover:text-foreground",
+							)}
+						>
+							<StatusDot tone="success" pulse={onlineCount > 0} />
+							<span>
+								{onlyOnline
+									? `仅看在线 (${onlineCount})`
+									: `在线 ${onlineCount}`}
+							</span>
+						</button>
+
+						{(["贵阳", "遵义"] as const).map((s) => {
+							const active = siteFilter === s;
+							return (
+								<button
+									key={s}
+									type="button"
+									aria-pressed={active}
+									onClick={() => setSiteFilter(active ? "" : s)}
+									className={cn(
+										"inline-flex h-6 items-center rounded-md border px-2 font-medium text-[11px] transition-colors",
+										active
+											? "border-primary/40 bg-primary/10 text-primary"
+											: "border-border bg-background text-muted-foreground hover:text-foreground",
+									)}
 								>
-									<div className="flex items-center justify-between gap-2">
-										<Skeleton className="h-4 w-28" />
-										<Skeleton className="h-3.5 w-14" />
-									</div>
-									<Skeleton className="h-3 w-36" />
-									<Skeleton className="h-2.5 w-full rounded-full" />
+									{s}
+								</button>
+							);
+						})}
+
+						<button
+							type="button"
+							aria-pressed={actorRouteFilter === "domestic"}
+							onClick={() =>
+								setActorRouteFilter((prev) =>
+									prev === "domestic" ? "all" : "domestic",
+								)
+							}
+							className={cn(
+								"inline-flex h-6 items-center gap-1 rounded-md border px-2 font-medium text-[11px] transition-colors",
+								actorRouteFilter === "domestic"
+									? "border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-400"
+									: "border-border bg-background text-muted-foreground hover:text-foreground",
+							)}
+						>
+							<span
+								aria-hidden="true"
+								className="size-1.5 rounded-full bg-teal-500"
+							/>
+							国内
+						</button>
+
+						<button
+							type="button"
+							aria-pressed={actorRouteFilter === "overseas"}
+							onClick={() =>
+								setActorRouteFilter((prev) =>
+									prev === "overseas" ? "all" : "overseas",
+								)
+							}
+							className={cn(
+								"inline-flex h-6 items-center gap-1 rounded-md border px-2 font-medium text-[11px] transition-colors",
+								actorRouteFilter === "overseas"
+									? "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-400"
+									: "border-border bg-background text-muted-foreground hover:text-foreground",
+							)}
+						>
+							<span
+								aria-hidden="true"
+								className="size-1.5 rounded-full bg-indigo-500"
+							/>
+							国外
+						</button>
+					</div>
+				</div>
+
+				<div className="max-h-[260px] min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2 lg:max-h-none">
+					{actorsQuery.isLoading ? (
+						[0, 1, 2, 3, 4].map((key) => (
+							<div
+								key={key}
+								className="space-y-2 rounded-xl border border-border/50 bg-background/60 p-3"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<Skeleton className="h-4 w-28" />
+									<Skeleton className="h-3.5 w-14" />
 								</div>
-							))
-						) : actorsQuery.isError ? (
-							<RequestError
-								compact
-								title="人员与设备列表加载失败"
-								onRetry={() => void actorsQuery.refetch()}
-								retrying={actorsQuery.isFetching}
-							/>
-						) : visibleActors.length === 0 ? (
-							<EmptyState
-								className="m-0 px-3 py-8"
-								title={
-									hasFilters
-										? "没有匹配的人员或设备"
-										: "当前范围无人员或设备数据"
-								}
-								action={
-									hasFilters ? (
-										<Button
-											size="sm"
-											variant="outline"
-											onClick={() => {
-												setListSearch("");
-												setListKind("");
-												setOnlyOnline(false);
-											}}
-										>
-											重置筛选
-										</Button>
-									) : undefined
-								}
-							/>
-						) : (
-							visibleActors.map((a) => {
-								const isSelected =
-									selectedActor?.kind === a.kind &&
-									selectedActor?.key === a.key;
-								const primaryTitle = a.display_name || a.key;
-								const showKeySub =
-									Boolean(a.display_name) && a.display_name !== a.key;
-								const actorMetric = useBytesScale
-									? a.range_bytes
-									: a.range_hits;
-								const barPct =
-									maxActorMetric > 0 && actorMetric > 0
-										? Math.max(
-												6,
-												Math.round((actorMetric / maxActorMetric) * 100),
-											)
-										: 0;
-								const topCats = Array.isArray(a.top_categories)
-									? a.top_categories
-									: [];
-
-								return (
-									<button
-										key={`${a.kind}:${a.key}`}
-										type="button"
-										aria-pressed={isSelected}
-										className={cn(
-											"relative w-full rounded-xl border py-2.5 pr-3 pl-3.5 text-left transition-colors",
-											isSelected
-												? "border-primary/40 bg-background shadow-xs ring-1 ring-primary/15"
-												: "border-transparent hover:border-border/80 hover:bg-background/75",
-										)}
-										onClick={() => onSelectActor({ kind: a.kind, key: a.key })}
+								<Skeleton className="h-3 w-36" />
+								<Skeleton className="h-2.5 w-full rounded-full" />
+							</div>
+						))
+					) : actorsQuery.isError ? (
+						<RequestError
+							compact
+							title="人员与设备列表加载失败"
+							onRetry={() => void actorsQuery.refetch()}
+							retrying={actorsQuery.isFetching}
+						/>
+					) : visibleActors.length === 0 ? (
+						<EmptyState
+							className="m-0 px-3 py-8"
+							title={
+								hasFilters ? "没有匹配的人员或设备" : "当前范围无人员或设备数据"
+							}
+							action={
+								hasFilters ? (
+									<Button
+										size="sm"
+										variant="outline"
+										onClick={resetListFilters}
 									>
-										{isSelected && (
-											<span
-												aria-hidden="true"
-												className="absolute inset-y-2.5 left-1 w-[3px] rounded-full bg-primary"
-											/>
-										)}
+										重置筛选
+									</Button>
+								) : undefined
+							}
+						/>
+					) : (
+						visibleActors.map((a) => {
+							const isSelected =
+								selectedActor?.kind === a.kind && selectedActor?.key === a.key;
+							const primaryTitle = a.display_name || a.key;
+							const showKeySub =
+								Boolean(a.display_name) && a.display_name !== a.key;
+							const actorMetric = useBytesScale ? a.range_bytes : a.range_hits;
+							const barPct =
+								maxActorMetric > 0 && actorMetric > 0
+									? Math.max(
+											6,
+											Math.round((actorMetric / maxActorMetric) * 100),
+										)
+									: 0;
+							const domB = a.domestic_bytes ?? 0;
+							const overB = a.overseas_bytes ?? 0;
+							const splitTotal = domB + overB;
+							const domShare =
+								splitTotal > 0 ? Math.round((domB / splitTotal) * 100) : 0;
+							const overShare = splitTotal > 0 ? 100 - domShare : 0;
+							const topCats = Array.isArray(a.top_categories)
+								? a.top_categories
+								: [];
 
-										{/* Row 1: dot + name + metric */}
-										<div className="flex items-center gap-2">
-											<StatusDot
-												tone={a.online ? "success" : "neutral"}
-												pulse={a.online}
-											/>
-											<span className="min-w-0 flex-1 truncate font-semibold text-[13px]">
-												{primaryTitle}
-											</span>
-											<span className="shrink-0 font-medium text-xs tabular-nums">
-												{a.range_bytes > 0
-													? formatBytes(a.range_bytes)
-													: `${a.range_hits} 次`}
-											</span>
-										</div>
+							return (
+								<button
+									key={`${a.kind}:${a.key}`}
+									type="button"
+									aria-pressed={isSelected}
+									className={cn(
+										"relative w-full rounded-xl border py-2 pr-3 pl-3.5 text-left transition-colors",
+										isSelected
+											? "border-primary/40 bg-background shadow-xs ring-1 ring-primary/15"
+											: "border-transparent hover:border-border/80 hover:bg-background/75",
+									)}
+									onClick={() => onSelectActor({ kind: a.kind, key: a.key })}
+								>
+									{isSelected && (
+										<span
+											aria-hidden="true"
+											className="absolute inset-y-2.5 left-1 w-[3px] rounded-full bg-primary"
+										/>
+									)}
 
-										{/* Row 2: identifier / kind + site */}
-										<div className="mt-1 flex items-center justify-between gap-2 pl-4">
-											<span
-												className={cn(
-													"min-w-0 truncate text-[11px] text-muted-foreground",
-													showKeySub && "font-mono",
-												)}
-											>
-												{showKeySub
-													? a.key
-													: a.kind === "proxy_account"
-														? "远程用户"
-														: "内网设备"}
-											</span>
-											<span className="inline-flex shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-												{a.kind === "proxy_account" ? (
-													<User className="size-2.5" aria-hidden="true" />
-												) : (
-													<Monitor className="size-2.5" aria-hidden="true" />
-												)}
-												{a.site ||
-													(a.kind === "proxy_account" ? "远程" : "内网")}
-											</span>
-										</div>
+									{/* Row 1: dot + name + metric */}
+									<div className="flex items-center gap-2">
+										<StatusDot
+											tone={a.online ? "success" : "neutral"}
+											pulse={a.online}
+										/>
+										<span className="min-w-0 flex-1 truncate font-semibold text-[13px]">
+											{primaryTitle}
+										</span>
+										<span className="shrink-0 font-medium text-xs tabular-nums">
+											{a.range_bytes > 0
+												? formatBytes(a.range_bytes)
+												: `${a.range_hits} 次`}
+										</span>
+									</div>
 
-										{/* Row 3: categories & multi-connection badge */}
-										{(topCats.length > 0 ||
-											(a.online && a.online_count > 1)) && (
-											<div className="mt-1.5 flex flex-wrap items-center gap-1 pl-4">
+									{/* Row 2: identifier + site */}
+									<div className="mt-1 flex items-center justify-between gap-2 pl-4">
+										<span
+											className={cn(
+												"min-w-0 truncate text-[11px] text-muted-foreground",
+												showKeySub && "font-mono",
+											)}
+										>
+											{showKeySub
+												? a.key
+												: a.kind === "proxy_account"
+													? "远程用户"
+													: "内网设备"}
+										</span>
+										<span className="inline-flex shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+											{a.kind === "proxy_account" ? (
+												<User className="size-2.5" aria-hidden="true" />
+											) : (
+												<Monitor className="size-2.5" aria-hidden="true" />
+											)}
+											{a.site || (a.kind === "proxy_account" ? "远程" : "内网")}
+										</span>
+									</div>
+
+									{/* Row 3: domestic/overseas mini breakdown or categories */}
+									{(splitTotal > 0 || topCats.length > 0) && (
+										<div className="mt-1.5 flex items-center justify-between gap-1.5 pl-4 text-[10px]">
+											<div className="flex min-w-0 items-center gap-1 overflow-hidden">
 												{topCats.slice(0, 2).map((c) => (
 													<CategoryTag key={c} category={c} />
 												))}
-												{a.online && a.online_count > 1 && (
-													<span className="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground tabular-nums">
-														{a.online_count} 连接
-													</span>
-												)}
 											</div>
-										)}
-
-										{/* Live host strip */}
-										{a.current_host && (
-											<p className="mt-1.5 ml-4 flex items-center gap-1.5 truncate rounded-md bg-primary/[0.07] px-2 py-1 text-[11px] text-primary">
-												<Radio className="size-3 shrink-0" aria-hidden="true" />
-												<span className="truncate">
-													正在访问 {a.current_brand || a.current_host}
+											{splitTotal > 0 && (
+												<span className="shrink-0 text-muted-foreground tabular-nums">
+													{domB > 0 && (
+														<span className="text-teal-600 dark:text-teal-400">
+															内 {formatBytes(domB)}
+														</span>
+													)}
+													{domB > 0 && overB > 0 && " · "}
+													{overB > 0 && (
+														<span className="text-indigo-600 dark:text-indigo-400">
+															外 {formatBytes(overB)}
+														</span>
+													)}
 												</span>
-											</p>
-										)}
+											)}
+										</div>
+									)}
 
-										{/* Activity hairline */}
-										{barPct > 0 && (
-											<div
-												aria-hidden="true"
-												className="mt-2 ml-4 h-[3px] overflow-hidden rounded-full bg-muted/80"
-											>
+									{/* Live host strip */}
+									{a.current_host && (
+										<p className="mt-1.5 ml-4 flex items-center gap-1.5 truncate rounded-md bg-primary/[0.07] px-2 py-0.5 text-[11px] text-primary">
+											<Radio className="size-3 shrink-0" aria-hidden="true" />
+											<span className="truncate">
+												正在访问 {a.current_brand || a.current_host}
+											</span>
+										</p>
+									)}
+
+									{/* Bi-color domestic/overseas activity bar */}
+									{barPct > 0 && (
+										<div
+											aria-hidden="true"
+											className="mt-1.5 ml-4 flex h-[3px] overflow-hidden rounded-full bg-muted/80"
+										>
+											{splitTotal > 0 ? (
+												<div
+													className="flex h-full overflow-hidden rounded-full"
+													style={{ width: `${barPct}%` }}
+												>
+													{domShare > 0 && (
+														<div
+															className="h-full bg-teal-500"
+															style={{ width: `${domShare}%` }}
+														/>
+													)}
+													{overShare > 0 && (
+														<div
+															className="h-full bg-indigo-500"
+															style={{ width: `${overShare}%` }}
+														/>
+													)}
+												</div>
+											) : (
 												<div
 													className={cn(
 														"h-full rounded-full transition-all",
@@ -519,34 +709,36 @@ export function ActorAnalyticsPanel({
 													)}
 													style={{ width: `${barPct}%` }}
 												/>
-											</div>
-										)}
-									</button>
-								);
-							})
-						)}
-					</div>
-
-					<div className="flex shrink-0 items-center justify-between border-border/70 border-t bg-card/60 px-3 py-2 text-[11px] text-muted-foreground">
-						<div className="flex items-center gap-2">
-							<span className="tabular-nums">
-								显示 {visibleActors.length} / {actors.length}
-							</span>
-							{onlyOnline && (
-								<button
-									type="button"
-									onClick={() => setOnlyOnline(false)}
-									className="text-primary hover:underline"
-								>
-									显示全部
+											)}
+										</div>
+									)}
 								</button>
-							)}
-						</div>
-						<span className="tabular-nums">在线 {onlineCount}</span>
-					</div>
+							);
+						})
+					)}
 				</div>
 
-				{/* Right column – detail */}
+				<div className="flex shrink-0 items-center justify-between border-border/70 border-t bg-card/60 px-3 py-2 text-[11px] text-muted-foreground">
+					<div className="flex items-center gap-2">
+						<span className="tabular-nums">
+							显示 {visibleActors.length} / {actors.length}
+						</span>
+						{hasFilters && (
+							<button
+								type="button"
+								onClick={resetListFilters}
+								className="text-primary hover:underline"
+							>
+								显示全部
+							</button>
+						)}
+					</div>
+					<span className="tabular-nums">在线 {onlineCount}</span>
+				</div>
+			</aside>
+
+			{/* Right column – pinned header + tabbed detail workspace */}
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 				<ActorDetail
 					kind={selectedActor?.kind ?? ""}
 					actorKey={selectedActor?.key ?? ""}
@@ -555,7 +747,7 @@ export function ActorAnalyticsPanel({
 					onEditDeviceAlias={onEditDeviceAlias}
 				/>
 			</div>
-		</Panel>
+		</section>
 	);
 }
 
@@ -584,21 +776,25 @@ function ActorDetail({
 		refetch,
 	} = useTrafficActorDetail(kind, actorKey, range, enabled);
 
+	const [detailTab, setDetailTab] = useState<DetailTab>("overview");
 	const [siteMode, setSiteMode] = useState<"brand" | "flat">("brand");
-	const [siteSort, setSiteSort] = useState<"bytes" | "hits">("bytes");
+	const [siteSort, setSiteSort] = useState<
+		"bytes" | "domestic" | "overseas" | "hits"
+	>("bytes");
+	const [siteRouteFilter, setSiteRouteFilter] = useState<RouteFilter>("all");
 	const [siteSearch, setSiteSearch] = useState("");
 	const [catFilter, setCatFilter] = useState("");
 	const [expandedBrands, setExpandedBrands] = useState<Set<string>>(new Set());
-	const [showAllLive, setShowAllLive] = useState(false);
 
 	// Reset local state when actor changes
 	useEffect(() => {
 		void kind;
 		void actorKey;
+		setDetailTab("overview");
 		setSiteSearch("");
 		setCatFilter("");
+		setSiteRouteFilter("all");
 		setExpandedBrands(new Set());
-		setShowAllLive(false);
 	}, [kind, actorKey]);
 
 	const hasAnyBytes = (detail?.top_sites ?? []).some((s) => s.total_bytes > 0);
@@ -610,10 +806,10 @@ function ActorDetail({
 
 	if (!enabled) {
 		return (
-			<div className="rounded-xl border border-border bg-card/20">
+			<div className="flex flex-1 items-center justify-center p-6">
 				<EmptyState
 					title="请在左侧选择人员或设备"
-					description="选择任意人员或内网设备后，将在此展示实时访问、类别偏好、24 小时活跃分布与历史域名排行。"
+					description="选择任意人员或内网设备后，将在此展示国内直连与国外代理流量分布、类别偏好、24 小时活跃分布与历史域名排行。"
 					icon={<Search className="size-5" />}
 				/>
 			</div>
@@ -622,18 +818,20 @@ function ActorDetail({
 
 	if (isError && !detail) {
 		return (
-			<RequestError
-				compact
-				title="访问画像加载失败"
-				onRetry={() => void refetch()}
-				retrying={isFetching}
-			/>
+			<div className="p-5">
+				<RequestError
+					compact
+					title="访问画像加载失败"
+					onRetry={() => void refetch()}
+					retrying={isFetching}
+				/>
+			</div>
 		);
 	}
 
 	if (isLoading || !detail) {
 		return (
-			<div className="space-y-4">
+			<div className="space-y-4 p-5">
 				<div className="overflow-hidden rounded-xl border border-border bg-background">
 					<div className="flex items-start justify-between gap-3 p-4">
 						<div className="flex items-center gap-3">
@@ -654,12 +852,11 @@ function ActorDetail({
 						))}
 					</div>
 				</div>
-				<Skeleton className="h-36 w-full rounded-xl" />
 				<div className="grid gap-4 xl:grid-cols-2">
-					<Skeleton className="h-48 w-full rounded-xl" />
-					<Skeleton className="h-48 w-full rounded-xl" />
+					<Skeleton className="h-56 w-full rounded-xl" />
+					<Skeleton className="h-56 w-full rounded-xl" />
 				</div>
-				<Skeleton className="h-60 w-full rounded-xl" />
+				<Skeleton className="h-44 w-full rounded-xl" />
 			</div>
 		);
 	}
@@ -675,22 +872,56 @@ function ActorDetail({
 	const topSites = Array.isArray(detail.top_sites) ? detail.top_sites : [];
 	const ipTrail = Array.isArray(detail.ip_trail) ? detail.ip_trail : [];
 
-	const visibleLiveSessions = showAllLive
-		? liveSessions
-		: liveSessions.slice(0, INITIAL_LIVE_LIMIT);
+	const domBytes = actor.domestic_bytes ?? 0;
+	const overBytes = actor.overseas_bytes ?? 0;
+	const routeKnownTotal = domBytes + overBytes;
+	const domPct =
+		routeKnownTotal > 0 ? Math.round((domBytes / routeKnownTotal) * 100) : 0;
+	const overPct = routeKnownTotal > 0 ? 100 - domPct : 0;
 	const topCategory = categories[0];
 
+	const detailTabs: Array<{
+		id: DetailTab;
+		label: string;
+		count?: number;
+		icon: ReactNode;
+	}> = [
+		{
+			id: "overview",
+			label: "画像概览",
+			icon: <LayoutDashboard className="size-3.5" aria-hidden="true" />,
+		},
+		{
+			id: "sites",
+			label: "访问域名",
+			count: topSites.length,
+			icon: <ArrowDownWideNarrow className="size-3.5" aria-hidden="true" />,
+		},
+		{
+			id: "live",
+			label: "实时连接",
+			count: liveSessions.length,
+			icon: <Radio className="size-3.5" aria-hidden="true" />,
+		},
+		{
+			id: "ip",
+			label: "IP 轨迹",
+			count: ipTrail.length,
+			icon: <Network className="size-3.5" aria-hidden="true" />,
+		},
+	];
+
 	return (
-		<div className="space-y-4">
-			{/* Profile Hero Card */}
-			<div className="overflow-hidden rounded-xl border border-border bg-background">
-				<div className="flex flex-wrap items-start justify-between gap-3 p-4">
-					<div className="flex min-w-0 items-start gap-3">
-						<div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/60 text-foreground">
+		<>
+			{/* Pinned compact hero header + sub-tabs */}
+			<div className="shrink-0 border-border/80 border-b bg-background">
+				<div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+					<div className="flex min-w-0 items-center gap-3">
+						<div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/60 text-foreground">
 							{kind === "proxy_account" ? (
-								<User className="size-4.5" aria-hidden="true" />
+								<User className="size-4" aria-hidden="true" />
 							) : (
-								<Monitor className="size-4.5" aria-hidden="true" />
+								<Monitor className="size-4" aria-hidden="true" />
 							)}
 							<span
 								aria-hidden="true"
@@ -702,7 +933,7 @@ function ActorDetail({
 						</div>
 						<div className="min-w-0">
 							<div className="flex flex-wrap items-center gap-2">
-								<h3 className="truncate font-bold text-base sm:text-lg">
+								<h3 className="truncate font-bold text-base">
 									{actor.display_name || actor.key}
 								</h3>
 								<StatusBadge
@@ -722,12 +953,12 @@ function ActorDetail({
 									</span>
 								)}
 							</div>
-							<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+							<div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs">
 								<span className="inline-flex items-center gap-1 font-mono">
 									{actor.key}
 									<CopyButton
 										text={actor.key}
-										className="size-6 rounded text-muted-foreground hover:text-foreground"
+										className="size-5 rounded text-muted-foreground hover:text-foreground"
 									/>
 								</span>
 								<span aria-hidden="true">·</span>
@@ -753,29 +984,73 @@ function ActorDetail({
 					)}
 				</div>
 
-				{/* 4-column KPI strip */}
-				<div className="grid grid-cols-2 divide-y divide-border/70 border-border/70 border-t bg-card/40 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-					<div className="px-4 py-3">
-						<p className="text-[11px] text-muted-foreground">区间流量</p>
-						<p className="mt-0.5 font-semibold text-base tabular-nums">
+				{/* Compact 4-KPI Strip */}
+				<div className="grid grid-cols-2 divide-y divide-border/70 border-border/70 border-t bg-card/35 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+					<div className="px-4 py-2.5">
+						<div className="flex items-center justify-between text-[11px] text-muted-foreground">
+							<span>区间总流量</span>
+							<span className="tabular-nums">{formatRangeLabel(range)}</span>
+						</div>
+						<p className="mt-0.5 font-semibold text-sm tabular-nums sm:text-base">
 							{actor.range_bytes > 0 ? formatBytes(actor.range_bytes) : "—"}
 						</p>
-						<p className="mt-0.5 text-[11px] text-muted-foreground">
-							{actor.range_bytes > 0 ? formatRangeLabel(range) : "暂无字节流量"}
-						</p>
+						{routeKnownTotal > 0 ? (
+							<div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted/80">
+								{domPct > 0 && (
+									<div
+										className="h-full bg-teal-500"
+										style={{ width: `${domPct}%` }}
+									/>
+								)}
+								{overPct > 0 && (
+									<div
+										className="h-full bg-indigo-500"
+										style={{ width: `${overPct}%` }}
+									/>
+								)}
+							</div>
+						) : (
+							<p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+								{(actor.range_hits ?? 0).toLocaleString()} 次解析
+							</p>
+						)}
 					</div>
-					<div className="px-4 py-3">
-						<p className="text-[11px] text-muted-foreground">请求命中</p>
-						<p className="mt-0.5 font-semibold text-base tabular-nums">
-							{(actor.range_hits ?? 0).toLocaleString()} 次
+
+					<div className="px-4 py-2.5">
+						<div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+							<span
+								aria-hidden="true"
+								className="size-1.5 rounded-full bg-teal-500"
+							/>
+							<span>国内流量 · ROS</span>
+						</div>
+						<p className="mt-0.5 font-semibold text-sm tabular-nums sm:text-base">
+							{domBytes > 0 ? formatBytes(domBytes) : "—"}
 						</p>
 						<p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-							覆盖 {topSites.length} 个域名
+							{routeKnownTotal > 0 ? `占比 ${domPct}%` : "路由器直连统计"}
 						</p>
 					</div>
-					<div className="px-4 py-3">
-						<p className="text-[11px] text-muted-foreground">主要偏好</p>
-						<p className="mt-0.5 flex items-center gap-1.5 font-semibold text-base">
+
+					<div className="px-4 py-2.5">
+						<div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+							<span
+								aria-hidden="true"
+								className="size-1.5 rounded-full bg-indigo-500"
+							/>
+							<span>国外流量 · Mihomo</span>
+						</div>
+						<p className="mt-0.5 font-semibold text-sm tabular-nums sm:text-base">
+							{overBytes > 0 ? formatBytes(overBytes) : "—"}
+						</p>
+						<p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+							{routeKnownTotal > 0 ? `占比 ${overPct}%` : "代理隧道统计"}
+						</p>
+					</div>
+
+					<div className="px-4 py-2.5">
+						<p className="text-[11px] text-muted-foreground">偏好与活跃</p>
+						<p className="mt-0.5 flex items-center gap-1.5 font-semibold text-sm sm:text-base">
 							{topCategory && (
 								<span
 									aria-hidden="true"
@@ -790,308 +1065,393 @@ function ActorDetail({
 							</span>
 						</p>
 						<p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-							{topCategory
-								? `占比 ${(topCategory.pct ?? 0).toFixed(1)}% · 共 ${categories.length} 类`
-								: "暂无分类数据"}
-						</p>
-					</div>
-					<div className="px-4 py-3">
-						<p className="text-[11px] text-muted-foreground">实时访问</p>
-						<p className="mt-0.5 font-semibold text-base tabular-nums">
 							{liveSessions.length > 0
-								? `${liveSessions.length} 个站点`
-								: "空闲"}
-						</p>
-						<p className="mt-0.5 text-[11px] text-muted-foreground">
-							{actor.last_active_at
-								? `活跃于 ${relativeTime(actor.last_active_at)}`
-								: "暂无记录"}
+								? `${liveSessions.length} 实时连接 · ${topSites.length} 域名`
+								: `${(actor.range_hits ?? 0).toLocaleString()} 次 · ${topSites.length} 域名`}
 						</p>
 					</div>
 				</div>
+
+				{/* Detail workspace sub-tabs */}
+				<div
+					role="tablist"
+					aria-label="访问画像子视图"
+					className="flex flex-wrap items-center gap-1 border-border/70 border-t bg-muted/20 px-4 py-1.5 sm:px-5"
+				>
+					{detailTabs.map((t) => {
+						const active = detailTab === t.id;
+						return (
+							<button
+								key={t.id}
+								type="button"
+								role="tab"
+								aria-selected={active}
+								onClick={() => setDetailTab(t.id)}
+								className={cn(
+									"inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-xs transition-colors",
+									active
+										? "bg-background text-foreground shadow-xs ring-1 ring-border/80"
+										: "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+								)}
+							>
+								{t.icon}
+								<span>{t.label}</span>
+								{typeof t.count === "number" && (
+									<span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+										{t.count}
+									</span>
+								)}
+							</button>
+						);
+					})}
+				</div>
 			</div>
 
-			{/* Section 1 — Live sessions */}
-			<Section
-				title="正在访问的网站（实时）"
-				icon={<Radio className="size-3.5 text-primary" />}
-				meta={
-					liveSessions.length > 0 ? (
-						<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-[11px] text-emerald-700 tabular-nums dark:text-emerald-400">
-							<StatusDot tone="success" pulse className="size-1.5" />
-							{liveSessions.length} 活跃
-						</span>
-					) : undefined
-				}
-				action={
-					liveSessions.length > INITIAL_LIVE_LIMIT ? (
-						<button
-							type="button"
-							onClick={() => setShowAllLive((v) => !v)}
-							className="font-medium text-primary text-xs hover:underline"
-						>
-							{showAllLive ? "收起" : `展开全部 (${liveSessions.length})`}
-						</button>
-					) : undefined
-				}
-			>
-				{liveSessions.length === 0 ? (
-					<div className="flex items-center justify-center gap-2 py-4 text-muted-foreground text-xs">
-						<Globe className="size-3.5 opacity-60" aria-hidden="true" />
-						<span>当前暂无活跃网站连接</span>
-					</div>
-				) : (
-					<div className="grid gap-2.5 sm:grid-cols-2">
-						{visibleLiveSessions.map((s) => {
-							const title = s.brand || s.host;
-							const showHostSub = Boolean(s.brand) && s.brand !== s.host;
-							const routeLabel =
-								s.outbound || (s.instances ?? []).join(", ") || "—";
-							return (
-								<div
-									key={`${s.actor_key}:${s.host}`}
-									className="flex flex-col justify-between rounded-xl border border-border/80 bg-card/30 px-3.5 py-2.5 transition-colors hover:border-border-strong"
-								>
-									<div className="flex items-start justify-between gap-2">
-										<div className="min-w-0">
-											<p className="truncate font-medium text-xs" title={title}>
-												{title}
-											</p>
-											{showHostSub && (
-												<p
-													className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground"
-													title={s.host}
-												>
-													{s.host}
-												</p>
-											)}
-										</div>
-										{s.category && <CategoryTag category={s.category} />}
-									</div>
-									<div className="mt-2.5 flex items-center justify-between gap-2 border-border/50 border-t pt-2 text-[11px] text-muted-foreground">
-										<span className="min-w-0 truncate" title={routeLabel}>
-											{routeLabel}
+			{/* Single clean scrolling detail workspace */}
+			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
+				{detailTab === "overview" && (
+					<div className="space-y-4">
+						<div className="grid gap-4 xl:grid-cols-2">
+							<Section
+								title="访问类别占比"
+								icon={<PieChart className="size-3.5 text-muted-foreground" />}
+								action={
+									categories.length > 0 ? (
+										<span className="text-[11px] text-muted-foreground">
+											点击类别查看对应域名
 										</span>
-										<div className="flex shrink-0 items-center gap-2 tabular-nums">
-											<span>
-												{s.download + s.upload > 0
-													? `↓${formatBytes(s.download)} ↑${formatBytes(s.upload)}`
-													: `${s.hits} 次`}
-											</span>
-											<span className="text-muted-foreground/75">
-												{relativeTime(s.started_at || s.last_seen_at)}
-											</span>
+									) : undefined
+								}
+							>
+								{categories.length === 0 ? (
+									<p className="py-6 text-center text-muted-foreground text-xs">
+										暂无类别数据
+									</p>
+								) : (
+									<div>
+										<div
+											aria-hidden="true"
+											className="mb-3.5 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted/70"
+										>
+											{categories.map((c) => {
+												const pct = Math.max(0, c.pct ?? 0);
+												if (pct <= 0) return null;
+												return (
+													<div
+														key={c.category}
+														title={`${c.category}: ${pct.toFixed(1)}%`}
+														className={cn(
+															"h-full transition-opacity first:rounded-l-full last:rounded-r-full",
+															catStyle(c.category).bar,
+														)}
+														style={{ width: `${Math.max(2, pct)}%` }}
+													/>
+												);
+											})}
+										</div>
+
+										<div className="space-y-1">
+											{categories.map((c) => {
+												const style = catStyle(c.category);
+												const active = catFilter === c.category;
+												return (
+													<button
+														key={c.category}
+														type="button"
+														aria-pressed={active}
+														onClick={() => {
+															setCatFilter(active ? "" : c.category);
+															setDetailTab("sites");
+														}}
+														className={cn(
+															"group w-full rounded-lg border px-2.5 py-1.5 text-left transition-all",
+															active
+																? "border-primary/35 bg-primary/[0.06]"
+																: "border-transparent hover:bg-muted/50",
+														)}
+													>
+														<div className="flex items-center justify-between gap-2 text-xs">
+															<div className="flex min-w-0 items-center gap-2">
+																<span
+																	aria-hidden="true"
+																	className={cn(
+																		"size-2 shrink-0 rounded-full",
+																		style.dot,
+																	)}
+																/>
+																<span className="truncate font-medium">
+																	{c.category}
+																</span>
+															</div>
+															<div className="flex shrink-0 items-center gap-2.5 tabular-nums">
+																<span className="text-muted-foreground text-xs">
+																	{(c.pct ?? 0).toFixed(1)}%
+																</span>
+																<span className="w-16 text-right text-[11px] text-muted-foreground">
+																	{c.bytes > 0
+																		? formatBytes(c.bytes)
+																		: `${c.hits} 次`}
+																</span>
+															</div>
+														</div>
+														<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted/70">
+															<div
+																className={cn(
+																	"h-full rounded-full transition-all",
+																	style.bar,
+																)}
+																style={{ width: `${Math.max(3, c.pct ?? 0)}%` }}
+															/>
+														</div>
+													</button>
+												);
+											})}
 										</div>
 									</div>
+								)}
+							</Section>
+
+							<HeatmapSection heatmap={heatmap} />
+						</div>
+
+						{/* Compact Top Sites Preview */}
+						<Section
+							title="高频服务速览"
+							icon={
+								<ArrowDownWideNarrow className="size-3.5 text-muted-foreground" />
+							}
+							action={
+								topSites.length > 0 ? (
+									<button
+										type="button"
+										onClick={() => setDetailTab("sites")}
+										className="font-medium text-primary text-xs hover:underline"
+									>
+										查看全部 {topSites.length} 个域名 →
+									</button>
+								) : undefined
+							}
+						>
+							{topSites.length === 0 ? (
+								<p className="py-4 text-center text-muted-foreground text-xs">
+									暂无历史访问域名记录
+								</p>
+							) : (
+								<div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+									{topSites.slice(0, 6).map((s) => {
+										const route = inferSiteRoute(s);
+										return (
+											<div
+												key={s.host}
+												className="flex flex-col justify-between rounded-xl border border-border/80 bg-card/30 px-3 py-2.5"
+											>
+												<div className="flex items-start justify-between gap-2">
+													<div className="min-w-0">
+														<p
+															className="truncate font-medium text-xs"
+															title={s.brand || s.host}
+														>
+															{s.brand || s.host}
+														</p>
+														{s.brand && s.brand !== s.host && (
+															<p
+																className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground"
+																title={s.host}
+															>
+																{s.host}
+															</p>
+														)}
+													</div>
+													<RouteBadge route={route} />
+												</div>
+												<div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+													{s.category ? (
+														<CategoryTag category={s.category} />
+													) : (
+														<span />
+													)}
+													<span className="font-medium text-foreground">
+														{s.total_bytes > 0
+															? formatBytes(s.total_bytes)
+															: `${s.hits} 次`}
+													</span>
+												</div>
+											</div>
+										);
+									})}
 								</div>
-							);
-						})}
+							)}
+						</Section>
 					</div>
 				)}
-			</Section>
 
-			{/* Section 2 — Category + Heatmap */}
-			<div className="grid gap-4 xl:grid-cols-2">
-				<Section
-					title="访问类别占比"
-					icon={<PieChart className="size-3.5 text-muted-foreground" />}
-					action={
-						catFilter ? (
-							<button
-								type="button"
-								onClick={() => setCatFilter("")}
-								className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-[11px] text-primary hover:bg-primary/15"
-							>
-								<span>已筛选: {catFilter}</span>
-								<X className="size-3" aria-hidden="true" />
-							</button>
-						) : categories.length > 0 ? (
-							<span className="text-[11px] text-muted-foreground">
-								点击筛选下方排行
-							</span>
-						) : undefined
-					}
-				>
-					{categories.length === 0 ? (
-						<p className="py-6 text-center text-muted-foreground text-xs">
-							暂无类别数据
-						</p>
-					) : (
-						<div>
-							{/* Stacked composition bar */}
-							<div
-								aria-hidden="true"
-								className="mb-3.5 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted/70"
-							>
-								{categories.map((c) => {
-									const pct = Math.max(0, c.pct ?? 0);
-									if (pct <= 0) return null;
-									const dimmed = Boolean(catFilter) && catFilter !== c.category;
+				{detailTab === "sites" && (
+					<TopSitesSection
+						actorKey={`${kind}:${actorKey}`}
+						topSites={topSites}
+						siteMode={siteMode}
+						setSiteMode={setSiteMode}
+						siteSort={siteSort}
+						setSiteSort={setSiteSort}
+						siteRouteFilter={siteRouteFilter}
+						setSiteRouteFilter={setSiteRouteFilter}
+						siteSearch={siteSearch}
+						setSiteSearch={setSiteSearch}
+						catFilter={catFilter}
+						setCatFilter={setCatFilter}
+						expandedBrands={expandedBrands}
+						setExpandedBrands={setExpandedBrands}
+						categories={categories}
+					/>
+				)}
+
+				{detailTab === "live" && (
+					<Section
+						title="正在访问的网站（实时）"
+						icon={<Radio className="size-3.5 text-primary" />}
+						meta={
+							liveSessions.length > 0 ? (
+								<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-medium text-[11px] text-emerald-700 tabular-nums dark:text-emerald-400">
+									<StatusDot tone="success" pulse className="size-1.5" />
+									{liveSessions.length} 活跃
+								</span>
+							) : undefined
+						}
+					>
+						{liveSessions.length === 0 ? (
+							<div className="flex items-center justify-center gap-2 py-8 text-muted-foreground text-xs">
+								<Globe className="size-3.5 opacity-60" aria-hidden="true" />
+								<span>当前暂无活跃网站连接</span>
+							</div>
+						) : (
+							<div className="grid gap-2.5 sm:grid-cols-2">
+								{liveSessions.map((s) => {
+									const title = s.brand || s.host;
+									const showHostSub = Boolean(s.brand) && s.brand !== s.host;
+									const routeLabel =
+										s.outbound || (s.instances ?? []).join(", ") || "—";
 									return (
 										<div
-											key={c.category}
-											title={`${c.category}: ${pct.toFixed(1)}%`}
-											className={cn(
-												"h-full transition-opacity first:rounded-l-full last:rounded-r-full",
-												catStyle(c.category).bar,
-												dimmed && "opacity-30",
-											)}
-											style={{ width: `${Math.max(2, pct)}%` }}
-										/>
-									);
-								})}
-							</div>
-
-							{/* Interactive category rows */}
-							<div className="space-y-1">
-								{categories.map((c) => {
-									const style = catStyle(c.category);
-									const active = catFilter === c.category;
-									const dimmed = Boolean(catFilter) && !active;
-									return (
-										<button
-											key={c.category}
-											type="button"
-											aria-pressed={active}
-											onClick={() => setCatFilter(active ? "" : c.category)}
-											className={cn(
-												"group w-full rounded-lg border px-2.5 py-1.5 text-left transition-all",
-												active
-													? "border-primary/35 bg-primary/[0.06]"
-													: "border-transparent hover:bg-muted/50",
-												dimmed && "opacity-55 hover:opacity-100",
-											)}
+											key={`${s.actor_key}:${s.host}`}
+											className="flex flex-col justify-between rounded-xl border border-border/80 bg-card/30 px-3.5 py-2.5 transition-colors hover:border-border-strong"
 										>
-											<div className="flex items-center justify-between gap-2 text-xs">
-												<div className="flex min-w-0 items-center gap-2">
-													<span
-														aria-hidden="true"
-														className={cn(
-															"size-2 shrink-0 rounded-full",
-															style.dot,
-														)}
-													/>
-													<span className="truncate font-medium">
-														{c.category}
-													</span>
-												</div>
-												<div className="flex shrink-0 items-center gap-2.5 tabular-nums">
-													<span className="text-muted-foreground text-xs">
-														{(c.pct ?? 0).toFixed(1)}%
-													</span>
-													<span className="w-16 text-right text-[11px] text-muted-foreground">
-														{c.bytes > 0
-															? formatBytes(c.bytes)
-															: `${c.hits} 次`}
-													</span>
-												</div>
-											</div>
-											<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted/70">
-												<div
-													className={cn(
-														"h-full rounded-full transition-all",
-														style.bar,
+											<div className="flex items-start justify-between gap-2">
+												<div className="min-w-0">
+													<p
+														className="truncate font-medium text-xs"
+														title={title}
+													>
+														{title}
+													</p>
+													{showHostSub && (
+														<p
+															className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground"
+															title={s.host}
+														>
+															{s.host}
+														</p>
 													)}
-													style={{ width: `${Math.max(3, c.pct ?? 0)}%` }}
-												/>
+												</div>
+												{s.category && <CategoryTag category={s.category} />}
 											</div>
-										</button>
+											<div className="mt-2.5 flex items-center justify-between gap-2 border-border/50 border-t pt-2 text-[11px] text-muted-foreground">
+												<span className="min-w-0 truncate" title={routeLabel}>
+													{routeLabel}
+												</span>
+												<div className="flex shrink-0 items-center gap-2 tabular-nums">
+													<span>
+														{s.download + s.upload > 0
+															? `↓${formatBytes(s.download)} ↑${formatBytes(s.upload)}`
+															: `${s.hits} 次`}
+													</span>
+													<span className="text-muted-foreground/75">
+														{relativeTime(s.started_at || s.last_seen_at)}
+													</span>
+												</div>
+											</div>
+										</div>
 									);
 								})}
 							</div>
-						</div>
-					)}
-				</Section>
+						)}
+					</Section>
+				)}
 
-				<HeatmapSection heatmap={heatmap} />
-			</div>
-
-			{/* Section 3 — Top sites */}
-			<TopSitesSection
-				actorKey={`${kind}:${actorKey}`}
-				topSites={topSites}
-				siteMode={siteMode}
-				setSiteMode={setSiteMode}
-				siteSort={siteSort}
-				setSiteSort={setSiteSort}
-				siteSearch={siteSearch}
-				setSiteSearch={setSiteSearch}
-				catFilter={catFilter}
-				setCatFilter={setCatFilter}
-				expandedBrands={expandedBrands}
-				setExpandedBrands={setExpandedBrands}
-				categories={categories}
-			/>
-
-			{/* Section 4 — IP trail */}
-			{ipTrail.length > 0 && (
-				<Section
-					title="来源 IP 与接入轨迹"
-					icon={<Network className="size-3.5 text-muted-foreground" />}
-					meta={
-						<span className="text-muted-foreground text-xs tabular-nums">
-							{ipTrail.length} 个来源
-						</span>
-					}
-				>
-					<div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border">
-						{ipTrail.map((t) => (
-							<div
-								key={t.ip}
-								className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25"
-							>
-								<div className="flex min-w-0 flex-wrap items-center gap-2">
-									<StatusDot
-										tone={t.active ? "success" : "neutral"}
-										pulse={t.active}
-									/>
-									<span className="inline-flex items-center gap-1 font-medium font-mono">
-										{t.ip}
-										<CopyButton
-											text={t.ip}
-											className="size-6 rounded text-muted-foreground hover:text-foreground"
-										/>
-									</span>
-									<span
-										className={cn(
-											"rounded border px-1.5 py-0.5 font-medium text-[10px] leading-tight",
-											t.is_public
-												? "border-info-line bg-info-muted text-info"
-												: "border-border bg-muted/60 text-muted-foreground",
-										)}
+				{detailTab === "ip" && (
+					<Section
+						title="来源 IP 与接入轨迹"
+						icon={<Network className="size-3.5 text-muted-foreground" />}
+						meta={
+							<span className="text-muted-foreground text-xs tabular-nums">
+								{ipTrail.length} 个来源
+							</span>
+						}
+					>
+						{ipTrail.length === 0 ? (
+							<p className="py-8 text-center text-muted-foreground text-xs">
+								暂无 IP 轨迹记录
+							</p>
+						) : (
+							<div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border">
+								{ipTrail.map((t) => (
+									<div
+										key={t.ip}
+										className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs transition-colors hover:bg-muted/25"
 									>
-										{t.is_public ? "公网" : "内网"}
-									</span>
-									<span className="text-muted-foreground">
-										{t.region || "—"}
-									</span>
-									{(t.instances ?? []).map((inst) => (
-										<span
-											key={inst}
-											className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
-										>
-											{inst}
-										</span>
-									))}
-								</div>
-								<div className="flex shrink-0 items-center gap-2.5">
-									<StatusBadge
-										dot={t.active}
-										tone={t.active ? "success" : "neutral"}
-										label={t.active ? "活跃" : "离线"}
-									/>
-									<span className="text-muted-foreground tabular-nums">
-										{t.first_seen
-											? `${fmtDateTime(t.first_seen)} → ${fmtDateTime(t.last_seen)}`
-											: `最后活跃 ${fmtDateTime(t.last_seen)}`}
-									</span>
-								</div>
+										<div className="flex min-w-0 flex-wrap items-center gap-2">
+											<StatusDot
+												tone={t.active ? "success" : "neutral"}
+												pulse={t.active}
+											/>
+											<span className="inline-flex items-center gap-1 font-medium font-mono">
+												{t.ip}
+												<CopyButton
+													text={t.ip}
+													className="size-6 rounded text-muted-foreground hover:text-foreground"
+												/>
+											</span>
+											<span
+												className={cn(
+													"rounded border px-1.5 py-0.5 font-medium text-[10px] leading-tight",
+													t.is_public
+														? "border-info-line bg-info-muted text-info"
+														: "border-border bg-muted/60 text-muted-foreground",
+												)}
+											>
+												{t.is_public ? "公网" : "内网"}
+											</span>
+											<span className="text-muted-foreground">
+												{t.region || "—"}
+											</span>
+											{(t.instances ?? []).map((inst) => (
+												<span
+													key={inst}
+													className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+												>
+													{inst}
+												</span>
+											))}
+										</div>
+										<div className="flex shrink-0 items-center gap-2.5">
+											<StatusBadge
+												dot={t.active}
+												tone={t.active ? "success" : "neutral"}
+												label={t.active ? "活跃" : "离线"}
+											/>
+											<span className="text-muted-foreground tabular-nums">
+												{t.first_seen
+													? `${fmtDateTime(t.first_seen)} → ${fmtDateTime(t.last_seen)}`
+													: `最后活跃 ${fmtDateTime(t.last_seen)}`}
+											</span>
+										</div>
+									</div>
+								))}
 							</div>
-						))}
-					</div>
-				</Section>
-			)}
-		</div>
+						)}
+					</Section>
+				)}
+			</div>
+		</>
 	);
 }
 
@@ -1130,7 +1490,7 @@ function Section({
 }
 
 // ---------------------------------------------------------------------------
-// 24h heatmap section
+// 24h heatmap section (Domestic ROS + Overseas Mihomo stacked bars)
 // ---------------------------------------------------------------------------
 
 const HEATMAP_AXIS_TICKS = [0, 4, 8, 12, 16, 20, 23] as const;
@@ -1147,34 +1507,63 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 		for (const h of heatmap) map.set(h.hour, h);
 		return Array.from(
 			{ length: 24 },
-			(_, i) => map.get(i) ?? { hour: i, hits: 0, bytes: 0 },
+			(_, i) =>
+				map.get(i) ?? {
+					hour: i,
+					hits: 0,
+					bytes: 0,
+					domestic_bytes: 0,
+					overseas_bytes: 0,
+				},
 		);
 	}, [heatmap]);
 
-	const { maxHits, totalHits, totalBytes, activeHours, peakBucket } =
-		useMemo(() => {
-			let max = 0;
-			let hits = 0;
-			let bytes = 0;
-			let active = 0;
-			let peak: gateway.HourBucket | null = null;
-			for (const b of buckets) {
-				hits += b.hits;
-				bytes += b.bytes;
-				if (b.hits > 0 || b.bytes > 0) active += 1;
-				if (b.hits > max) {
-					max = b.hits;
-					peak = b;
-				}
+	const {
+		useBytesScale,
+		maxVal,
+		totalHits,
+		totalBytes,
+		totalDom,
+		totalOver,
+		activeHours,
+		peakBucket,
+	} = useMemo(() => {
+		let maxBytes = 0;
+		let maxHits = 0;
+		let hits = 0;
+		let bytes = 0;
+		let dom = 0;
+		let over = 0;
+		let active = 0;
+		let peakBytes: gateway.HourBucket | null = null;
+		let peakHits: gateway.HourBucket | null = null;
+		for (const b of buckets) {
+			hits += b.hits;
+			bytes += b.bytes;
+			dom += b.domestic_bytes ?? 0;
+			over += b.overseas_bytes ?? 0;
+			if (b.hits > 0 || b.bytes > 0) active += 1;
+			if (b.bytes > maxBytes) {
+				maxBytes = b.bytes;
+				peakBytes = b;
 			}
-			return {
-				maxHits: max,
-				totalHits: hits,
-				totalBytes: bytes,
-				activeHours: active,
-				peakBucket: peak,
-			};
-		}, [buckets]);
+			if (b.hits > maxHits) {
+				maxHits = b.hits;
+				peakHits = b;
+			}
+		}
+		const byBytes = maxBytes > 0;
+		return {
+			useBytesScale: byBytes,
+			maxVal: byBytes ? maxBytes : maxHits,
+			totalHits: hits,
+			totalBytes: bytes,
+			totalDom: dom,
+			totalOver: over,
+			activeHours: active,
+			peakBucket: byBytes ? peakBytes : peakHits,
+		};
+	}, [buckets]);
 
 	const activeBucket =
 		hoveredHour !== null ? (buckets[hoveredHour] ?? null) : null;
@@ -1182,12 +1571,20 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 	const headerReadout = activeBucket ? (
 		<span className="font-medium text-foreground text-xs tabular-nums">
 			{padHour(activeBucket.hour)}:00–{padHour((activeBucket.hour + 1) % 24)}
-			:00 · {activeBucket.hits} 次
-			{activeBucket.bytes > 0 ? ` · ${formatBytes(activeBucket.bytes)}` : ""}
+			:00
+			{activeBucket.bytes > 0
+				? ` · ${formatBytes(activeBucket.bytes)}`
+				: ` · ${activeBucket.hits} 次`}
+			{(activeBucket.domestic_bytes ?? 0) + (activeBucket.overseas_bytes ?? 0) >
+				0 &&
+				` (内 ${formatBytes(activeBucket.domestic_bytes ?? 0)} / 外 ${formatBytes(activeBucket.overseas_bytes ?? 0)})`}
 		</span>
-	) : peakBucket && maxHits > 0 ? (
+	) : peakBucket && maxVal > 0 ? (
 		<span className="text-[11px] text-muted-foreground tabular-nums">
-			峰值 {padHour(peakBucket.hour)}:00 · {peakBucket.hits} 次
+			峰值 {padHour(peakBucket.hour)}:00 ·{" "}
+			{peakBucket.bytes > 0
+				? formatBytes(peakBucket.bytes)
+				: `${peakBucket.hits} 次`}
 		</span>
 	) : (
 		<span className="text-[11px] text-muted-foreground">暂无时段记录</span>
@@ -1201,7 +1598,6 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 		>
 			<div>
 				<div className="relative h-32">
-					{/* Subtle horizontal guide lines */}
 					<div
 						aria-hidden="true"
 						className="pointer-events-none absolute inset-x-0 top-0 border-border/50 border-t border-dashed"
@@ -1214,18 +1610,17 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 					<div className="relative flex h-full items-end gap-1">
 						{buckets.map((b) => {
 							const hasActivity = b.hits > 0 || b.bytes > 0;
-							const ratio = maxHits > 0 ? b.hits / maxHits : 0;
+							const val = useBytesScale ? b.bytes : b.hits;
+							const ratio = maxVal > 0 ? val / maxVal : 0;
 							const heightPct = hasActivity
 								? Math.max(10, Math.round(ratio * 100))
 								: 0;
-							const barTone =
-								ratio >= 0.75
-									? "bg-primary"
-									: ratio >= 0.45
-										? "bg-primary/80"
-										: ratio >= 0.2
-											? "bg-primary/50"
-											: "bg-primary/30";
+							const domB = b.domestic_bytes ?? 0;
+							const overB = b.overseas_bytes ?? 0;
+							const splitTotal = domB + overB;
+							const domShare =
+								splitTotal > 0 ? Math.round((domB / splitTotal) * 100) : 0;
+							const overShare = splitTotal > 0 ? 100 - domShare : 0;
 							const isHovered = hoveredHour === b.hour;
 							const label = `${padHour(b.hour)}:00 · ${b.hits} 次${b.bytes > 0 ? ` · ${formatBytes(b.bytes)}` : ""}`;
 
@@ -1245,14 +1640,36 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 									)}
 								>
 									{hasActivity ? (
-										<div
-											className={cn(
-												"w-full rounded-t-sm transition-all",
-												barTone,
-												isHovered && "bg-primary brightness-110",
-											)}
-											style={{ height: `${heightPct}%` }}
-										/>
+										splitTotal > 0 ? (
+											<div
+												className={cn(
+													"flex w-full flex-col-reverse overflow-hidden rounded-t-sm transition-all",
+													isHovered && "brightness-110",
+												)}
+												style={{ height: `${heightPct}%` }}
+											>
+												{domShare > 0 && (
+													<div
+														className="w-full bg-teal-500"
+														style={{ height: `${domShare}%` }}
+													/>
+												)}
+												{overShare > 0 && (
+													<div
+														className="w-full bg-indigo-500"
+														style={{ height: `${overShare}%` }}
+													/>
+												)}
+											</div>
+										) : (
+											<div
+												className={cn(
+													"w-full rounded-t-sm bg-primary/70 transition-all",
+													isHovered && "bg-primary",
+												)}
+												style={{ height: `${heightPct}%` }}
+											/>
+										)
 									) : (
 										<div className="h-[3px] w-full rounded-full bg-border-strong/55" />
 									)}
@@ -1262,15 +1679,28 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 					</div>
 				</div>
 
-				{/* Spaced non-overlapping X-axis ticks */}
 				<div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
 					{HEATMAP_AXIS_TICKS.map((hr) => (
 						<span key={hr}>{padHour(hr)}:00</span>
 					))}
 				</div>
 
-				<div className="mt-3 flex items-center justify-between border-border/60 border-t pt-2.5 text-[11px] text-muted-foreground tabular-nums">
-					<span>活跃时段 {activeHours}/24 小时</span>
+				<div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-border/60 border-t pt-2.5 text-[11px] text-muted-foreground tabular-nums">
+					<div className="flex items-center gap-3">
+						<span>活跃时段 {activeHours}/24 小时</span>
+						{(totalDom > 0 || totalOver > 0) && (
+							<span className="inline-flex items-center gap-2">
+								<span className="inline-flex items-center gap-1">
+									<span className="size-1.5 rounded-full bg-teal-500" />
+									国内 {formatBytes(totalDom)}
+								</span>
+								<span className="inline-flex items-center gap-1">
+									<span className="size-1.5 rounded-full bg-indigo-500" />
+									国外 {formatBytes(totalOver)}
+								</span>
+							</span>
+						)}
+					</div>
 					<span>
 						总计 {totalHits.toLocaleString()} 次
 						{totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
@@ -1285,6 +1715,33 @@ function HeatmapSection({ heatmap }: { heatmap: gateway.HourBucket[] }) {
 // Top sites section
 // ---------------------------------------------------------------------------
 
+function matchesRouteFilter(route: SiteRoute, filter: RouteFilter): boolean {
+	if (filter === "all") return true;
+	if (route === "mixed") return true;
+	return route === filter;
+}
+
+function siteSortScore(
+	item: {
+		total_bytes: number;
+		domestic_bytes?: number;
+		overseas_bytes?: number;
+		hits: number;
+	},
+	siteSort: "bytes" | "domestic" | "overseas" | "hits",
+) {
+	switch (siteSort) {
+		case "domestic":
+			return item.domestic_bytes ?? 0;
+		case "overseas":
+			return item.overseas_bytes ?? 0;
+		case "hits":
+			return item.hits;
+		default:
+			return item.total_bytes;
+	}
+}
+
 function TopSitesSection({
 	actorKey,
 	topSites,
@@ -1292,6 +1749,8 @@ function TopSitesSection({
 	setSiteMode,
 	siteSort,
 	setSiteSort,
+	siteRouteFilter,
+	setSiteRouteFilter,
 	siteSearch,
 	setSiteSearch,
 	catFilter,
@@ -1304,8 +1763,10 @@ function TopSitesSection({
 	topSites: gateway.SiteVisitSummary[];
 	siteMode: "brand" | "flat";
 	setSiteMode: (m: "brand" | "flat") => void;
-	siteSort: "bytes" | "hits";
-	setSiteSort: (s: "bytes" | "hits") => void;
+	siteSort: "bytes" | "domestic" | "overseas" | "hits";
+	setSiteSort: (s: "bytes" | "domestic" | "overseas" | "hits") => void;
+	siteRouteFilter: RouteFilter;
+	setSiteRouteFilter: (r: RouteFilter) => void;
 	siteSearch: string;
 	setSiteSearch: (s: string) => void;
 	catFilter: string;
@@ -1316,13 +1777,13 @@ function TopSitesSection({
 }) {
 	const [showAllSites, setShowAllSites] = useState(false);
 
-	// Reset expansion when actor or view filter changes
 	useEffect(() => {
 		void actorKey;
 		void siteMode;
 		void catFilter;
+		void siteRouteFilter;
 		setShowAllSites(false);
-	}, [actorKey, siteMode, catFilter]);
+	}, [actorKey, siteMode, catFilter, siteRouteFilter]);
 
 	const topCats = useMemo(
 		() => categories.filter((c) => c.pct >= 1).map((c) => c.category),
@@ -1333,13 +1794,21 @@ function TopSitesSection({
 	const brandGroups = useMemo(() => {
 		const map = new Map<string, BrandGroup>();
 		for (const s of topSites) {
+			const route = inferSiteRoute(s);
 			const key = s.brand || s.host;
+			const domB =
+				s.domestic_bytes ?? (route === "domestic" ? s.total_bytes : 0);
+			const overB =
+				s.overseas_bytes ?? (route === "overseas" ? s.total_bytes : 0);
 			const existing = map.get(key);
 			if (existing) {
 				existing.hits += s.hits;
 				existing.upload_bytes += s.upload_bytes;
 				existing.download_bytes += s.download_bytes;
 				existing.total_bytes += s.total_bytes;
+				existing.domestic_bytes += domB;
+				existing.overseas_bytes += overB;
+				existing.route = mergeGroupRoute(existing.route, route);
 				if (s.last_seen_at > existing.last_seen_at) {
 					existing.last_seen_at = s.last_seen_at;
 				}
@@ -1348,24 +1817,31 @@ function TopSitesSection({
 				map.set(key, {
 					brand: key,
 					category: s.category,
+					route,
 					hits: s.hits,
 					upload_bytes: s.upload_bytes,
 					download_bytes: s.download_bytes,
 					total_bytes: s.total_bytes,
+					domestic_bytes: domB,
+					overseas_bytes: overB,
 					last_seen_at: s.last_seen_at,
 					subdomains: [s],
 				});
 			}
 		}
-		return Array.from(map.values()).sort((a, b) =>
-			siteSort === "hits"
-				? b.hits - a.hits || b.total_bytes - a.total_bytes
-				: b.total_bytes - a.total_bytes || b.hits - a.hits,
+		return Array.from(map.values()).sort(
+			(a, b) =>
+				siteSortScore(b, siteSort) - siteSortScore(a, siteSort) ||
+				b.total_bytes - a.total_bytes ||
+				b.hits - a.hits,
 		);
 	}, [topSites, siteSort]);
 
 	const filteredBrands = useMemo(() => {
 		let list = brandGroups;
+		if (siteRouteFilter !== "all") {
+			list = list.filter((g) => matchesRouteFilter(g.route, siteRouteFilter));
+		}
 		if (catFilter) list = list.filter((g) => g.category === catFilter);
 		if (siteSearch) {
 			const q = siteSearch.toLowerCase();
@@ -1376,14 +1852,20 @@ function TopSitesSection({
 			);
 		}
 		return list;
-	}, [brandGroups, catFilter, siteSearch]);
+	}, [brandGroups, siteRouteFilter, catFilter, siteSearch]);
 
 	const filteredFlat = useMemo(() => {
-		let list = [...topSites].sort((a, b) =>
-			siteSort === "hits"
-				? b.hits - a.hits || b.total_bytes - a.total_bytes
-				: b.total_bytes - a.total_bytes || b.hits - a.hits,
+		let list = [...topSites].sort(
+			(a, b) =>
+				siteSortScore(b, siteSort) - siteSortScore(a, siteSort) ||
+				b.total_bytes - a.total_bytes ||
+				b.hits - a.hits,
 		);
+		if (siteRouteFilter !== "all") {
+			list = list.filter((s) =>
+				matchesRouteFilter(inferSiteRoute(s), siteRouteFilter),
+			);
+		}
 		if (catFilter) list = list.filter((s) => s.category === catFilter);
 		if (siteSearch) {
 			const q = siteSearch.toLowerCase();
@@ -1394,12 +1876,12 @@ function TopSitesSection({
 			);
 		}
 		return list;
-	}, [topSites, siteSort, catFilter, siteSearch]);
+	}, [topSites, siteSort, siteRouteFilter, catFilter, siteSearch]);
 
 	const maxBrandVal = useMemo(() => {
 		let max = 1;
 		for (const g of filteredBrands) {
-			const val = siteSort === "hits" ? g.hits : g.total_bytes || g.hits;
+			const val = siteSortScore(g, siteSort) || g.hits;
 			if (val > max) max = val;
 		}
 		return max;
@@ -1423,7 +1905,9 @@ function TopSitesSection({
 		: filteredFlat.slice(0, INITIAL_SITES_LIMIT);
 	const visibleCount =
 		siteMode === "brand" ? visibleBrands.length : visibleFlat.length;
-	const hasSiteFilters = Boolean(catFilter || siteSearch.trim());
+	const hasSiteFilters = Boolean(
+		catFilter || siteSearch.trim() || siteRouteFilter !== "all",
+	);
 
 	return (
 		<Section
@@ -1435,19 +1919,30 @@ function TopSitesSection({
 				</span>
 			}
 			action={
-				<SegmentedToggle
-					ariaLabel="聚合模式"
-					value={siteMode}
-					onChange={setSiteMode}
-					options={[
-						{ value: "brand", label: "按品牌聚合" },
-						{ value: "flat", label: "原始域名明细" },
-					]}
-				/>
+				<div className="flex flex-wrap items-center gap-2">
+					<SegmentedToggle
+						ariaLabel="路线筛选"
+						value={siteRouteFilter}
+						onChange={setSiteRouteFilter}
+						options={[
+							{ value: "all", label: "全部路线" },
+							{ value: "domestic", label: "国内 · ROS" },
+							{ value: "overseas", label: "国外 · Mihomo" },
+						]}
+					/>
+					<SegmentedToggle
+						ariaLabel="聚合模式"
+						value={siteMode}
+						onChange={setSiteMode}
+						options={[
+							{ value: "brand", label: "按品牌聚合" },
+							{ value: "flat", label: "原始域名明细" },
+						]}
+					/>
+				</div>
 			}
 		>
 			<div className="space-y-3">
-				{/* Search + sort toolbar */}
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<SearchInput
 						label="搜索网站"
@@ -1462,7 +1957,9 @@ function TopSitesSection({
 						value={siteSort}
 						onChange={setSiteSort}
 						options={[
-							{ value: "bytes", label: "按流量" },
+							{ value: "bytes", label: "总流量" },
+							{ value: "domestic", label: "按国内" },
+							{ value: "overseas", label: "按国外" },
 							{ value: "hits", label: "按次数" },
 						]}
 					/>
@@ -1508,10 +2005,19 @@ function TopSitesSection({
 								</button>
 							);
 						})}
+						{catFilter && (
+							<button
+								type="button"
+								onClick={() => setCatFilter("")}
+								className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-[11px] text-primary hover:bg-primary/15"
+							>
+								<span>已筛选: {catFilter}</span>
+								<X className="size-3" aria-hidden="true" />
+							</button>
+						)}
 					</div>
 				)}
 
-				{/* Content */}
 				{siteMode === "brand" ? (
 					filteredBrands.length === 0 ? (
 						<div className="rounded-xl border border-border/80 bg-card/20 py-8 text-center text-muted-foreground text-xs">
@@ -1528,6 +2034,7 @@ function TopSitesSection({
 									onClick={() => {
 										setCatFilter("");
 										setSiteSearch("");
+										setSiteRouteFilter("all");
 									}}
 								>
 									重置筛选
@@ -1539,7 +2046,7 @@ function TopSitesSection({
 							<div className="flex items-center gap-2 border-border border-b bg-muted/40 px-3 py-2 font-medium text-[11px] text-muted-foreground">
 								<span className="size-3.5 shrink-0" />
 								<span className="min-w-0 flex-1">网站 / 品牌</span>
-								<span className="hidden w-24 sm:block">占比</span>
+								<span className="hidden w-24 sm:block">国内 / 国外</span>
 								<span className="w-16 text-right sm:w-20">次数</span>
 								<span className="w-20 text-right">流量</span>
 								<span className="hidden w-24 text-right md:block">
@@ -1556,18 +2063,24 @@ function TopSitesSection({
 										g.subdomains[0].host !== g.brand
 											? g.subdomains[0].host
 											: null;
-									const val =
-										siteSort === "hits" ? g.hits : g.total_bytes || g.hits;
+									const val = siteSortScore(g, siteSort) || g.hits;
 									const barPct = Math.max(
 										4,
 										Math.round((val / maxBrandVal) * 100),
 									);
-									const style = catStyle(g.category);
+									const splitSum = g.domestic_bytes + g.overseas_bytes;
+									const domPct =
+										splitSum > 0
+											? Math.round((g.domestic_bytes / splitSum) * 100)
+											: 0;
+									const overPct = splitSum > 0 ? 100 - domPct : 0;
 									const sortedSubs = hasMulti
-										? [...g.subdomains].sort((a, b) =>
-												siteSort === "hits"
-													? b.hits - a.hits || b.total_bytes - a.total_bytes
-													: b.total_bytes - a.total_bytes || b.hits - a.hits,
+										? [...g.subdomains].sort(
+												(a, b) =>
+													siteSortScore(b, siteSort) -
+														siteSortScore(a, siteSort) ||
+													b.total_bytes - a.total_bytes ||
+													b.hits - a.hits,
 											)
 										: [];
 
@@ -1595,13 +2108,14 @@ function TopSitesSection({
 												)}
 												<div className="flex min-w-0 flex-1 items-center gap-2">
 													<div className="min-w-0">
-														<div className="flex items-center gap-1.5">
+														<div className="flex flex-wrap items-center gap-1.5">
 															<span
 																className="truncate font-medium"
 																title={g.brand}
 															>
 																{g.brand}
 															</span>
+															<RouteBadge route={g.route} />
 															{hasMulti && (
 																<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground tabular-nums">
 																	{g.subdomains.length} 域名
@@ -1622,11 +2136,34 @@ function TopSitesSection({
 													)}
 												</div>
 												<div className="hidden w-24 items-center sm:flex">
-													<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
-														<div
-															className={cn("h-full rounded-full", style.bar)}
-															style={{ width: `${barPct}%` }}
-														/>
+													<div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
+														{splitSum > 0 ? (
+															<div
+																className="flex h-full overflow-hidden rounded-full"
+																style={{ width: `${barPct}%` }}
+															>
+																{domPct > 0 && (
+																	<div
+																		className="h-full bg-teal-500"
+																		style={{ width: `${domPct}%` }}
+																	/>
+																)}
+																{overPct > 0 && (
+																	<div
+																		className="h-full bg-indigo-500"
+																		style={{ width: `${overPct}%` }}
+																	/>
+																)}
+															</div>
+														) : (
+															<div
+																className={cn(
+																	"h-full rounded-full",
+																	catStyle(g.category).bar,
+																)}
+																style={{ width: `${barPct}%` }}
+															/>
+														)}
 													</div>
 												</div>
 												<span className="w-16 text-right text-muted-foreground tabular-nums sm:w-20">
@@ -1652,6 +2189,7 @@ function TopSitesSection({
 															>
 																{s.host}
 															</span>
+															<RouteBadge route={inferSiteRoute(s)} />
 															<span className="hidden w-24 sm:block" />
 															<span className="w-16 text-right text-muted-foreground tabular-nums sm:w-20">
 																{s.hits} 次
@@ -1685,6 +2223,7 @@ function TopSitesSection({
 								onClick={() => {
 									setCatFilter("");
 									setSiteSearch("");
+									setSiteRouteFilter("all");
 								}}
 							>
 								重置筛选
@@ -1698,10 +2237,15 @@ function TopSitesSection({
 								<tr className="border-border border-b bg-muted/50 text-left text-muted-foreground text-xs">
 									<th className="px-3 py-2 font-medium">域名</th>
 									<th className="px-3 py-2 font-medium">品牌</th>
+									<th className="px-3 py-2 font-medium">路线</th>
 									<th className="px-3 py-2 font-medium">分类</th>
 									<th className="px-3 py-2 text-right font-medium">次数</th>
-									<th className="px-3 py-2 text-right font-medium">下载</th>
-									<th className="px-3 py-2 text-right font-medium">上传</th>
+									<th className="px-3 py-2 text-right font-medium">
+										国内 · ROS
+									</th>
+									<th className="px-3 py-2 text-right font-medium">
+										国外 · Mihomo
+									</th>
 									<th className="px-3 py-2 text-right font-medium">总流量</th>
 									<th className="px-3 py-2 text-right font-medium">最后访问</th>
 								</tr>
@@ -1720,35 +2264,46 @@ function TopSitesSection({
 											key={s.host}
 											className="transition-colors hover:bg-muted/35"
 										>
-											{s.host}
-										</td>
-										<td className="px-3 py-2">{s.brand || "—"}</td>
-										<td className="px-3 py-2">
-											{s.category ? <CategoryTag category={s.category} /> : "—"}
-										</td>
-										<td className="px-3 py-2 text-right tabular-nums">
-											{s.hits}
-										</td>
-										<td className="px-3 py-2 text-right tabular-nums">
-											{bytesOrDash(s.download_bytes)}
-										</td>
-										<td className="px-3 py-2 text-right text-muted-foreground tabular-nums">
-											{bytesOrDash(s.upload_bytes)}
-										</td>
-										<td className="px-3 py-2 text-right font-medium tabular-nums">
-											{bytesOrDash(s.total_bytes)}
-										</td>
-										<td className="px-3 py-2 text-right text-muted-foreground tabular-nums">
-											{fmtDateTime(s.last_seen_at)}
-										</td>
-									</tr>
-								))}
+											<td
+												className="max-w-[200px] truncate px-3 py-2 font-mono"
+												title={s.host}
+											>
+												{s.host}
+											</td>
+											<td className="px-3 py-2">{s.brand || "—"}</td>
+											<td className="px-3 py-2">
+												<RouteBadge route={route} />
+											</td>
+											<td className="px-3 py-2">
+												{s.category ? (
+													<CategoryTag category={s.category} />
+												) : (
+													"—"
+												)}
+											</td>
+											<td className="px-3 py-2 text-right tabular-nums">
+												{s.hits}
+											</td>
+											<td className="px-3 py-2 text-right text-teal-700 tabular-nums dark:text-teal-400">
+												{bytesOrDash(domB)}
+											</td>
+											<td className="px-3 py-2 text-right text-indigo-700 tabular-nums dark:text-indigo-400">
+												{bytesOrDash(overB)}
+											</td>
+											<td className="px-3 py-2 text-right font-medium tabular-nums">
+												{bytesOrDash(s.total_bytes)}
+											</td>
+											<td className="px-3 py-2 text-right text-muted-foreground tabular-nums">
+												{fmtDateTime(s.last_seen_at)}
+											</td>
+										</tr>
+									);
+								})}
 							</tbody>
 						</table>
 					</div>
 				)}
 
-				{/* Progressive show-more footer */}
 				{activeListCount > INITIAL_SITES_LIMIT && !siteSearch.trim() && (
 					<div className="flex items-center justify-between border-border/60 border-t pt-2.5 text-muted-foreground text-xs">
 						<span className="tabular-nums">

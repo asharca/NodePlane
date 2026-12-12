@@ -1,7 +1,6 @@
 import { Icon as IconifyIcon } from "@iconify/react";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "@/lib/toast";
 import { RuleIcon } from "@/components/rule-icon";
 import {
 	Popover,
@@ -9,6 +8,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { readIconAsDataUrl, validateIconFile } from "@/lib/iconUpload";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const QUICK = [
@@ -148,7 +148,8 @@ export function IconPickerPopover({
 					</div>
 				) : (
 					<p className="px-1 py-2 text-muted-foreground text-xs leading-relaxed">
-						可搜索 Iconify、选择快捷分类、在下方粘贴 emoji 或图标地址，或上传 SVG/PNG（≤32 KB）。
+						可搜索 Iconify、选择快捷分类、在下方粘贴 emoji 或图标地址，或上传
+						SVG/PNG（≤32 KB）。
 					</p>
 				)}
 				<input

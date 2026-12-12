@@ -7,6 +7,7 @@ import {
 	Settings2,
 	Share2,
 	ShieldCheck,
+	Users,
 } from "lucide-react";
 
 export const WORKSPACE_NAV = [
@@ -19,6 +20,12 @@ export const WORKSPACE_NAV = [
 		to: "/oversea-access",
 		label: "准入审批",
 		icon: ShieldCheck,
+	},
+	{
+		id: "users",
+		to: "/users",
+		label: "用户管理",
+		icon: Users,
 	},
 	{
 		id: "scheduler",
@@ -36,22 +43,18 @@ export const WORKSPACE_NAV = [
 ] as const;
 
 export function getWorkspacePage(pathname: string) {
-	if (pathname === "/mihomo" || pathname.startsWith("/mihomo/"))
-		return WORKSPACE_NAV[1];
-	if (pathname === "/traffic" || pathname.startsWith("/traffic/"))
-		return WORKSPACE_NAV[2];
-	if (pathname === "/shares" || pathname.startsWith("/shares/"))
-		return WORKSPACE_NAV[3];
-	if (
-		pathname === "/oversea-access" ||
-		pathname.startsWith("/oversea-access/")
-	)
-		return WORKSPACE_NAV[4];
-	if (pathname === "/scheduler" || pathname.startsWith("/scheduler/"))
-		return WORKSPACE_NAV[5];
-	if (pathname === "/rules" || pathname.startsWith("/rules/"))
-		return WORKSPACE_NAV[6];
-	if (pathname === "/settings" || pathname.startsWith("/settings/"))
-		return WORKSPACE_NAV[7];
-	return WORKSPACE_NAV[0];
+	const match = (prefix: string) =>
+		pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+	let id: (typeof WORKSPACE_NAV)[number]["id"] = "groups";
+	if (match("/mihomo")) id = "mihomo";
+	else if (match("/traffic")) id = "traffic";
+	else if (match("/shares")) id = "shares";
+	else if (match("/oversea-access")) id = "oversea-access";
+	else if (match("/users")) id = "users";
+	else if (match("/scheduler")) id = "scheduler";
+	else if (match("/rules")) id = "rules";
+	else if (match("/settings")) id = "settings";
+
+	return WORKSPACE_NAV.find((item) => item.id === id) ?? WORKSPACE_NAV[0];
 }

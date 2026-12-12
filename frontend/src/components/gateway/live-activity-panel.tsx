@@ -1,6 +1,6 @@
-import { Pause, Play } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Panel, SearchInput } from "@/components/layout-primitives";
+import { Pause, Play, Radio } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { SearchInput } from "@/components/layout-primitives";
 import { Table, type TableColumn } from "@/components/motion/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/motion/tabs";
 import { RequestError } from "@/components/request-state";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { gateway } from "@/lib/client.gen";
 import { formatBytes } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useTrafficLiveActivity } from "@/queries";
 
 // ---------------------------------------------------------------------------
@@ -49,15 +50,37 @@ const CATEGORY_TONE: Record<
 
 export interface LiveActivityPanelProps {
 	onSelectActor?: (kind: string, key: string) => void;
+	className?: string;
 }
 
 const EMPTY_ITEMS: gateway.LiveActivityItem[] = [];
 
-export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
+export function LiveActivityPanel({
+	onSelectActor,
+	className,
+}: LiveActivityPanelProps) {
 	const [search, setSearch] = useState("");
 	const [kind, setKind] = useState("");
 	const [hideNoise, setHideNoise] = useState(true);
 	const [paused, setPaused] = useState(false);
+	const [tableHeight, setTableHeight] = useState(560);
+	const tableWrapRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const el = tableWrapRef.current;
+		if (!el) return;
+		const measure = () => {
+			const h = el.getBoundingClientRect().height;
+			if (h > 0) {
+				setTableHeight(Math.max(360, Math.floor(h - 32)));
+			}
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
 
 	const params: gateway.LiveActivityParams = {
 		Kind: kind,
@@ -79,7 +102,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 			{
 				key: "actor",
 				header: "人 / 设备",
-				width: "200px",
+				width: "220px",
 				cell: (r) => (
 					<button
 						type="button"
@@ -111,9 +134,8 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 			{
 				key: "host",
 				header: "正在访问网站",
-				width: "250px",
 				cell: (r) => (
-					<div className="min-w-0">
+					<div className="min-w-0 truncate">
 						{r.brand ? (
 							<>
 								<span className="font-medium">{r.brand}</span>{" "}
@@ -146,7 +168,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 			{
 				key: "outbound",
 				header: "出站 / 入口",
-				width: "160px",
+				width: "180px",
 				cell: (r) => {
 					const primary = r.outbound || (r.instances ?? []).join(", ") || "—";
 					const sub =
@@ -166,7 +188,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 			{
 				key: "traffic",
 				header: "实时流量 / 次数",
-				width: "170px",
+				width: "180px",
 				align: "right" as const,
 				cell: (r) => {
 					if (r.download + r.upload > 0) {
@@ -190,7 +212,7 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 			{
 				key: "active",
 				header: "活跃",
-				width: "80px",
+				width: "84px",
 				align: "right" as const,
 				cell: (r) => (
 					<span className="text-muted-foreground text-xs">
@@ -203,10 +225,30 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 	);
 
 	return (
-		<Panel
-			title="实时动态 · 正在访问"
-			description="汇聚内网设备（Mihomo）与全入口远程代理（sing-box / Hysteria2）的实时连接与嗅探域名，默认每 4 秒自动刷新。"
-			actions={
+		<section
+			aria-label="实时动态 · 正在访问"
+			className={cn(
+				"flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-background",
+				className,
+			)}
+		>
+			<div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-border/70 border-b px-5 py-3.5">
+				<div className="min-w-0">
+					<div className="flex items-center gap-2">
+						<Radio className="size-4 text-primary" aria-hidden="true" />
+						<h2 className="font-semibold text-sm">实时动态 · 正在访问</h2>
+						<Badge
+							tone="neutral"
+							className="font-mono text-[11px] tabular-nums"
+						>
+							{items.length} 条
+						</Badge>
+					</div>
+					<p className="mt-0.5 text-muted-foreground text-xs">
+						汇聚内网设备（Mihomo）与全入口远程代理（sing-box /
+						Hysteria2）的实时连接与嗅探域名，默认每 4 秒自动刷新。
+					</p>
+				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					{sources.map((s) => (
 						<Badge key={s.source} tone={s.available ? "success" : "warning"}>
@@ -226,41 +268,44 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						{paused ? "已暂停" : "已开启实时"}
 					</Button>
 				</div>
-			}
-		>
-			<div className="space-y-3">
-				<div className="flex flex-wrap items-center gap-2">
-					<SearchInput
-						label="搜索用户、IP、品牌或域名"
-						placeholder="搜索用户、IP、品牌或域名"
-						value={search}
-						onChange={(v) => setSearch(v)}
-						onClear={() => setSearch("")}
-						className="w-56"
-					/>
-					<Tabs
-						value={kind || "all"}
-						onValueChange={(v) => setKind(v === "all" ? "" : v)}
-						variant="pill"
-					>
-						<TabsList aria-label="来源类型">
-							<TabsTrigger value="all">全部</TabsTrigger>
-							<TabsTrigger value="proxy_account">远程用户</TabsTrigger>
-							<TabsTrigger value="lan_device">内网设备</TabsTrigger>
-						</TabsList>
-					</Tabs>
-					<Tooltip content="自动过滤系统遥测、心跳包、证书检查与背景更新等噪音域名">
-						<Button
-							variant={hideNoise ? "default" : "outline"}
-							size="sm"
-							aria-pressed={hideNoise}
-							onClick={() => setHideNoise((v) => !v)}
-						>
-							隐藏系统背景流量
-						</Button>
-					</Tooltip>
-				</div>
+			</div>
 
+			<div className="flex shrink-0 flex-wrap items-center gap-2 border-border/70 border-b bg-muted/15 px-5 py-2.5">
+				<SearchInput
+					label="搜索用户、IP、品牌或域名"
+					placeholder="搜索用户、IP、品牌或域名"
+					value={search}
+					onChange={(v) => setSearch(v)}
+					onClear={() => setSearch("")}
+					className="h-8 w-56 text-xs"
+				/>
+				<Tabs
+					value={kind || "all"}
+					onValueChange={(v) => setKind(v === "all" ? "" : v)}
+					variant="pill"
+				>
+					<TabsList aria-label="来源类型">
+						<TabsTrigger value="all">全部</TabsTrigger>
+						<TabsTrigger value="proxy_account">远程用户</TabsTrigger>
+						<TabsTrigger value="lan_device">内网设备</TabsTrigger>
+					</TabsList>
+				</Tabs>
+				<Tooltip content="自动过滤系统遥测、心跳包、证书检查与背景更新等噪音域名">
+					<Button
+						variant={hideNoise ? "default" : "outline"}
+						size="sm"
+						aria-pressed={hideNoise}
+						onClick={() => setHideNoise((v) => !v)}
+					>
+						隐藏系统背景流量
+					</Button>
+				</Tooltip>
+			</div>
+
+			<div
+				ref={tableWrapRef}
+				className="flex min-h-0 flex-1 flex-col overflow-hidden p-4"
+			>
 				{isError && items.length === 0 ? (
 					<RequestError
 						compact
@@ -274,8 +319,9 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 						columns={columns}
 						getRowId={(r) => `${r.actor_kind}:${r.actor_key}:${r.host}`}
 						loading={isLoading}
-						height={340}
+						height={tableHeight}
 						rowHeight={52}
+						className="rounded-xl"
 						emptyState={
 							search.trim() || kind
 								? "当前筛选下暂无实时活动"
@@ -284,6 +330,6 @@ export function LiveActivityPanel({ onSelectActor }: LiveActivityPanelProps) {
 					/>
 				)}
 			</div>
-		</Panel>
+		</section>
 	);
 }

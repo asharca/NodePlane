@@ -1,12 +1,12 @@
 import type { ComponentProps } from "react";
 import {
 	Card as MotionCard,
-	CardHeader as MotionCardHeader,
-	CardTitle as MotionCardTitle,
-	CardDescription as MotionCardDescription,
 	CardAction as MotionCardAction,
 	CardContent as MotionCardContent,
+	CardDescription as MotionCardDescription,
 	CardFooter as MotionCardFooter,
+	CardHeader as MotionCardHeader,
+	CardTitle as MotionCardTitle,
 } from "@/components/motion/card";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,8 @@ function Card({
 	padded?: boolean;
 	muted?: boolean;
 }) {
-	const motionSize = size === "sm" || size === "compact" ? "compact" : "default";
+	const motionSize =
+		size === "sm" || size === "compact" ? "compact" : "default";
 	return (
 		<MotionCard
 			{...props}
@@ -41,7 +42,12 @@ function CardHeader({ className, ...props }: ComponentProps<"div">) {
 }
 
 function CardTitle({ className, ...props }: ComponentProps<"div">) {
-	return <MotionCardTitle {...(props as ComponentProps<typeof MotionCardTitle>)} className={className} />;
+	return (
+		<MotionCardTitle
+			{...(props as ComponentProps<typeof MotionCardTitle>)}
+			className={className}
+		/>
+	);
 }
 
 function CardDescription({ className, ...props }: ComponentProps<"div">) {
@@ -65,7 +71,7 @@ function CardFooter({ className, ...props }: ComponentProps<"div">) {
 	return (
 		<MotionCardFooter
 			{...props}
-			className={cn("border-t border-border bg-muted/25 py-4", className)}
+			className={cn("border-border border-t bg-muted/25 py-4", className)}
 		/>
 	);
 }

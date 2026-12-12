@@ -72,9 +72,24 @@ const sampleRelays: gateway.RelayEntryItem[] = [
 
 const sampleSubs: subscription.Subscription[] = [];
 
+const sampleTemplates: gateway.ClashTemplateItem[] = [
+	{
+		id: "tpl-cn-direct",
+		name: "中国直连 / 国外代理",
+		description: "国内直连，其余走代理",
+		yaml_content:
+			"mode: rule\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - __PROXIES__\n",
+		is_default: true,
+		share_count: 5,
+		created_at: "2026-12-11T00:00:00Z",
+		updated_at: "2026-12-11T00:00:00Z",
+	},
+];
+
 function renderDrawer(
 	open: boolean,
 	share: gateway.UserShareItem | null = null,
+	templates: gateway.ClashTemplateItem[] = [],
 ) {
 	const qc = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
@@ -87,6 +102,7 @@ function renderDrawer(
 				share={share}
 				relays={sampleRelays}
 				subscriptions={sampleSubs}
+				templates={templates}
 			/>
 		</QueryClientProvider>,
 	);
@@ -119,7 +135,7 @@ describe("ShareEditorDrawer", () => {
 
 		// Advanced settings collapsed by default
 		expect(screen.queryByLabelText("关联统计账号")).toBeNull();
-		expect(screen.getByText(/仅保留该用户原有的 Celerity/)).toBeTruthy();
+		expect(screen.getByText(/当前仅下发该用户的遵义 Hysteria2/)).toBeTruthy();
 
 		const nameInput = screen.getByPlaceholderText(/张三/);
 		fireEvent.change(nameInput, { target: { value: "  未分配用户  " } });
@@ -132,7 +148,21 @@ describe("ShareEditorDrawer", () => {
 			allow_all_nodes: false,
 			countries: [],
 			selected_nodes: [],
+			clash_template_id: "",
 			enabled: true,
+		});
+	});
+
+	it("defaults new share to default Clash template when templates exist", () => {
+		renderDrawer(true, null, sampleTemplates);
+		const nameInput = screen.getByPlaceholderText(/张三/);
+		fireEvent.change(nameInput, { target: { value: "新员工" } });
+		fireEvent.click(screen.getByRole("button", { name: "创建用户" }));
+
+		expect(createSpy).toHaveBeenCalledTimes(1);
+		expect(createSpy.mock.calls[0][0]).toMatchObject({
+			name: "新员工",
+			clash_template_id: "tpl-cn-direct",
 		});
 	});
 

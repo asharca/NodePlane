@@ -3,21 +3,24 @@
  */
 import {
 	type ComponentProps,
+	createContext,
 	type ReactNode,
 	type RefObject,
-	createContext,
+	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 const DropdownCtx = createContext<{
 	open: boolean;
 	setOpen: (o: boolean) => void;
-	containerRef: RefObject<HTMLDivElement | null>;
-}>({ open: false, setOpen: () => {}, containerRef: { current: null } });
+	triggerRef: RefObject<HTMLButtonElement | null>;
+}>({ open: false, setOpen: () => {}, triggerRef: { current: null } });
 
 function DropdownMenu({
 	children,
@@ -29,19 +32,20 @@ function DropdownMenu({
 	onOpenChange?: (open: boolean) => void;
 }) {
 	const [internal, setInternal] = useState(false);
-	const containerRef = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
 	const isControlled = controlledOpen !== undefined;
 	const open = isControlled ? controlledOpen : internal;
-	const setOpen = (next: boolean) => {
-		if (!isControlled) setInternal(next);
-		onOpenChange?.(next);
-	};
+	const setOpen = useCallback(
+		(next: boolean) => {
+			if (!isControlled) setInternal(next);
+			onOpenChange?.(next);
+		},
+		[isControlled, onOpenChange],
+	);
 
 	return (
-		<DropdownCtx.Provider value={{ open, setOpen, containerRef }}>
-			<div ref={containerRef} className="relative">
-				{children}
-			</div>
+		<DropdownCtx.Provider value={{ open, setOpen, triggerRef }}>
+			<div className="relative inline-flex">{children}</div>
 		</DropdownCtx.Provider>
 	);
 }
@@ -51,9 +55,10 @@ function DropdownMenuTrigger({
 	className,
 	...props
 }: ComponentProps<"button"> & { children?: ReactNode }) {
-	const { open, setOpen } = useContext(DropdownCtx);
+	const { open, setOpen, triggerRef } = useContext(DropdownCtx);
 	return (
 		<button
+			ref={triggerRef}
 			type="button"
 			data-slot="dropdown-menu-trigger"
 			aria-expanded={open}
@@ -71,12 +76,20 @@ function DropdownMenuContent({
 	children,
 	className,
 	align = "end",
+	sideOffset = 6,
 }: {
 	children: ReactNode;
 	className?: string;
 	align?: "start" | "end";
+	sideOffset?: number;
 }) {
-	const { open, setOpen, containerRef } = useContext(DropdownCtx);
+	const { open, setOpen, triggerRef } = useContext(DropdownCtx);
+	const contentRef = useRef<HTMLDivElement>(null);
+	const [pos, setPos] = useState<{
+		top: number;
+		left: number;
+		ready: boolean;
+	}>({ top: 0, left: 0, ready: false });
 
 	const updatePosition = useCallback(() => {
 		const trigger = triggerRef.current;
@@ -130,36 +143,49 @@ function DropdownMenuContent({
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape") setOpen(false);
 		};
-		const onClick = (e: MouseEvent) => {
+		const onPointerDown = (e: PointerEvent) => {
+			const target = e.target as Node;
 			if (
-				containerRef.current &&
-				!containerRef.current.contains(e.target as Node)
+				triggerRef.current?.contains(target) ||
+				contentRef.current?.contains(target)
 			) {
-				setOpen(false);
+				return;
 			}
+			setOpen(false);
 		};
 		window.addEventListener("keydown", onKey);
-		window.addEventListener("pointerdown", onClick);
+		window.addEventListener("pointerdown", onPointerDown, true);
+		window.addEventListener("scroll", updatePosition, true);
+		window.addEventListener("resize", updatePosition);
 		return () => {
 			window.removeEventListener("keydown", onKey);
-			window.removeEventListener("pointerdown", onClick);
+			window.removeEventListener("pointerdown", onPointerDown, true);
+			window.removeEventListener("scroll", updatePosition, true);
+			window.removeEventListener("resize", updatePosition);
 		};
-	}, [open, setOpen, containerRef]);
+	}, [open, setOpen, triggerRef, updatePosition]);
 
-	if (!open) return null;
+	if (!open || typeof document === "undefined") return null;
 
-	return (
+	return createPortal(
 		<div
+			ref={contentRef}
 			role="menu"
 			data-slot="dropdown-menu-content"
+			style={{
+				position: "fixed",
+				top: pos.top,
+				left: pos.left,
+				visibility: pos.ready ? "visible" : "hidden",
+			}}
 			className={cn(
-				"absolute top-full z-50 mt-1 min-w-[8rem] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-popover)]",
-				align === "end" ? "right-0" : "left-0",
+				"z-[60] min-w-[11rem] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-popover)]",
 				className,
 			)}
 		>
 			{children}
-		</div>
+		</div>,
+		document.body,
 	);
 }
 
@@ -197,27 +223,21 @@ function DropdownMenuItem({
 	);
 }
 
-function DropdownMenuSeparator({
-	className,
-	...props
-}: ComponentProps<"hr">) {
+function DropdownMenuSeparator({ className, ...props }: ComponentProps<"hr">) {
 	return (
 		<hr
 			{...props}
-			className={cn("-mx-1 my-1 border-t border-border", className)}
+			className={cn("-mx-1 my-1 border-border border-t", className)}
 		/>
 	);
 }
 
-function DropdownMenuLabel({
-	className,
-	...props
-}: ComponentProps<"div">) {
+function DropdownMenuLabel({ className, ...props }: ComponentProps<"div">) {
 	return (
 		<div
 			{...props}
 			className={cn(
-				"px-2.5 py-1.5 text-xs font-medium text-muted-foreground",
+				"px-2.5 py-1.5 font-medium text-muted-foreground text-xs",
 				className,
 			)}
 		/>

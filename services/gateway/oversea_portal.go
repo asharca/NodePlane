@@ -401,6 +401,7 @@ type OverseaAccessGrant struct {
 	UserDisplayName       string `json:"user_display_name"`
 	UserEmail             string `json:"user_email"`
 	DeviceIP              string `json:"device_ip"`
+	DeviceName            string `json:"device_name"`
 	MACAddress            string `json:"mac_address"`
 	Site                  string `json:"site"`
 	RouterDevice          string `json:"router_device"`
@@ -430,6 +431,7 @@ type OverseaAccessRequest struct {
 	UserDisplayName    string `json:"user_display_name"`
 	UserEmail          string `json:"user_email"`
 	DeviceIP           string `json:"device_ip"`
+	DeviceName         string `json:"device_name"`
 	MACAddress         string `json:"mac_address"`
 	Site               string `json:"site"`
 	RouterDevice       string `json:"router_device"`
@@ -468,10 +470,22 @@ type PortalMeResponse struct {
 
 type ApplyOverseasParams struct {
 	DeviceIP           string `json:"device_ip"`
+	DeviceName         string `json:"device_name"`
 	Duration           string `json:"duration"`
 	Reason             string `json:"reason"`
 	RequestOversea     bool   `json:"request_oversea"`
 	RequestZunyiServer bool   `json:"request_zunyi_server"`
+}
+
+func enrichDeviceName(deviceMap map[string]DeviceAlias, ip string) string {
+	dev, ok := deviceMap[ip]
+	if !ok {
+		return ""
+	}
+	if v := strings.TrimSpace(dev.CustomName); v != "" {
+		return v
+	}
+	return strings.TrimSpace(dev.DHCPHostname)
 }
 
 type ToggleOverseasParams struct {
@@ -826,6 +840,7 @@ func GetPortalMe(ctx context.Context) (*PortalMeResponse, error) {
 	if err == nil {
 		for gRows.Next() {
 			if raw, err := scanGrant(gRows); err == nil {
+				raw.g.DeviceName = enrichDeviceName(deviceMap, raw.g.DeviceIP)
 				resp.MyGrants = append(resp.MyGrants, raw.g)
 				if isOffice && raw.g.DeviceIP == detectedIP && !raw.g.Revoked {
 					copyG := raw.g
@@ -845,6 +860,7 @@ func GetPortalMe(ctx context.Context) (*PortalMeResponse, error) {
 			LIMIT 1
 		`, detectedIP, claims.UserID)
 		if raw, err := scanGrant(row); err == nil {
+			raw.g.DeviceName = enrichDeviceName(deviceMap, raw.g.DeviceIP)
 			copyG := raw.g
 			resp.CurrentGrant = &copyG
 		}
@@ -861,6 +877,7 @@ func GetPortalMe(ctx context.Context) (*PortalMeResponse, error) {
 	if err == nil {
 		for rRows.Next() {
 			if r, err := scanRequest(rRows); err == nil {
+				r.DeviceName = enrichDeviceName(deviceMap, r.DeviceIP)
 				resp.MyRequests = append(resp.MyRequests, *r)
 				if resp.PendingRequest == nil && r.Status == "pending" && (!isOffice || r.DeviceIP == detectedIP) {
 					copyR := *r
@@ -925,7 +942,8 @@ func ApplyOverseasAccess(ctx context.Context, p *ApplyOverseasParams) (*OverseaA
 		mac = dev.MACAddress
 	}
 	dispName := claimsDisplayName(claims)
-	bindDeviceOwner(ctx, ip, claims.UserID, dispName, site)
+	deviceName := strings.TrimSpace(p.DeviceName)
+	bindDeviceOwnerWithAlias(ctx, ip, claims.UserID, dispName, deviceName, site)
 
 	reqID := uuid.New().String()
 	_, err = db.Exec(ctx, `
@@ -939,14 +957,18 @@ func ApplyOverseasAccess(ctx context.Context, p *ApplyOverseasParams) (*OverseaA
 		return nil, errs.B().Code(errs.Internal).Msg("提交申请失败").Err()
 	}
 
-	writeOverseaAuditLog(ctx, claims.UserID, dispName, "apply", ip, routerDev,
-		fmt.Sprintf("申请范围 [%s]，时长 %s：%s", formatScopeLabels(p.RequestOversea, p.RequestZunyiServer), normDuration, reason))
+	auditDetail := fmt.Sprintf("申请范围 [%s]，时长 %s：%s", formatScopeLabels(p.RequestOversea, p.RequestZunyiServer), normDuration, reason)
+	if deviceName != "" {
+		auditDetail += fmt.Sprintf("（机器备注: %s）", deviceName)
+	}
+	writeOverseaAuditLog(ctx, claims.UserID, dispName, "apply", ip, routerDev, auditDetail)
 
 	row := db.QueryRow(ctx, `SELECT `+selectRequestCols+` FROM oversea_access_requests WHERE id = $1`, reqID)
 	out, err := scanRequest(row)
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("读取申请失败").Err()
 	}
+	out.DeviceName = enrichDeviceName(loadDeviceAliasMap(ctx), ip)
 	return out, nil
 }
 
@@ -1141,6 +1163,8 @@ func AdminListOverseasOverview(ctx context.Context) (*AdminOverseasOverviewRespo
 		return resp, nil
 	}
 
+	deviceMap := loadDeviceAliasMap(ctx)
+
 	pRows, err := db.Query(ctx, `
 		SELECT `+selectRequestCols+`
 		FROM oversea_access_requests
@@ -1150,6 +1174,7 @@ func AdminListOverseasOverview(ctx context.Context) (*AdminOverseasOverviewRespo
 	if err == nil {
 		for pRows.Next() {
 			if r, err := scanRequest(pRows); err == nil {
+				r.DeviceName = enrichDeviceName(deviceMap, r.DeviceIP)
 				resp.PendingRequests = append(resp.PendingRequests, *r)
 			}
 		}
@@ -1167,6 +1192,7 @@ func AdminListOverseasOverview(ctx context.Context) (*AdminOverseasOverviewRespo
 	if err == nil {
 		for rRows.Next() {
 			if r, err := scanRequest(rRows); err == nil {
+				r.DeviceName = enrichDeviceName(deviceMap, r.DeviceIP)
 				resp.RecentRequests = append(resp.RecentRequests, *r)
 			}
 		}
@@ -1181,6 +1207,7 @@ func AdminListOverseasOverview(ctx context.Context) (*AdminOverseasOverviewRespo
 	if err == nil {
 		for gRows.Next() {
 			if raw, err := scanGrant(gRows); err == nil {
+				raw.g.DeviceName = enrichDeviceName(deviceMap, raw.g.DeviceIP)
 				resp.Grants = append(resp.Grants, raw.g)
 				if !raw.g.Revoked && ((raw.g.AllowOversea && raw.g.Enabled) || (raw.g.AllowZunyiServer && raw.g.ZunyiServerEnabled)) {
 					resp.Stats.ActiveCount++
@@ -1442,17 +1469,21 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 
 	deviceMap := loadDeviceAliasMap(ctx)
 	dev := deviceMap[ip]
-	ownerName := strings.TrimSpace(p.UserName)
-	if ownerName == "" {
-		ownerName = dev.DisplayName
+	adminName := claimsDisplayName(claims)
+	ownerUID := claims.UserID
+	ownerUsername := strings.TrimSpace(claims.Username)
+	if ownerUsername == "" {
+		ownerUsername = adminName
 	}
-	if ownerName == "" {
-		ownerName = ip
+	ownerDisplayName := adminName
+	ownerEmail := strings.TrimSpace(claims.Email)
+	deviceLabel := strings.TrimSpace(p.UserName)
+	aliasNote := deviceLabel
+	if aliasNote == ownerDisplayName {
+		aliasNote = ""
 	}
-	ownerUID := dev.OwnerUserID
-	if ownerUID == "" {
-		ownerUID = claims.UserID
-	}
+	bindDeviceOwnerWithAlias(ctx, ip, ownerUID, ownerDisplayName, aliasNote, site)
+	rosOwner := rosCommentOwner(ownerEmail, ownerUsername, deviceLabel, dev.DHCPHostname, ip)
 
 	allowOversea := p.AllowOversea
 	allowZunyi := p.AllowZunyiServer
@@ -1466,7 +1497,7 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 	var overseaSessExp, zunyiSessExp *time.Time
 	if overseaEnabled {
 		overseaSessExp = exp
-		if err := syncIPToROSListFn(ctx, routerDev, overseaPortalROSList, ip, ownerName, exp); err != nil {
+		if err := syncIPToROSListFn(ctx, routerDev, overseaPortalROSList, ip, rosOwner, exp); err != nil {
 			syncErrMsgs = append(syncErrMsgs, "海外节点: "+err.Error())
 		}
 	} else {
@@ -1476,7 +1507,7 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 	}
 	if zunyiEnabled {
 		zunyiSessExp = exp
-		if err := syncIPToROSListFn(ctx, routerDev, zunyiServerROSList, ip, ownerName, exp); err != nil {
+		if err := syncIPToROSListFn(ctx, routerDev, zunyiServerROSList, ip, rosOwner, exp); err != nil {
 			syncErrMsgs = append(syncErrMsgs, "遵义服务器: "+err.Error())
 		}
 	} else {
@@ -1484,13 +1515,12 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 			syncErrMsgs = append(syncErrMsgs, "遵义服务器摘除: "+err.Error())
 		}
 	}
-	if err := pinDHCPStaticLeaseFn(ctx, routerDev, ip, rosCommentOwner(ownerName, dev.DHCPHostname, ip)); err != nil {
+	if err := pinDHCPStaticLeaseFn(ctx, routerDev, ip, rosOwner); err != nil {
 		syncErrMsgs = append(syncErrMsgs, "固定静态IP: "+err.Error())
 	}
 	syncOK := len(syncErrMsgs) == 0
 	syncErrMsg := joinErrMsgs(syncErrMsgs)
 
-	adminName := claimsDisplayName(claims)
 	note := strings.TrimSpace(p.Note)
 	grantID := uuid.New().String()
 
@@ -1503,16 +1533,18 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 			approved_by, approved_by_name, approval_note,
 			ros_synced, ros_sync_error, ros_synced_at
 		) VALUES (
-			$1, $2, $3, $4, '',
-			$5, $6, $7, $8, $9,
-			$10, $11, $12, $13,
-			false, $14, $15, $16,
-			$17, $18, $19,
-			$20, $21, NOW()
+			$1, $2, $3, $4, $5,
+			$6, $7, $8, $9, $10,
+			$11, $12, $13, $14,
+			false, $15, $16, $17,
+			$18, $19, $20,
+			$21, $22, NOW()
 		)
 		ON CONFLICT (device_ip) DO UPDATE SET
-			user_id                  = CASE WHEN EXCLUDED.user_id <> '' THEN EXCLUDED.user_id ELSE oversea_access_grants.user_id END,
+			user_id                  = EXCLUDED.user_id,
+			username                 = EXCLUDED.username,
 			user_display_name        = EXCLUDED.user_display_name,
+			user_email               = EXCLUDED.user_email,
 			site                     = EXCLUDED.site,
 			router_device            = EXCLUDED.router_device,
 			grant_mode               = EXCLUDED.grant_mode,
@@ -1531,7 +1563,7 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 			ros_sync_error           = EXCLUDED.ros_sync_error,
 			ros_synced_at            = NOW(),
 			updated_at               = NOW()
-	`, grantID, ownerUID, ownerName, ownerName, ip, dev.MACAddress, site, routerDev, normMode,
+	`, grantID, ownerUID, ownerUsername, ownerDisplayName, ownerEmail, ip, dev.MACAddress, site, routerDev, normMode,
 		allowOversea, overseaEnabled, allowZunyi, zunyiEnabled,
 		exp, overseaSessExp, zunyiSessExp,
 		claims.UserID, adminName, note, syncOK, syncErrMsg)
@@ -1540,13 +1572,14 @@ func AdminUpsertOverseasGrant(ctx context.Context, p *AdminUpsertGrantParams) (*
 	}
 
 	writeOverseaAuditLog(ctx, claims.UserID, adminName, "admin_grant", ip, routerDev,
-		fmt.Sprintf("直接授权 %s [%s] (mode=%s, oversea=%v, zunyi=%v, ros_synced=%v) %s",
-			ownerName, formatScopeLabels(allowOversea, allowZunyi), normMode, overseaEnabled, zunyiEnabled, syncOK, note))
+		fmt.Sprintf("直接授权 归属:%s [%s] (mode=%s, oversea=%v, zunyi=%v, ros_synced=%v) %s",
+			ownerDisplayName, formatScopeLabels(allowOversea, allowZunyi), normMode, overseaEnabled, zunyiEnabled, syncOK, note))
 
 	out, err := scanGrant(db.QueryRow(ctx, `SELECT `+selectGrantCols+` FROM oversea_access_grants WHERE device_ip = $1`, ip))
 	if err != nil {
 		return nil, errs.B().Code(errs.Internal).Msg("读取授权失败").Err()
 	}
+	out.g.DeviceName = enrichDeviceName(loadDeviceAliasMap(ctx), ip)
 	return &out.g, nil
 }
 

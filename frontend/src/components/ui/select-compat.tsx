@@ -17,29 +17,23 @@ export function SelectGroup({
 	);
 }
 
-export function SelectLabel({
-	className,
-	...props
-}: ComponentProps<"legend">) {
+export function SelectLabel({ className, ...props }: ComponentProps<"legend">) {
 	return (
 		<legend
 			{...props}
 			className={cn(
-				"px-2.5 py-1.5 text-xs font-medium text-muted-foreground",
+				"px-2.5 py-1.5 font-medium text-muted-foreground text-xs",
 				className,
 			)}
 		/>
 	);
 }
 
-export function SelectSeparator({
-	className,
-	...props
-}: ComponentProps<"hr">) {
+export function SelectSeparator({ className, ...props }: ComponentProps<"hr">) {
 	return (
 		<hr
 			{...props}
-			className={cn("-mx-1 my-1 border-t border-border", className)}
+			className={cn("-mx-1 my-1 border-border border-t", className)}
 		/>
 	);
 }

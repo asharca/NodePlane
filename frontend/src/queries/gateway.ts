@@ -39,8 +39,19 @@ export function useGatewayProxies() {
 export function useSelectGatewayProxy() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: ({ group, target }: { group: string; target: string }) =>
-			client.gateway.SelectProxy(group, { target }),
+		mutationFn: ({
+			group,
+			target,
+			closeConnections = true,
+		}: {
+			group: string;
+			target: string;
+			closeConnections?: boolean;
+		}) =>
+			client.gateway.SelectProxy(group, {
+				target,
+				close_connections: closeConnections,
+			}),
 		onMutate: async ({ group, target }) => {
 			await qc.cancelQueries({ queryKey: queryKeys.gatewayProxies() });
 			const prev = qc.getQueryData<gateway.ProxiesResponse>(
@@ -522,6 +533,9 @@ export function useCreateUserShare() {
 			client.gateway.CreateUserShare(params),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
 		},
 	});
 }
@@ -538,6 +552,9 @@ export function useUpdateUserShare() {
 		}) => client.gateway.UpdateUserShare(id, params),
 		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
 		},
 	});
 }
@@ -574,6 +591,9 @@ export function useDeleteUserShare() {
 		},
 		onSettled: () => {
 			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
 		},
 	});
 }
@@ -606,6 +626,65 @@ export function useGatewayAvailableNodes(enabled = true) {
 	});
 }
 
+export function useGatewayClashTemplates(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.gatewayClashTemplates(),
+		queryFn: () => client.gateway.ListClashTemplates(),
+		enabled,
+	});
+}
+
+export function useCreateClashTemplate() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (params: gateway.CreateClashTemplateParams) =>
+			client.gateway.CreateClashTemplate(params),
+		onSuccess: () => {
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
+		},
+	});
+}
+
+export function useUpdateClashTemplate() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			params,
+		}: {
+			id: string;
+			params: gateway.UpdateClashTemplateParams;
+		}) => client.gateway.UpdateClashTemplate(id, params),
+		onSuccess: () => {
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayShares() });
+		},
+	});
+}
+
+export function useDeleteClashTemplate() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => client.gateway.DeleteClashTemplate(id),
+		onSuccess: () => {
+			void qc.invalidateQueries({
+				queryKey: queryKeys.gatewayClashTemplates(),
+			});
+		},
+	});
+}
+
+export function usePreviewClashTemplate() {
+	return useMutation({
+		mutationFn: (params: gateway.PreviewClashTemplateParams) =>
+			client.gateway.PreviewClashTemplate(params),
+	});
+}
+
 // ---------------------------------------------------------------------------
 // Overseas Portal & Admin Approval Hooks
 // ---------------------------------------------------------------------------
@@ -629,6 +708,7 @@ export function useApplyOverseasAccess() {
 			void qc.invalidateQueries({
 				queryKey: queryKeys.adminOverseasOverview(),
 			});
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayDevices() });
 		},
 	});
 }
@@ -824,6 +904,7 @@ export function useAdminUpsertOverseasGrant() {
 				queryKey: queryKeys.adminOverseasOverview(),
 			});
 			void qc.invalidateQueries({ queryKey: queryKeys.portalMe() });
+			void qc.invalidateQueries({ queryKey: queryKeys.gatewayDevices() });
 		},
 	});
 }

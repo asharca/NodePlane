@@ -3,137 +3,139 @@
 import { Check } from "lucide-react";
 import { motion } from "motion/react";
 import {
-  type ReactNode,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
+	type ReactNode,
+	useContext,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
 } from "react";
 import { EASE_OUT, SPRING_LAYOUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 import { ComboboxGroupContext, useComboboxContext } from "./context";
 
 export interface ComboboxListProps {
-  children: ReactNode;
-  ariaLabel?: string;
-  className?: string;
+	children: ReactNode;
+	ariaLabel?: string;
+	className?: string;
 }
 
 export function ComboboxList({
-  children,
-  ariaLabel = "Options",
-  className,
+	children,
+	ariaLabel = "Options",
+	className,
 }: ComboboxListProps) {
-  const context = useComboboxContext("ComboboxList");
-  return (
-    <div
-      id={context.listId}
-      role="listbox"
-      aria-label={ariaLabel}
-      className={cn(
-        "relative isolate max-h-64 overflow-y-auto overscroll-contain p-1.5 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden",
-        className,
-      )}>
-      {children}
-    </div>
-  );
+	const context = useComboboxContext("ComboboxList");
+	return (
+		<div
+			id={context.listId}
+			role="listbox"
+			aria-label={ariaLabel}
+			className={cn(
+				"scrollbar-none relative isolate max-h-64 overflow-y-auto overscroll-contain p-1.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+				className,
+			)}
+		>
+			{children}
+		</div>
+	);
 }
 
 export interface ComboboxGroupProps {
-  children: ReactNode;
-  className?: string;
+	children: ReactNode;
+	className?: string;
 }
 
 export function ComboboxGroup({ children, className }: ComboboxGroupProps) {
-  const context = useComboboxContext("ComboboxGroup");
-  const groupId = useId();
-  return (
-    <ComboboxGroupContext.Provider value={groupId}>
-      <fieldset
-        hidden={!context.hasVisibleItems(groupId)}
-        className={cn("m-0 min-w-0 border-0 p-0 py-0.5", className)}>
-        {children}
-      </fieldset>
-    </ComboboxGroupContext.Provider>
-  );
+	const context = useComboboxContext("ComboboxGroup");
+	const groupId = useId();
+	return (
+		<ComboboxGroupContext.Provider value={groupId}>
+			<fieldset
+				hidden={!context.hasVisibleItems(groupId)}
+				className={cn("m-0 min-w-0 border-0 p-0 py-0.5", className)}
+			>
+				{children}
+			</fieldset>
+		</ComboboxGroupContext.Provider>
+	);
 }
 
 export interface ComboboxLabelProps {
-  children: ReactNode;
-  className?: string;
+	children: ReactNode;
+	className?: string;
 }
 
 export function ComboboxLabel({ children, className }: ComboboxLabelProps) {
-  const groupId = useContext(ComboboxGroupContext);
-  const labelClassName = cn(
-    "w-full px-2 py-1.5 text-[0.68rem] font-medium uppercase tracking-[0.12em] text-muted-foreground",
-    className,
-  );
-  return groupId ? (
-    <legend className={labelClassName}>{children}</legend>
-  ) : (
-    <div className={labelClassName}>{children}</div>
-  );
+	const groupId = useContext(ComboboxGroupContext);
+	const labelClassName = cn(
+		"w-full px-2 py-1.5 font-medium text-[0.68rem] text-muted-foreground uppercase tracking-[0.12em]",
+		className,
+	);
+	return groupId ? (
+		<legend className={labelClassName}>{children}</legend>
+	) : (
+		<div className={labelClassName}>{children}</div>
+	);
 }
 
 export interface ComboboxItemProps {
-  value: string;
-  children: ReactNode;
-  textValue?: string;
-  keywords?: string[];
-  disabled?: boolean;
-  onSelect?: (value: string) => void;
-  className?: string;
+	value: string;
+	children: ReactNode;
+	textValue?: string;
+	keywords?: string[];
+	disabled?: boolean;
+	onSelect?: (value: string) => void;
+	className?: string;
 }
 
 export function ComboboxItem({
-  value,
-  children,
-  textValue,
-  keywords = [],
-  disabled = false,
-  onSelect,
-  className,
+	value,
+	children,
+	textValue,
+	keywords = [],
+	disabled = false,
+	onSelect,
+	className,
 }: ComboboxItemProps) {
-  const context = useComboboxContext("ComboboxItem");
-  const groupId = useContext(ComboboxGroupContext);
-  const id = useId();
-  const itemRef = useRef<HTMLButtonElement>(null);
-  const label = textValue ?? (typeof children === "string" ? children : value);
-  const visible = context.isVisible(value);
-  const active = context.activeValue === value;
-  const selected = context.value === value;
-  const keywordKey = keywords.join("\u0000");
-  const normalizedKeywords = useMemo(
-    () => (keywordKey ? keywordKey.split("\u0000") : []),
-    [keywordKey],
-  );
-  const { registerItem, unregisterItem } = context;
+	const context = useComboboxContext("ComboboxItem");
+	const groupId = useContext(ComboboxGroupContext);
+	const id = useId();
+	const itemRef = useRef<HTMLButtonElement>(null);
+	const label = textValue ?? (typeof children === "string" ? children : value);
+	const visible = context.isVisible(value);
+	const active = context.activeValue === value;
+	const selected = context.value === value;
+	const keywordKey = keywords.join("\u0000");
+	const normalizedKeywords = useMemo(
+		() => (keywordKey ? keywordKey.split("\u0000") : []),
+		[keywordKey],
+	);
+	const { registerItem, unregisterItem } = context;
 
-  useLayoutEffect(() => {
-    registerItem({
-      value,
-      label,
-      keywords: normalizedKeywords,
-      disabled,
-      groupId,
-      id,
-      ref: itemRef,
-    });
-    return () => unregisterItem(value);
-  }, [
-    disabled,
-    groupId,
-    id,
-    label,
-    normalizedKeywords,
-    registerItem,
-    unregisterItem,
-    value,
-  ]);
+	useLayoutEffect(() => {
+		registerItem({
+			value,
+			label,
+			keywords: normalizedKeywords,
+			disabled,
+			groupId,
+			id,
+			ref: itemRef,
+		});
+		return () => unregisterItem(value);
+	}, [
+		disabled,
+		groupId,
+		id,
+		label,
+		normalizedKeywords,
+		registerItem,
+		unregisterItem,
+		value,
+	]);
 
-  if (!visible) return null;
+	if (!visible) return null;
 
 	return (
 		<button
@@ -191,34 +193,35 @@ export function ComboboxItem({
 }
 
 export interface ComboboxEmptyProps {
-  children?: ReactNode;
-  className?: string;
+	children?: ReactNode;
+	className?: string;
 }
 
 export function ComboboxEmpty({
-  children = "未找到匹配项",
-  className,
+	children = "未找到匹配项",
+	className,
 }: ComboboxEmptyProps) {
-  const context = useComboboxContext("ComboboxEmpty");
-  if (context.visibleCount > 0) return null;
-  return (
-    <div
-      role="status"
-      className={cn(
-        "px-3 py-8 text-center text-sm text-muted-foreground",
-        className,
-      )}>
-      {children}
-    </div>
-  );
+	const context = useComboboxContext("ComboboxEmpty");
+	if (context.visibleCount > 0) return null;
+	return (
+		<div
+			role="status"
+			className={cn(
+				"px-3 py-8 text-center text-muted-foreground text-sm",
+				className,
+			)}
+		>
+			{children}
+		</div>
+	);
 }
 
 export interface ComboboxSeparatorProps {
-  className?: string;
+	className?: string;
 }
 
 export function ComboboxSeparator({ className }: ComboboxSeparatorProps) {
-  return (
-    <div aria-hidden className={cn("-mx-1 my-1 h-px bg-border", className)} />
-  );
+	return (
+		<div aria-hidden className={cn("-mx-1 my-1 h-px bg-border", className)} />
+	);
 }

@@ -7,9 +7,9 @@
 import type { ComponentProps, ReactNode } from "react";
 import {
 	CenterMorphModal,
-	CenterMorphModalTrigger,
-	CenterMorphModalContent,
 	CenterMorphModalClose,
+	CenterMorphModalContent,
+	CenterMorphModalTrigger,
 } from "@/components/motion/center-morph-modal";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +60,7 @@ function DialogTitle({ className, ...props }: ComponentProps<"h2">) {
 		<h2
 			{...props}
 			data-slot="dialog-title"
-			className={cn("pr-9 text-base font-semibold tracking-tight", className)}
+			className={cn("pr-9 font-semibold text-base tracking-tight", className)}
 		/>
 	);
 }
@@ -70,7 +70,7 @@ function DialogDescription({ className, ...props }: ComponentProps<"p">) {
 		<p
 			{...props}
 			data-slot="dialog-description"
-			className={cn("mt-2 text-sm leading-6 text-muted-foreground", className)}
+			className={cn("mt-2 text-muted-foreground text-sm leading-6", className)}
 		/>
 	);
 }
@@ -80,7 +80,7 @@ function DialogFooter({ className, ...props }: ComponentProps<"div">) {
 		<div
 			{...props}
 			className={cn(
-				"mt-6 flex flex-wrap justify-end gap-2 border-t border-border/70 pt-4",
+				"mt-6 flex flex-wrap justify-end gap-2 border-border/70 border-t pt-4",
 				className,
 			)}
 		/>

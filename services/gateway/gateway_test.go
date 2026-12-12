@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -42,11 +43,22 @@ func TestValidateProxySelectionBidirectionalIsolation(t *testing.T) {
 		t.Fatal("Claude -> 直连 must be rejected")
 	}
 
-	if err := ValidateProxySelection(cfg, "GPT", "住宅IP"); err == nil {
-		t.Fatal("GPT -> 住宅IP must be rejected")
+	// AI groups are allowed to use the static residential exit.
+	if err := ValidateProxySelection(cfg, "Google AI", "住宅IP"); err != nil {
+		t.Fatalf("Google AI -> 住宅IP should be allowed: %v", err)
 	}
+	if err := ValidateProxySelection(cfg, "AI-其他", "住宅IP"); err != nil {
+		t.Fatalf("AI-其他 -> 住宅IP should be allowed: %v", err)
+	}
+	if err := ValidateProxySelection(cfg, "GPT", "住宅IP"); err != nil {
+		t.Fatalf("GPT -> 住宅IP should be allowed: %v", err)
+	}
+	// Non-AI groups must still be blocked from using residential proxies.
 	if err := ValidateProxySelection(cfg, "Google", "🏠静态住宅ip"); err == nil {
 		t.Fatal("Google -> 🏠静态住宅ip must be rejected")
+	}
+	if err := ValidateProxySelection(cfg, "媒体与下载", "住宅IP"); err == nil {
+		t.Fatal("媒体与下载 -> 住宅IP must be rejected")
 	}
 	if err := ValidateProxySelection(cfg, "GPT", "AI-洁净-智选"); err != nil {
 		t.Fatalf("GPT -> AI-洁净-智选 should be allowed: %v", err)
@@ -78,34 +90,48 @@ func TestAuditMihomoCompliance(t *testing.T) {
 			Now:   "youyun|HK|10MB",
 			All:   []string{"youyun|HK|10MB"},
 		},
+		"Google-AI-故转": {
+			Name:  "Google-AI-故转",
+			Type:  "Fallback",
+			Alive: true,
+			Now:   "Google-AI-美区",
+			All:   []string{"Google-AI-美区", "住宅IP", "Google-AI-其他纯净", "AI-智选"},
+		},
+		"Google AI": {
+			Name:  "Google AI",
+			Type:  "Selector",
+			Alive: true,
+			Now:   "Google-AI-故转",
+			All:   []string{"Google-AI-故转", "住宅IP", "AI-智选"},
+		},
 		"GPT": {
 			Name:  "GPT",
 			Type:  "Selector",
 			Alive: true,
 			Now:   "AI-洁净-智选",
-			All:   []string{"AI-洁净-智选", "US-智选"},
+			All:   []string{"AI-洁净-智选", "住宅IP"},
 		},
 	}
 
 	res := AuditMihomoCompliance(cfg, compliant)
 	if !res.Compliant || len(res.Issues) != 0 {
-		t.Fatalf("expected compliant layout, got issues=%v", res.Issues)
+		t.Fatalf("expected compliant layout (AI groups allowed to reference 住宅IP), got issues=%v", res.Issues)
 	}
 
 	leaked := map[string]MihomoProxy{
 		"Claude": compliant["Claude"],
 		"住宅IP":   compliant["住宅IP"],
-		"GPT": {
-			Name:  "GPT",
+		"媒体与下载": {
+			Name:  "媒体与下载",
 			Type:  "Selector",
 			Alive: true,
 			Now:   "住宅IP",
-			All:   []string{"住宅IP", "AI-洁净-智选"},
+			All:   []string{"住宅IP", "高速-智选"},
 		},
 	}
 	resLeak := AuditMihomoCompliance(cfg, leaked)
 	if resLeak.Compliant || len(resLeak.Issues) == 0 {
-		t.Fatal("expected residential leak into GPT group to fail audit")
+		t.Fatal("expected residential leak into non-AI 媒体与下载 group to fail audit")
 	}
 
 	claudeFallback := map[string]MihomoProxy{
@@ -430,5 +456,229 @@ func TestTrafficAggregationQueries(t *testing.T) {
 	}
 	if len(bd.Rows) != 1 || bd.Rows[0].Label != "🏠静态住宅ip" || bd.Rows[0].TotalBytes != 1000 {
 		t.Fatalf("unexpected breakdown: %+v", bd.Rows)
+	}
+}
+
+func TestCloseGroupConnectionsAndAntigravityClassification(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		closed []string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/connections":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"connections": []map[string]any{
+					{"id": "c-google-ai", "chains": []string{"youyun|US-1", "Google-AI-故转", "Google AI"}},
+					{"id": "c-other", "chains": []string{"666|JP-1", "通用-智选", "国外兜底"}},
+					{"id": "c-manual", "chains": []string{"youyun|US-1", "手动选节点", "Google AI"}},
+				},
+			})
+		case r.Method == http.MethodDelete && len(r.URL.Path) > len("/connections/"):
+			id := r.URL.Path[len("/connections/"):]
+			mu.Lock()
+			closed = append(closed, id)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := newMihomoClient(srv.URL, "")
+	n := closeGroupConnections(context.Background(), client, "Google AI")
+	if n != 2 || len(closed) != 2 {
+		t.Fatalf("want 2 closed connections for Google AI, got n=%d closed=%v", n, closed)
+	}
+
+	for _, host := range []string{"daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com", "antigravity.google"} {
+		brand, cat := classifySite(host, "youyun|US-1", "Google AI")
+		if cat != "AI" || brand != "Antigravity / Google AI" {
+			t.Fatalf("host %q: got (%q, %q), want (Antigravity / Google AI, AI)", host, brand, cat)
+		}
+	}
+}
+
+func TestStickyPinGuard(t *testing.T) {
+	var (
+		mu          sync.Mutex
+		proxies     map[string]MihomoProxy
+		providers   map[string]MihomoProvider
+		conns       []MihomoConnection
+		selected    []string
+		closedIDs   []string
+		connCalls   int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/proxies":
+			_ = json.NewEncoder(w).Encode(map[string]any{"proxies": proxies})
+		case r.Method == http.MethodGet && r.URL.Path == "/providers/proxies":
+			_ = json.NewEncoder(w).Encode(map[string]any{"providers": providers})
+		case r.Method == http.MethodPut && r.URL.Path == "/proxies/Google-AI-固定":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			selected = append(selected, body["name"])
+			g := proxies["Google-AI-固定"]
+			g.Now = body["name"]
+			proxies["Google-AI-固定"] = g
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/connections":
+			connCalls++
+			_ = json.NewEncoder(w).Encode(MihomoConnectionsResponse{Connections: conns})
+		case r.Method == http.MethodDelete && len(r.URL.Path) > len("/connections/"):
+			closedIDs = append(closedIDs, r.URL.Path[len("/connections/"):])
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := newMihomoClient(srv.URL, "")
+	guard := newStickyPinGuard()
+	watch := []string{"Google-AI-固定"}
+
+	mu.Lock()
+	proxies = map[string]MihomoProxy{
+		"Google-AI-固定": {Name: "Google-AI-固定", Type: "Selector", Alive: true, Now: "住宅IP", All: []string{"住宅IP", "youyun|US-1", "youyun|TW-1"}},
+		"住宅IP":         {Name: "住宅IP", Type: "Fallback", Alive: true, Now: "🏠静态住宅ip", All: []string{"🏠静态住宅ip"}},
+		"🏠静态住宅ip":      {Name: "🏠静态住宅ip", Type: "Socks5", Alive: true},
+	}
+	// Provider proxies live only in /providers/proxies in Mihomo.
+	providers = map[string]MihomoProvider{
+		"Pool-Google-AI-US": {
+			Name: "Pool-Google-AI-US",
+			Proxies: []MihomoProxy{
+				{Name: "youyun|US-1", Type: "VMess", Alive: true},
+			},
+		},
+		"Pool-Google-AI-Alt": {
+			Name: "Pool-Google-AI-Alt",
+			Proxies: []MihomoProxy{
+				{Name: "youyun|TW-1", Type: "VMess", Alive: true},
+			},
+		},
+	}
+	conns = []MihomoConnection{
+		{ID: "c-gai-old", Chains: []string{"🏠静态住宅ip", "住宅IP", "Google-AI-固定", "Google AI"}},
+		{ID: "c-claude", Chains: []string{"🏠静态住宅ip", "住宅IP", "Claude"}},
+	}
+	mu.Unlock()
+
+	// 1. Healthy pinned node: zero switching, zero /connections calls.
+	if n := guard.checkOnce(context.Background(), client, watch); n != 0 || connCalls != 0 || len(selected) != 0 {
+		t.Fatalf("healthy pinned node must be no-op, got n=%d connCalls=%d selected=%v", n, connCalls, selected)
+	}
+
+	// 2. Transient blip (2 failed ticks then recovery): MUST NOT switch or close connections.
+	mu.Lock()
+	res := proxies["🏠静态住宅ip"]
+	res.Alive = false
+	proxies["🏠静态住宅ip"] = res
+	mu.Unlock()
+
+	for i := range 2 {
+		if n := guard.checkOnce(context.Background(), client, watch); n != 0 {
+			t.Fatalf("transient fail tick %d must not switch yet", i+1)
+		}
+	}
+	// Recover on tick 3 -> counter resets.
+	mu.Lock()
+	res.Alive = true
+	proxies["🏠静态住宅ip"] = res
+	mu.Unlock()
+	if n := guard.checkOnce(context.Background(), client, watch); n != 0 || len(selected) != 0 {
+		t.Fatalf("recovery after 2 ticks must keep pinned node, got selected=%v", selected)
+	}
+
+	// 3. Sustained outage (3 consecutive failed ticks): switches ONCE to alive provider node youyun|US-1,
+	// closes ONLY c-gai-old, preserves c-claude.
+	mu.Lock()
+	res.Alive = false
+	proxies["🏠静态住宅ip"] = res
+	mu.Unlock()
+
+	for range 2 {
+		if n := guard.checkOnce(context.Background(), client, watch); n != 0 {
+			t.Fatal("must wait for 3 consecutive failures")
+		}
+	}
+	if n := guard.checkOnce(context.Background(), client, watch); n != 1 {
+		t.Fatalf("expected 1 switch on 3rd consecutive failure, got %d", n)
+	}
+	if len(selected) != 1 || selected[0] != "youyun|US-1" {
+		t.Fatalf("expected failover to youyun|US-1, got %v", selected)
+	}
+	if len(closedIDs) != 1 || closedIDs[0] != "c-gai-old" {
+		t.Fatalf("expected only c-gai-old closed (not c-claude), got %v", closedIDs)
+	}
+
+	// 4. Sticky: when 🏠静态住宅ip recovers later, MUST NOT snap back to 住宅IP!
+	mu.Lock()
+	res.Alive = true
+	proxies["🏠静态住宅ip"] = res
+	selected = nil
+	closedIDs = nil
+	mu.Unlock()
+
+	if n := guard.checkOnce(context.Background(), client, watch); n != 0 || len(selected) != 0 {
+		t.Fatalf("sticky guard must NOT snap back when old node recovers, got n=%d selected=%v", n, selected)
+	}
+}
+
+func TestResolveTimeWindowAndUnlimitedRetention(t *testing.T) {
+	// Custom range with explicit start..end produces both bounds and adaptive bucket size.
+	since, until, hasUntil, bucket := resolveTimeWindow("custom:2026-12-01T00:00:00Z..2026-12-03T12:00:00Z")
+	if !hasUntil {
+		t.Fatal("custom start..end must set hasUntil=true")
+	}
+	if since.Format(time.RFC3339) != "2026-12-01T00:00:00Z" || until.Format(time.RFC3339) != "2026-12-03T12:00:00Z" {
+		t.Fatalf("unexpected custom bounds: since=%s until=%s", since, until)
+	}
+	if bucket != 3600 {
+		t.Fatalf("60h span should pick 3600s bucket, got %d", bucket)
+	}
+
+	// Reversed custom bounds are automatically normalized.
+	s2, u2, has2, _ := resolveTimeWindow("custom:2026-12-10..2026-12-05")
+	if !has2 || !s2.Before(u2) {
+		t.Fatalf("reversed custom bounds must be swapped: since=%s until=%s", s2, u2)
+	}
+
+	// "all" spans back to Unix epoch without upper cutoff.
+	sAll, _, hasAll, _ := resolveTimeWindow("all")
+	if hasAll || !sAll.Equal(time.Unix(0, 0).UTC()) {
+		t.Fatalf("all range mismatch: since=%s hasUntil=%v", sAll, hasAll)
+	}
+
+	// Unlimited retention (0) must NOT purge historical rows.
+	ctx := context.Background()
+	oldTS := time.Now().UTC().Add(-400 * 24 * time.Hour).Truncate(time.Minute)
+	if _, err := db.Exec(ctx, `
+		INSERT INTO traffic_minute_stats (bucket_ts, source_ip, host, outbound, rule_group, process, upload_bytes, download_bytes, conn_hits)
+		VALUES ($1, '10.99.99.99', 'keep-forever.example', 'DIRECT', 'TEST', '', 100, 200, 1)
+		ON CONFLICT DO NOTHING
+	`, oldTS); err != nil {
+		t.Fatalf("seed old row: %v", err)
+	}
+	defer db.Exec(ctx, `DELETE FROM traffic_minute_stats WHERE host = 'keep-forever.example'`)
+
+	if err := purgeExpiredTraffic(ctx, 0); err != nil {
+		t.Fatalf("purgeExpiredTraffic(0): %v", err)
+	}
+	var cnt int
+	if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM traffic_minute_stats WHERE host = 'keep-forever.example'`).Scan(&cnt); err != nil || cnt != 1 {
+		t.Fatalf("unlimited retention (0) must keep old row, got cnt=%d err=%v", cnt, err)
+	}
+
+	// buildTrafficWhere emits both >= and <= for custom ranges.
+	clause, args, _, _ := buildTrafficWhere(&TrafficRangeParams{Range: "custom:2026-12-01T00:00:00Z..2026-12-02T00:00:00Z"})
+	if !strings.Contains(clause, "bucket_ts >= $1") || !strings.Contains(clause, "bucket_ts <= $2") || len(args) != 2 {
+		t.Fatalf("unexpected custom where clause=%q args=%v", clause, args)
 	}
 }

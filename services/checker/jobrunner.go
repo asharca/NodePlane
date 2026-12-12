@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,10 +18,12 @@ import (
 )
 
 const (
-	checkConcurrency    = 20
-	nodeTimeout         = 90 * time.Second
-	defaultSpeedTestURL = "https://speed.cloudflare.com/__down?bytes=204800"
-	jobTimeout          = 4 * time.Hour
+	checkConcurrency      = 20
+	speedCheckConcurrency = 4
+	nodeTimeout           = 90 * time.Second
+	preProbeTimeout       = 45 * time.Second
+	defaultSpeedTestURL   = "https://speed.cloudflare.com/__down?bytes=204800"
+	jobTimeout            = 4 * time.Hour
 )
 
 // phaseEmitter reports the per-node check phase about to start (latency, speed,
@@ -32,15 +35,19 @@ type phaseEmitter func(phase string)
 // tests inject fakes so the runner is testable without real proxies.
 type checkFunc func(ctx context.Context, nodeID string, mapping map[string]any, speedTestURL, uploadTestURL, latencyTestURL string, opts CheckOptions, rules []*PlatformRule, emit phaseEmitter) nodeCheckResult
 
+// preProbeFunc probes a node's idle connectivity, steady-state latency, jitter,
+// and packet loss before speed tests run.
+type preProbeFunc func(ctx context.Context, mapping map[string]any, latencyTestURL string) (alive bool, latencyMs, jitterMs, packetLossPct int, trafficBytes int64)
 // jobRunner executes one check job end to end: load config, fetch the
 // subscription (with retry), replace nodes transactionally, fan out node
 // checks, persist results, and drive the job state machine
 // (running → completed | failed).
 type jobRunner struct {
-	store   *jobStore
-	fetcher SubscriptionFetcher
-	bus     JobBus
-	check   checkFunc
+	store    *jobStore
+	fetcher  SubscriptionFetcher
+	bus      JobBus
+	check    checkFunc
+	preProbe preProbeFunc
 }
 
 // runJob keeps the original entry-point signature used by the trigger
@@ -48,10 +55,11 @@ type jobRunner struct {
 // defaultFetcher / defaultJobBus keep working.
 func runJob(parentCtx context.Context, jobID, subscriptionID, userID string) {
 	r := &jobRunner{
-		store:   defaultJobStore,
-		fetcher: defaultFetcher,
-		bus:     defaultJobBus,
-		check:   checkNode,
+		store:    defaultJobStore,
+		fetcher:  defaultFetcher,
+		bus:      defaultJobBus,
+		check:    checkNode,
+		preProbe: probeNodeLatency,
 	}
 	r.run(parentCtx, jobID, subscriptionID, userID)
 }
@@ -152,32 +160,128 @@ func (r *jobRunner) run(parentCtx context.Context, jobID, subscriptionID, userID
 	}
 
 	type task struct {
-		nodeID string
-		proxy  map[string]any
+		nodeID             string
+		proxy              map[string]any
+		preProbedStability preProbedStability
 	}
-	taskCh := make(chan task, checkConcurrency)
 
 	var processedCount atomic.Int64
 	var totalTrafficBytes atomic.Int64
+
+	pendingTasks := make([]task, 0, len(proxies))
+	if r.preProbe != nil && (cfg.Options.SpeedTest || cfg.Options.UploadSpeedTest) && len(proxies) > 1 {
+		// Phase 1: measure true idle latency/jitter across all nodes before any
+		// speed-test downloads start, preventing bufferbloat from inflating latency.
+		type probeOut struct {
+			alive         bool
+			latencyMs     int
+			jitterMs      int
+			packetLossPct int
+			trafficBytes  int64
+		}
+		probeResults := make([]probeOut, len(proxies))
+		idxCh := make(chan int, checkConcurrency)
+		var probeWG sync.WaitGroup
+		for range checkConcurrency {
+			probeWG.Add(1)
+			go func() {
+				defer probeWG.Done()
+				for idx := range idxCh {
+					name, _ := proxies[idx]["name"].(string)
+					r.bus.Publish(jobID, progressUpdate{NodeID: nodeIDs[idx], NodeName: name, Phase: phaseLatency})
+					probeResults[idx] = func() (po probeOut) {
+						defer func() {
+							if rec := recover(); rec != nil {
+								rlog.Error("node latency pre-probe panicked", "job_id", jobID, "node", name, "panic", rec)
+								po = probeOut{packetLossPct: 100}
+							}
+						}()
+						pCtx, pCancel := context.WithTimeout(ctx, preProbeTimeout)
+						defer pCancel()
+						po.alive, po.latencyMs, po.jitterMs, po.packetLossPct, po.trafficBytes = r.preProbe(pCtx, proxies[idx], cfg.LatencyTestURL)
+						return po
+					}()
+				}
+			}()
+		}
+		for i := range proxies {
+			if ctx.Err() != nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case idxCh <- i:
+			}
+		}
+		close(idxCh)
+		probeWG.Wait()
+
+		if ctx.Err() != nil {
+			fail("canceled or timed out", ctx.Err())
+			return
+		}
+
+		for i, p := range proxies {
+			pr := probeResults[i]
+			if !pr.alive {
+				name, _ := p["name"].(string)
+				r.recordResult(jobID, nodeIDs[i], p, nodeCheckResult{
+					NodeID:        nodeIDs[i],
+					NodeName:      name,
+					Alive:         false,
+					PacketLossPct: pr.packetLossPct,
+					TrafficBytes:  pr.trafficBytes,
+				}, total, &processedCount, &totalTrafficBytes, cfg.Options, baseline)
+				continue
+			}
+			totalTrafficBytes.Add(pr.trafficBytes)
+			pendingTasks = append(pendingTasks, task{
+				nodeID: nodeIDs[i],
+				proxy:  p,
+				preProbedStability: preProbedStability{
+					LatencyMs:     pr.latencyMs,
+					JitterMs:      pr.jitterMs,
+					PacketLossPct: pr.packetLossPct,
+				},
+			})
+		}
+	} else {
+		for i, p := range proxies {
+			pendingTasks = append(pendingTasks, task{nodeID: nodeIDs[i], proxy: p})
+		}
+	}
+	workerCount := checkConcurrency
+	if (cfg.Options.SpeedTest || cfg.Options.UploadSpeedTest) && r.preProbe != nil {
+		workerCount = speedCheckConcurrency
+	}
+	if len(pendingTasks) > 0 && len(pendingTasks) < workerCount {
+		workerCount = len(pendingTasks)
+	}
+
+	taskCh := make(chan task, max(workerCount, 1))
 	var wg sync.WaitGroup
-	for i := 0; i < checkConcurrency; i++ {
+	for range workerCount {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for t := range taskCh {
-				res := r.checkOne(ctx, jobID, t.nodeID, t.proxy, cfg, uploadTestURL, userRules)
+				runCtx := ctx
+				if t.preProbedStability.LatencyMs > 0 {
+					runCtx = withPreProbedStability(runCtx, t.preProbedStability)
+				}
+				res := r.checkOne(runCtx, jobID, t.nodeID, t.proxy, cfg, uploadTestURL, userRules)
 				r.recordResult(jobID, t.nodeID, t.proxy, res, total, &processedCount, &totalTrafficBytes, cfg.Options, baseline)
 			}
 		}()
 	}
 
-	for i, p := range proxies {
+	for _, t := range pendingTasks {
 		if ctx.Err() != nil {
 			break
 		}
 		select {
 		case <-ctx.Done():
-		case taskCh <- task{nodeID: nodeIDs[i], proxy: p}:
+		case taskCh <- t:
 		}
 	}
 	close(taskCh)
@@ -251,11 +355,11 @@ func buildProgressUpdate(progress, total int, nodeID string, proxy map[string]an
 	base := baseline[nodeKeyForProxy(proxy)]
 
 	speed := res.SpeedKbps
-	if speed == 0 {
+	if !res.SpeedTested && speed == 0 {
 		speed = base.speedKbps
 	}
 	upload := res.UploadSpeedKbps
-	if upload == 0 {
+	if !res.UploadTested && upload == 0 {
 		upload = base.uploadSpeedKbps
 	}
 	country := res.Country
@@ -276,6 +380,8 @@ func buildProgressUpdate(progress, total int, nodeID string, proxy map[string]an
 		Enabled:         true,
 		Alive:           res.Alive,
 		LatencyMs:       res.LatencyMs,
+		JitterMs:        res.JitterMs,
+		PacketLossPct:   res.PacketLossPct,
 		SpeedKbps:       speed,
 		UploadSpeedKbps: upload,
 		Country:         country,
@@ -312,7 +418,9 @@ func filterNodesByIDs(nodes []storedNode, ids []string) []storedNode {
 }
 
 // nodeKeyForProxy mirrors nodeIdentityKey (SQL): a node's stable identity is
-// server:port from its config, falling back to the display name.
+// server:port plus protocol-level discriminators (uuid/password, sni/servername,
+// ws/grpc path, ws host) so relayed nodes sharing an ingress server:port do not
+// collide, while simple nodes remain keyed by server:port across renames.
 func nodeKeyForProxy(proxy map[string]any) string {
 	server, _ := proxy["server"].(string)
 	if server == "" {
@@ -323,7 +431,57 @@ func nodeKeyForProxy(proxy map[string]any) string {
 	if _, ok := proxy["port"]; ok {
 		port = strconv.Itoa(proxyPort(proxy))
 	}
-	return server + ":" + port
+	base := server + ":" + port
+
+	auth := firstNonEmptyString(proxy, "uuid", "password")
+	sni := firstNonEmptyString(proxy, "sni", "servername")
+	path := nestedString(proxy, "ws-opts", "path")
+	if path == "" {
+		path = nestedString(proxy, "grpc-opts", "grpc-service-name")
+	}
+	wsHost := nestedMapString(proxy, "ws-opts", "headers", "Host")
+
+	var parts []string
+	for _, v := range []string{auth, sni, path, wsHost} {
+		if v != "" {
+			parts = append(parts, v)
+		}
+	}
+	if len(parts) == 0 {
+		return base
+	}
+	return base + "|" + strings.Join(parts, "|")
+}
+
+func firstNonEmptyString(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s, ok := m[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func nestedString(m map[string]any, k1, k2 string) string {
+	sub, ok := m[k1].(map[string]any)
+	if !ok {
+		return ""
+	}
+	s, _ := sub[k2].(string)
+	return s
+}
+
+func nestedMapString(m map[string]any, k1, k2, k3 string) string {
+	sub, ok := m[k1].(map[string]any)
+	if !ok {
+		return ""
+	}
+	sub2, ok := sub[k2].(map[string]any)
+	if !ok {
+		return ""
+	}
+	s, _ := sub2[k3].(string)
+	return s
 }
 
 // proxyPort extracts the port from a proxy map, tolerating the numeric types a

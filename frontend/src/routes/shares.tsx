@@ -2,12 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
 	Copy,
+	FileCode2,
 	History,
 	KeyRound,
 	MoreHorizontal,
 	Pencil,
 	Plus,
-	RefreshCw,
 	RotateCcw,
 	Route as RouteIcon,
 	SearchX,
@@ -17,6 +17,7 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { ClashTemplateDrawer } from "@/components/gateway/clash-template-drawer";
 import { RelayEntryDrawer } from "@/components/gateway/relay-entry-drawer";
 import { ShareEditorDrawer } from "@/components/gateway/share-editor-drawer";
 import {
@@ -27,13 +28,6 @@ import {
 	SearchInput,
 	StatusBadge,
 } from "@/components/layout-primitives";
-import {
-	Alert,
-	AlertContent,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
-} from "@/components/motion/alert";
 import { Drawer } from "@/components/motion/drawer";
 import { Table, type TableColumn } from "@/components/motion/table";
 import {
@@ -62,13 +56,14 @@ import { scheduleUndoableAction } from "@/lib/undo";
 import { cn } from "@/lib/utils";
 import {
 	queryKeys,
+	useDeleteClashTemplate,
 	useDeleteRelayEntry,
 	useDeleteUserShare,
+	useGatewayClashTemplates,
 	useGatewayRelayEntries,
 	useGatewayShares,
 	useRotateUserShareToken,
 	useSubscriptions,
-	useSyncCelerityUsers,
 	useUserShareLogs,
 } from "@/queries";
 
@@ -78,6 +73,7 @@ export const Route = createFileRoute("/shares")({
 
 const EMPTY_RELAYS: gateway.RelayEntryItem[] = [];
 const EMPTY_SHARES: gateway.UserShareItem[] = [];
+const EMPTY_TEMPLATES: gateway.ClashTemplateItem[] = [];
 const EMPTY_SUBS: subscription.Subscription[] = [];
 const EMPTY_LOGS: gateway.SharePullLogItem[] = [];
 
@@ -126,13 +122,17 @@ function summarizeAssignment(s: gateway.UserShareItem): {
 
 function SharesPage() {
 	const qc = useQueryClient();
-	const [tab, setTab] = useState<"users" | "relays">("users");
+	const [tab, setTab] = useState<"users" | "relays" | "templates">("users");
 	const [origin, setOrigin] = useState("");
 	const [shareSearch, setShareSearch] = useState("");
 	const [shareFilter, setShareFilter] = useState<ShareFilter>("all");
 	const [relayDrawerOpen, setRelayDrawerOpen] = useState(false);
 	const [editingRelay, setEditingRelay] =
 		useState<gateway.RelayEntryItem | null>(null);
+
+	const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
+	const [editingTemplate, setEditingTemplate] =
+		useState<gateway.ClashTemplateItem | null>(null);
 
 	const [shareDrawerOpen, setShareDrawerOpen] = useState(false);
 	const [editingShare, setEditingShare] =
@@ -147,20 +147,29 @@ function SharesPage() {
 
 	const relaysQuery = useGatewayRelayEntries();
 	const sharesQuery = useGatewayShares();
+	const templatesQuery = useGatewayClashTemplates();
 	const subsQuery = useSubscriptions();
 	const logsQuery = useUserShareLogs(logsShare?.id ?? null);
 
-	const syncCelerityMut = useSyncCelerityUsers();
 	const deleteRelayMut = useDeleteRelayEntry();
+	const deleteTemplateMut = useDeleteClashTemplate();
 	const deleteShareMut = useDeleteUserShare();
 	const rotateTokenMut = useRotateUserShareToken();
 
 	const relays = relaysQuery.data?.entries ?? EMPTY_RELAYS;
 	const shares = sharesQuery.data?.shares ?? EMPTY_SHARES;
-	const celerityConfigured = sharesQuery.data?.celerity_configured ?? false;
+	const templates = templatesQuery.data?.templates ?? EMPTY_TEMPLATES;
 	const celeritySubBase = sharesQuery.data?.celerity_sub_base_url ?? "";
 	const subscriptions = subsQuery.data?.subscriptions ?? EMPTY_SUBS;
 	const shareLogs = logsQuery.data?.logs ?? EMPTY_LOGS;
+
+	const templateNameByID = useMemo(() => {
+		const map = new Map<string, string>();
+		for (const t of templates) {
+			map.set(t.id, t.name);
+		}
+		return map;
+	}, [templates]);
 
 	const filteredShares = useMemo(() => {
 		const q = shareSearch.trim().toLowerCase();
@@ -210,16 +219,47 @@ function SharesPage() {
 		}
 	};
 
-	const handleSyncCelerity = () => {
-		syncCelerityMut.mutate(undefined, {
-			onSuccess: (res) => {
-				toast.success(
-					`已从 Celerity 同步 ${res.relay_synced} 个入口、${res.total_users} 个用户（新增 ${res.users_created} / 更新 ${res.users_updated}）`,
-				);
+	const copyTemplateYAML = async (tpl: gateway.ClashTemplateItem) => {
+		try {
+			await navigator.clipboard.writeText(tpl.yaml_content);
+			toast.success(`已复制模板「${tpl.name}」的 YAML`);
+		} catch {
+			toast.error("剪贴板写入失败，请检查浏览器权限");
+		}
+	};
+
+	// Undo-first optimistic deletion for Clash template
+	const handleDeleteTemplate = (target: gateway.ClashTemplateItem) => {
+		if (target.share_count > 0) {
+			toast.error(
+				`仍有 ${target.share_count} 个用户正在使用此模板，请先切换他们的模板`,
+			);
+			return;
+		}
+		const prev = qc.getQueryData<gateway.ClashTemplatesResponse>(
+			queryKeys.gatewayClashTemplates(),
+		);
+		scheduleUndoableAction({
+			title: `已删除 Clash 模板「${target.name}」`,
+			description: "5 秒内可点击撤销恢复该模板",
+			undoneTitle: `已恢复 Clash 模板「${target.name}」`,
+			errorTitle: "删除模板失败，已恢复",
+			durationMs: 5500,
+			onOptimistic: () => {
+				if (prev) {
+					qc.setQueryData<gateway.ClashTemplatesResponse>(
+						queryKeys.gatewayClashTemplates(),
+						{
+							...prev,
+							templates: prev.templates.filter((t) => t.id !== target.id),
+						},
+					);
+				}
 			},
-			onError: (err) => {
-				toast.error(isApiError(err) ? err.message : "同步 Celerity 失败");
+			onUndo: () => {
+				if (prev) qc.setQueryData(queryKeys.gatewayClashTemplates(), prev);
 			},
+			onCommit: () => deleteTemplateMut.mutateAsync(target.id),
 		});
 	};
 
@@ -247,7 +287,7 @@ function SharesPage() {
 		);
 		scheduleUndoableAction({
 			title: `已移除用户「${target.name}」`,
-			description: "仅从 NodePlane 移除，不影响 Celerity 原账号 · 5 秒内可撤销",
+			description: "删除后该订阅链接与 Hysteria2 凭据将立即失效 · 5 秒内可撤销",
 			undoneTitle: `已恢复用户「${target.name}」`,
 			errorTitle: "删除用户失败，已恢复",
 			durationMs: 5500,
@@ -300,12 +340,12 @@ function SharesPage() {
 
 	usePageCommands(
 		"shares",
-		useMemo(() => {
-			const cmds = [
+		useMemo(
+			() => [
 				{
 					id: "shares:new-user",
 					label: "新建用户与节点分配",
-					description: "创建独立用户订阅并分配海外节点",
+					description: "创建独立用户订阅并分配中转或海外节点",
 					keywords: ["create", "user", "share", "新建"],
 					icon: <Plus className="size-4" />,
 					run: () => {
@@ -324,19 +364,20 @@ function SharesPage() {
 						setRelayDrawerOpen(true);
 					},
 				},
-			];
-			if (celerityConfigured) {
-				cmds.unshift({
-					id: "shares:sync-celerity",
-					label: "从 Celerity 同步用户与入口",
-					description: "拉取 oversea.rhzy.ai/panel 现有用户",
-					keywords: ["celerity", "sync", "同步"],
-					icon: <RefreshCw className="size-4" />,
-					run: handleSyncCelerity,
-				});
-			}
-			return cmds;
-		}, [celerityConfigured]),
+				{
+					id: "shares:new-template",
+					label: "新建 Clash 模板",
+					keywords: ["clash", "template", "yaml", "模板"],
+					icon: <FileCode2 className="size-4" />,
+					run: () => {
+						setTab("templates");
+						setEditingTemplate(null);
+						setTemplateDrawerOpen(true);
+					},
+				},
+			],
+			[],
+		),
 	);
 
 	const shareColumns: TableColumn<gateway.UserShareItem>[] = [
@@ -369,51 +410,48 @@ function SharesPage() {
 				const expired =
 					Boolean(s.expires_at) &&
 					new Date(s.expires_at).getTime() < Date.now();
-				return (
-					<div className="min-w-0 space-y-1">
-						<div className="flex flex-wrap items-center gap-1.5">
-							<span className="truncate font-medium">{s.name}</span>
-							{s.external_source === "celerity" && (
-								<Badge tone="info" className="text-[10px]">
-									Celerity
-								</Badge>
-							)}
-						</div>
-						<div className="flex items-center gap-1.5">
-							{!s.enabled ? (
-								<StatusBadge tone="neutral" label="已停用" />
-							) : expired ? (
-								<StatusBadge tone="warning" label="已过期" />
-							) : (
-								<StatusBadge tone="success" label="启用中" />
-							)}
-						</div>
-					</div>
-				);
+				if (!s.enabled) return <StatusBadge tone="neutral" label="已停用" />;
+				if (expired) return <StatusBadge tone="warning" label="已过期" />;
+				return <StatusBadge tone="success" label="启用中" />;
 			},
 		},
 		{
 			key: "assignment",
-			header: "已分配海外节点",
-			width: "230px",
+			header: "节点与模板",
+			width: "260px",
 			cell: (s) => {
 				const summary = summarizeAssignment(s);
+				const tplName = s.clash_template_id
+					? (templateNameByID.get(s.clash_template_id) ?? "自定义模板")
+					: "内置智能模板";
 				return (
-					<div className="min-w-0 space-y-1">
+					<div className="min-w-0 leading-tight">
 						<p
-							className={`truncate text-sm ${
+							className={cn(
+								"truncate text-sm",
 								summary.unassigned
 									? "text-muted-foreground"
-									: "font-medium text-foreground"
-							}`}
+									: "font-medium text-foreground",
+							)}
+							title={summary.text}
 						>
 							{summary.text}
 						</p>
-						<div className="flex flex-wrap items-center gap-1.5">
-							<Badge tone={s.relay_mode === "relay" ? "info" : "neutral"}>
+						<div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+							<span
+								className={cn(
+									"shrink-0 rounded px-1.5 py-0.5 font-medium text-[10px]",
+									s.relay_mode === "relay"
+										? "bg-primary/10 text-primary"
+										: "bg-muted text-muted-foreground",
+								)}
+							>
 								{s.relay_mode === "relay" ? "遵义中转" : "直连出海"}
-							</Badge>
-							{s.route_lan_via_relay && <Badge tone="neutral">公司内网</Badge>}
+							</span>
+							<span className="truncate" title={tplName}>
+								{tplName}
+								{!s.clash_template_id && s.route_lan_via_relay ? " · 内网" : ""}
+							</span>
 						</div>
 					</div>
 				);
@@ -425,7 +463,7 @@ function SharesPage() {
 			cell: (s) => {
 				const url = resolveShareURL(s);
 				return (
-					<div className="min-w-0 space-y-1">
+					<div className="min-w-0 leading-tight">
 						<div className="flex min-w-0 items-center gap-1.5">
 							<span
 								className="min-w-0 flex-1 truncate font-mono text-muted-foreground text-xs"
@@ -440,7 +478,7 @@ function SharesPage() {
 								onClick={() => void copyShareURL(s)}
 							/>
 						</div>
-						<p className="text-[11px] text-muted-foreground">
+						<p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
 							{s.pull_count > 0
 								? `已拉取 ${s.pull_count} 次 · ${formatTime(s.last_pulled_at)}`
 								: "等待客户端首次导入/刷新"}
@@ -453,7 +491,7 @@ function SharesPage() {
 			key: "actions",
 			header: "操作",
 			align: "right",
-			width: "160px",
+			width: "148px",
 			cell: (s) => (
 				<div className="flex items-center justify-end gap-1.5">
 					<Button
@@ -518,18 +556,19 @@ function SharesPage() {
 		<Page>
 			<PageHeader
 				title="用户与节点分配"
-				description="直接同步 oversea.rhzy.ai/panel 现有用户并保留原订阅链接不变，在这里按用户勾选下发的海外节点。"
+				description="统一管理用户订阅、遵义中转入口、Hysteria2 认证凭据与 Clash YAML 规则模板。"
 				actions={
 					<div className="flex items-center gap-2">
-						{celerityConfigured && (
-							<Button
-								variant="outline"
-								loading={syncCelerityMut.isPending}
-								onClick={handleSyncCelerity}
-							>
-								<RefreshCw className="mr-1.5 size-3.5" />从 Celerity 同步
-							</Button>
-						)}
+						<Button
+							variant="outline"
+							onClick={() => {
+								setEditingTemplate(null);
+								setTemplateDrawerOpen(true);
+							}}
+						>
+							<FileCode2 className="mr-1.5 size-3.5" />
+							新建 Clash 模板
+						</Button>
 						<Button
 							onClick={() => {
 								setEditingShare(null);
@@ -543,7 +582,10 @@ function SharesPage() {
 				}
 			/>
 
-			<Tabs value={tab} onValueChange={(v) => setTab(v as "users" | "relays")}>
+			<Tabs
+				value={tab}
+				onValueChange={(v) => setTab(v as "users" | "relays" | "templates")}
+			>
 				<TabsList className="mb-4">
 					<TabsTrigger value="users">
 						<Users className="mr-1.5 size-3.5" />
@@ -553,28 +595,16 @@ function SharesPage() {
 						<RouteIcon className="mr-1.5 size-3.5" />
 						中转入口 ({relays.length})
 					</TabsTrigger>
+					<TabsTrigger value="templates">
+						<FileCode2 className="mr-1.5 size-3.5" />
+						Clash 模板 ({templates.length})
+					</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="users" className="space-y-4">
-					{!celerityConfigured && !sharesQuery.isLoading && (
-						<Alert variant="info">
-							<AlertIcon>
-								<Users className="size-4" />
-							</AlertIcon>
-							<AlertContent>
-								<AlertTitle>未检测到 Celerity 同步配置</AlertTitle>
-								<AlertDescription>
-									配置环境变量 `CELERITY_API_URL` 与 `CELERITY_API_KEY`
-									后，可一键同步 `oversea.rhzy.ai/panel`
-									现有用户并沿用原订阅链接。
-								</AlertDescription>
-							</AlertContent>
-						</Alert>
-					)}
-
 					<Panel
 						title="用户列表"
-						description="Clash / Mihomo 与 Shadowrocket 客户端会自动识别各自适配格式；用户原 oversea 订阅链接无需修改。"
+						description="Clash / Mihomo 与 Shadowrocket 客户端会自动识别各自适配格式；既有订阅链接与 Hysteria2 凭据完全保留。"
 					>
 						{sharesQuery.isLoading ? (
 							<div className="space-y-2">
@@ -592,30 +622,18 @@ function SharesPage() {
 							<EmptyState
 								icon={<Users className="size-6" />}
 								title="暂无用户记录"
-								description="同步现有 Celerity 用户，或手动新建用户并按需勾选下发的海外节点。"
+								description="新建用户后系统将自动签发 Hysteria2 凭据与独立订阅链接。"
 								action={
-									<div className="flex flex-wrap items-center justify-center gap-2">
-										{celerityConfigured && (
-											<Button
-												variant="outline"
-												size="sm"
-												loading={syncCelerityMut.isPending}
-												onClick={handleSyncCelerity}
-											>
-												<RefreshCw className="size-3.5" />从 Celerity 同步
-											</Button>
-										)}
-										<Button
-											size="sm"
-											onClick={() => {
-												setEditingShare(null);
-												setShareDrawerOpen(true);
-											}}
-										>
-											<Plus className="size-3.5" />
-											新建用户
-										</Button>
-									</div>
+									<Button
+										size="sm"
+										onClick={() => {
+											setEditingShare(null);
+											setShareDrawerOpen(true);
+										}}
+									>
+										<Plus className="size-3.5" />
+										新建用户
+									</Button>
 								}
 							/>
 						) : (
@@ -690,8 +708,9 @@ function SharesPage() {
 										columns={shareColumns}
 										data={filteredShares}
 										getRowId={(row) => row.id}
-										height={520}
-										rowHeight={68}
+										height={560}
+										rowHeight={60}
+										className="rounded-xl"
 									/>
 								)}
 							</div>
@@ -702,7 +721,7 @@ function SharesPage() {
 				<TabsContent value="relays">
 					<Panel
 						title="遵义中转入口池"
-						description="通常由 Celerity 自动同步维护；需要补充自定义入口时可手动添加。"
+						description="管理 Hysteria2 / VLESS 等遵义前置中转入口；用户连接这些端口时将由 NodePlane 直接鉴权。"
 						actions={
 							<Button
 								size="sm"
@@ -734,30 +753,18 @@ function SharesPage() {
 							<EmptyState
 								icon={<RouteIcon className="size-6" />}
 								title="暂无中转入口"
-								description="可从 Celerity 自动导入入口，或手动添加自定义中转节点。"
+								description="点击新增入口来添加遵义 Hysteria2 或其他前置中转节点。"
 								action={
-									<div className="flex flex-wrap items-center justify-center gap-2">
-										{celerityConfigured && (
-											<Button
-												variant="outline"
-												size="sm"
-												loading={syncCelerityMut.isPending}
-												onClick={handleSyncCelerity}
-											>
-												<RefreshCw className="size-3.5" />从 Celerity 同步
-											</Button>
-										)}
-										<Button
-											size="sm"
-											onClick={() => {
-												setEditingRelay(null);
-												setRelayDrawerOpen(true);
-											}}
-										>
-											<Plus className="size-3.5" />
-											新增入口
-										</Button>
-									</div>
+									<Button
+										size="sm"
+										onClick={() => {
+											setEditingRelay(null);
+											setRelayDrawerOpen(true);
+										}}
+									>
+										<Plus className="size-3.5" />
+										新增入口
+									</Button>
 								}
 							/>
 						) : (
@@ -809,7 +816,132 @@ function SharesPage() {
 						)}
 					</Panel>
 				</TabsContent>
+
+				<TabsContent value="templates">
+					<Panel
+						title="Clash 配置模板库"
+						description="编辑可复用的 Clash / Mihomo YAML 规则模板；模板修改后会立即作用于绑定用户的订阅拉取。"
+						actions={
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									setEditingTemplate(null);
+									setTemplateDrawerOpen(true);
+								}}
+							>
+								<Plus className="mr-1 size-3.5" />
+								新建模板
+							</Button>
+						}
+					>
+						{templatesQuery.isLoading ? (
+							<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+								{[0, 1].map((k) => (
+									<Skeleton key={k} className="h-36 w-full rounded-xl" />
+								))}
+							</div>
+						) : templatesQuery.isError ? (
+							<RequestError
+								compact
+								title="无法加载 Clash 模板"
+								onRetry={() => void templatesQuery.refetch()}
+								retrying={templatesQuery.isFetching}
+							/>
+						) : templates.length === 0 ? (
+							<EmptyState
+								icon={<FileCode2 className="size-6" />}
+								title="暂无自定义 Clash 模板"
+								description="创建 Clash YAML 模板以统一管理策略组与分流规则（占位符 __PROXIES__ 会自动替换为可用节点）。"
+								action={
+									<Button
+										size="sm"
+										onClick={() => {
+											setEditingTemplate(null);
+											setTemplateDrawerOpen(true);
+										}}
+									>
+										<Plus className="size-3.5" />
+										新建模板
+									</Button>
+								}
+							/>
+						) : (
+							<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+								{templates.map((tpl) => {
+									const ruleLines = tpl.yaml_content
+										.split("\n")
+										.filter((l) => l.trim().startsWith("- ")).length;
+									return (
+										<Card
+											key={tpl.id}
+											size="compact"
+											className="flex flex-col justify-between gap-3 p-4"
+										>
+											<div className="space-y-1.5">
+												<div className="flex items-start justify-between gap-2">
+													<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+														<span className="truncate font-semibold text-sm">
+															{tpl.name}
+														</span>
+														{tpl.is_default && <Badge tone="info">默认</Badge>}
+													</div>
+													<Badge tone="neutral" className="shrink-0">
+														{tpl.share_count} 人使用
+													</Badge>
+												</div>
+												{tpl.description && (
+													<p className="text-muted-foreground text-xs">
+														{tpl.description}
+													</p>
+												)}
+												<pre className="max-h-24 overflow-hidden rounded-lg border border-border/60 bg-muted/25 p-2 font-mono text-[11px] text-muted-foreground">
+													{tpl.yaml_content.trim()}
+												</pre>
+											</div>
+											<div className="flex items-center justify-between border-border/60 border-t pt-2.5 text-[11px] text-muted-foreground">
+												<span>
+													约 {ruleLines} 条条目 · 更新于{" "}
+													{formatTime(tpl.updated_at)}
+												</span>
+												<div className="flex items-center gap-1">
+													<IconButton
+														label={`复制 ${tpl.name} YAML`}
+														icon={<Copy className="size-3.5" />}
+														onClick={() => void copyTemplateYAML(tpl)}
+													/>
+													<IconButton
+														label={`编辑 ${tpl.name}`}
+														icon={<Pencil className="size-3.5" />}
+														onClick={() => {
+															setEditingTemplate(tpl);
+															setTemplateDrawerOpen(true);
+														}}
+													/>
+													<IconButton
+														label={`删除 ${tpl.name}`}
+														icon={
+															<Trash2 className="size-3.5 text-destructive" />
+														}
+														onClick={() => handleDeleteTemplate(tpl)}
+													/>
+												</div>
+											</div>
+										</Card>
+									);
+								})}
+							</div>
+						)}
+					</Panel>
+				</TabsContent>
 			</Tabs>
+
+			<ClashTemplateDrawer
+				open={templateDrawerOpen}
+				onOpenChange={setTemplateDrawerOpen}
+				template={editingTemplate}
+				shares={shares}
+			/>
 
 			<RelayEntryDrawer
 				open={relayDrawerOpen}
@@ -823,6 +955,7 @@ function SharesPage() {
 				share={editingShare}
 				relays={relays}
 				subscriptions={subscriptions}
+				templates={templates}
 			/>
 
 			<Drawer

@@ -17,7 +17,7 @@ export function NodePlaneBrand({
 				<Network className="size-5" strokeWidth={1.8} />
 			</span>
 			{!compact && (
-				<span className="text-sm font-semibold tracking-tight">NodePlane</span>
+				<span className="font-semibold text-sm tracking-tight">NodePlane</span>
 			)}
 		</span>
 	);

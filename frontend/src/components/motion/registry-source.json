@@ -1,475 +1,457 @@
 {
-  "repository": "https://github.com/asharca/ui",
-  "documentation": "https://asharca.github.io/ui/llms.txt",
-  "fetchedAt": "2026-12-09T07:41:44.506Z",
-  "commitSha": "12a9c26",
-  "entries": [
-    {
-      "slug": "workspace-sidebar",
-      "name": "Workspace Sidebar",
-      "files": [
-        "components/workspace/workspace-sidebar-shell.tsx",
-        "components/workspace/workspace-sidebar.tsx",
-        "components/motion/animated-sidebar.tsx",
-        "lib/utils.ts",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "lib/hooks/use-on-open.ts",
-        "components/motion/shared-layout-bg.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/popover-morph.tsx",
-        "components/motion/popover-position.ts",
-        "lib/focusable.ts"
-      ]
-    },
-    {
-      "slug": "button",
-      "name": "Button",
-      "files": [
-        "components/motion/button/index.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/stateful.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "lib/utils.ts",
-        "components/motion/magnetic.tsx"
-      ]
-    },
-    {
-      "slug": "input",
-      "name": "Input",
-      "files": [
-        "components/motion/input.tsx",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "card",
-      "name": "Card",
-      "files": [
-        "components/motion/card.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts",
-        "components/motion/button/index.tsx",
-        "components/motion/checkbox.tsx",
-        "components/motion/switch.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "components/motion/button/stateful.tsx",
-        "lib/hooks/use-hover-capable.ts",
-        "components/motion/magnetic.tsx"
-      ]
-    },
-    {
-      "slug": "checkbox",
-      "name": "Checkbox",
-      "files": [
-        "components/motion/checkbox.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "switch",
-      "name": "Switch",
-      "files": [
-        "components/motion/switch.tsx",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "select",
-      "name": "Select",
-      "files": [
-        "components/motion/select.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-listbox.ts",
-        "lib/utils.ts",
-        "lib/hooks/use-on-open.ts",
-        "lib/hooks/use-row-cursor.ts"
-      ]
-    },
-    {
-      "slug": "tabs",
-      "name": "Tabs",
-      "files": [
-        "components/motion/tabs.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "tooltip",
-      "name": "Tooltip",
-      "files": [
-        "components/motion/tooltip.tsx",
-        "components/motion/tooltip/grace.ts",
-        "components/motion/tooltip/positioner.tsx",
-        "components/motion/tooltip/use-position.ts",
-        "components/motion/tooltip-surface.tsx",
-        "lib/hooks/use-dismiss.ts",
-        "lib/hooks/use-hover-gesture.ts",
-        "lib/hooks/use-tap-gesture.ts",
-        "lib/utils.ts",
-        "lib/ease.ts",
-        "lib/touch.ts"
-      ]
-    },
-    {
-      "slug": "animated-badge",
-      "name": "Animated Badge",
-      "files": [
-        "components/motion/animated-badge.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "alert",
-      "name": "Animated Alert",
-      "files": [
-        "components/motion/alert.tsx",
-        "lib/ease.ts",
-        "lib/presence-gate.tsx",
-        "lib/utils.ts",
-        "components/motion/button/index.tsx",
-        "components/motion/tabs.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "components/motion/button/stateful.tsx",
-        "lib/hooks/use-hover-capable.ts",
-        "components/motion/magnetic.tsx"
-      ]
-    },
-    {
-      "slug": "animated-dropdown",
-      "name": "Animated Dropdown",
-      "files": [
-        "components/motion/animated-dropdown.tsx",
-        "components/motion/popover-morph.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "lib/hooks/use-on-open.ts",
-        "lib/presence-gate.tsx",
-        "lib/utils.ts",
-        "components/motion/popover-position.ts",
-        "lib/focusable.ts"
-      ]
-    },
-    {
-      "slug": "popover",
-      "name": "Popover",
-      "files": [
-        "components/motion/popover.tsx",
-        "components/motion/popover-position.ts",
-        "lib/hooks/use-dismiss.ts",
-        "lib/hooks/use-hover-gesture.ts",
-        "lib/hooks/use-tap-gesture.ts",
-        "lib/utils.ts",
-        "lib/touch.ts",
-        "components/motion/button/index.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "components/motion/button/stateful.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "components/motion/magnetic.tsx"
-      ]
-    },
-    {
-      "slug": "center-morph-modal",
-      "name": "Center Morph Modal",
-      "files": [
-        "components/motion/center-morph-modal.tsx",
-        "lib/ease.ts",
-        "lib/presence-gate.tsx",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "drawer",
-      "name": "Drawer",
-      "files": [
-        "components/motion/drawer.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-focus-trap.ts",
-        "lib/presence-gate.tsx",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "animated-toast-stack",
-      "name": "Animated Toast Stack",
-      "files": [
-        "components/motion/animated-toast-stack.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "theme-toggle",
-      "name": "Theme Toggle",
-      "files": [
-        "components/motion/theme-toggle.tsx",
-        "components/motion/action-swap.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "breadcrumb",
-      "name": "Animated Breadcrumb",
-      "files": [
-        "components/motion/breadcrumb.tsx",
-        "components/motion/popover-morph.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "lib/utils.ts",
-        "components/motion/popover-position.ts",
-        "lib/focusable.ts"
-      ]
-    },
-    {
-      "slug": "loader",
-      "name": "Loader",
-      "files": [
-        "components/motion/loader.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "table",
-      "name": "Table",
-      "files": [
-        "components/motion/table/index.tsx",
-        "components/motion/table/editable-cell.tsx",
-        "components/motion/table/overlay-scrollbars.tsx",
-        "components/motion/table/row-handle.tsx",
-        "components/motion/table/skeleton-rows.tsx",
-        "components/motion/table/table-header.tsx",
-        "components/motion/table/types.ts",
-        "components/motion/table/use-column-reorder.ts",
-        "components/motion/table/use-column-resize.ts",
-        "components/motion/table/use-column-sort.ts",
-        "components/motion/table/use-row-selection.ts",
-        "components/motion/table/utils.ts",
-        "components/motion/checkbox.tsx",
-        "lib/utils.ts",
-        "components/motion/table/table-menu.tsx",
-        "lib/ease.ts",
-        "lib/touch.ts"
-      ]
-    },
-    {
-      "slug": "combobox",
-      "name": "Combobox",
-      "files": [
-        "components/motion/combobox.tsx",
-        "components/motion/combobox/content.tsx",
-        "components/motion/combobox/context.tsx",
-        "components/motion/combobox/list.tsx",
-        "components/motion/combobox/trigger.tsx",
-        "components/motion/popover-position.ts",
-        "lib/utils.ts",
-        "components/motion/combobox/use-active-option.ts",
-        "lib/ease.ts"
-      ]
-    },
-    {
-      "slug": "sortable-stack",
-      "name": "Sortable List",
-      "files": [
-        "components/motion/sortable-list.tsx",
-        "components/motion/sortable-stack.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "number",
-      "name": "Number Animation",
-      "files": [
-        "components/motion/animated-number.tsx",
-        "components/motion/number-ticker.tsx",
-        "components/motion/digit-swap.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts"
-      ]
-    },
-    {
-      "slug": "text-animation",
-      "name": "Text Animation",
-      "files": [
-        "components/motion/text-reveal.tsx",
-        "components/motion/chromatic-text-reveal.tsx",
-        "components/motion/text-shimmer.tsx",
-        "components/motion/text-cascade.tsx",
-        "components/motion/text-scramble.tsx",
-        "lib/ease.ts",
-        "lib/utils.ts",
-        "lib/text-shimmer.ts",
-        "components/motion/action-swap.tsx"
-      ]
-    },
-    {
-      "slug": "line-chart",
-      "name": "Line Chart",
-      "files": [
-        "components/charts/line-chart.tsx",
-        "components/charts/line-chart/context.tsx",
-        "components/charts/line-chart/legend.tsx",
-        "components/charts/line-chart/plot.tsx",
-        "components/charts/line-chart/tooltip.tsx",
-        "components/charts/xy/data-table.tsx",
-        "components/charts/xy/model.ts",
-        "components/charts/xy/path.ts",
-        "lib/utils.ts",
-        "components/charts/xy/scale.ts",
-        "components/charts/xy/use-inspection.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "components/charts/xy/legend.tsx",
-        "components/charts/xy/axis.tsx",
-        "components/charts/xy/inspector.tsx",
-        "components/charts/xy/use-points.ts",
-        "components/charts/xy/use-width.ts",
-        "components/motion/text-shimmer.tsx",
-        "lib/ease.ts",
-        "components/charts/xy/tooltip-content.tsx",
-        "components/motion/tooltip-surface.tsx",
-        "lib/text-shimmer.ts",
-        "components/motion/number-ticker.tsx",
-        "components/motion/button/index.tsx",
-        "components/motion/tabs.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "components/motion/button/stateful.tsx",
-        "components/motion/magnetic.tsx"
-      ]
-    },
-    {
-      "slug": "sparkline",
-      "name": "Sparkline",
-      "files": [
-        "components/charts/sparkline.tsx",
-        "components/charts/xy/inspector.tsx",
-        "components/charts/xy/path.ts",
-        "components/charts/xy/use-inspection.ts",
-        "components/charts/xy/use-points.ts",
-        "components/charts/xy/use-width.ts",
-        "components/motion/number-ticker.tsx",
-        "lib/ease.ts",
-        "lib/hooks/use-hover-capable.ts",
-        "lib/utils.ts",
-        "components/motion/button/index.tsx",
-        "components/motion/button/base.tsx",
-        "components/motion/button/magnetic.tsx",
-        "components/motion/button/metallic.tsx",
-        "components/motion/button/stateful.tsx",
-        "components/motion/magnetic.tsx"
-      ]
-    }
-  ],
-  "installedFiles": [
-    "components/charts/line-chart.tsx",
-    "components/charts/line-chart/context.tsx",
-    "components/charts/line-chart/legend.tsx",
-    "components/charts/line-chart/plot.tsx",
-    "components/charts/line-chart/tooltip.tsx",
-    "components/charts/sparkline.tsx",
-    "components/charts/xy/axis.tsx",
-    "components/charts/xy/data-table.tsx",
-    "components/charts/xy/inspector.tsx",
-    "components/charts/xy/legend.tsx",
-    "components/charts/xy/model.ts",
-    "components/charts/xy/path.ts",
-    "components/charts/xy/scale.ts",
-    "components/charts/xy/tooltip-content.tsx",
-    "components/charts/xy/use-inspection.ts",
-    "components/charts/xy/use-points.ts",
-    "components/charts/xy/use-width.ts",
-    "components/motion/action-swap.tsx",
-    "components/motion/alert.tsx",
-    "components/motion/animated-badge.tsx",
-    "components/motion/animated-dropdown.tsx",
-    "components/motion/animated-number.tsx",
-    "components/motion/animated-sidebar.tsx",
-    "components/motion/animated-toast-stack.tsx",
-    "components/motion/breadcrumb.tsx",
-    "components/motion/button/base.tsx",
-    "components/motion/button/index.tsx",
-    "components/motion/button/magnetic.tsx",
-    "components/motion/button/metallic.tsx",
-    "components/motion/button/stateful.tsx",
-    "components/motion/card.tsx",
-    "components/motion/center-morph-modal.tsx",
-    "components/motion/checkbox.tsx",
-    "components/motion/chromatic-text-reveal.tsx",
-    "components/motion/combobox.tsx",
-    "components/motion/combobox/content.tsx",
-    "components/motion/combobox/context.tsx",
-    "components/motion/combobox/list.tsx",
-    "components/motion/combobox/trigger.tsx",
-    "components/motion/combobox/use-active-option.ts",
-    "components/motion/digit-swap.tsx",
-    "components/motion/drawer.tsx",
-    "components/motion/input.tsx",
-    "components/motion/loader.tsx",
-    "components/motion/magnetic.tsx",
-    "components/motion/number-ticker.tsx",
-    "components/motion/popover-morph.tsx",
-    "components/motion/popover-position.ts",
-    "components/motion/popover.tsx",
-    "components/motion/select.tsx",
-    "components/motion/shared-layout-bg.tsx",
-    "components/motion/sortable-list.tsx",
-    "components/motion/sortable-stack.tsx",
-    "components/motion/switch.tsx",
-    "components/motion/table/editable-cell.tsx",
-    "components/motion/table/index.tsx",
-    "components/motion/table/overlay-scrollbars.tsx",
-    "components/motion/table/row-handle.tsx",
-    "components/motion/table/skeleton-rows.tsx",
-    "components/motion/table/table-header.tsx",
-    "components/motion/table/table-menu.tsx",
-    "components/motion/table/types.ts",
-    "components/motion/table/use-column-reorder.ts",
-    "components/motion/table/use-column-resize.ts",
-    "components/motion/table/use-column-sort.ts",
-    "components/motion/table/use-row-selection.ts",
-    "components/motion/table/utils.ts",
-    "components/motion/tabs.tsx",
-    "components/motion/text-cascade.tsx",
-    "components/motion/text-reveal.tsx",
-    "components/motion/text-scramble.tsx",
-    "components/motion/text-shimmer.tsx",
-    "components/motion/theme-toggle.tsx",
-    "components/motion/tooltip-surface.tsx",
-    "components/motion/tooltip.tsx",
-    "components/motion/tooltip/grace.ts",
-    "components/motion/tooltip/positioner.tsx",
-    "components/motion/tooltip/use-position.ts",
-    "components/workspace/workspace-sidebar-shell.tsx",
-    "components/workspace/workspace-sidebar.tsx",
-    "lib/ease.ts",
-    "lib/focusable.ts",
-    "lib/hooks/use-dismiss.ts",
-    "lib/hooks/use-focus-trap.ts",
-    "lib/hooks/use-hover-capable.ts",
-    "lib/hooks/use-hover-gesture.ts",
-    "lib/hooks/use-listbox.ts",
-    "lib/hooks/use-on-open.ts",
-    "lib/hooks/use-row-cursor.ts",
-    "lib/hooks/use-tap-gesture.ts",
-    "lib/presence-gate.tsx",
-    "lib/text-shimmer.ts",
-    "lib/touch.ts",
-    "lib/utils.ts"
-  ]
+	"repository": "https://github.com/asharca/ui",
+	"documentation": "https://asharca.github.io/ui/llms.txt",
+	"fetchedAt": "2026-12-09T07:41:44.506Z",
+	"commitSha": "12a9c26",
+	"entries": [
+		{
+			"slug": "workspace-sidebar",
+			"name": "Workspace Sidebar",
+			"files": [
+				"components/workspace/workspace-sidebar-shell.tsx",
+				"components/workspace/workspace-sidebar.tsx",
+				"components/motion/animated-sidebar.tsx",
+				"lib/utils.ts",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"lib/hooks/use-on-open.ts",
+				"components/motion/shared-layout-bg.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/popover-morph.tsx",
+				"components/motion/popover-position.ts",
+				"lib/focusable.ts"
+			]
+		},
+		{
+			"slug": "button",
+			"name": "Button",
+			"files": [
+				"components/motion/button/index.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/stateful.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"lib/utils.ts",
+				"components/motion/magnetic.tsx"
+			]
+		},
+		{
+			"slug": "input",
+			"name": "Input",
+			"files": ["components/motion/input.tsx", "lib/utils.ts"]
+		},
+		{
+			"slug": "card",
+			"name": "Card",
+			"files": [
+				"components/motion/card.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts",
+				"components/motion/button/index.tsx",
+				"components/motion/checkbox.tsx",
+				"components/motion/switch.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"components/motion/button/stateful.tsx",
+				"lib/hooks/use-hover-capable.ts",
+				"components/motion/magnetic.tsx"
+			]
+		},
+		{
+			"slug": "checkbox",
+			"name": "Checkbox",
+			"files": ["components/motion/checkbox.tsx", "lib/ease.ts", "lib/utils.ts"]
+		},
+		{
+			"slug": "switch",
+			"name": "Switch",
+			"files": ["components/motion/switch.tsx", "lib/utils.ts"]
+		},
+		{
+			"slug": "select",
+			"name": "Select",
+			"files": [
+				"components/motion/select.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-listbox.ts",
+				"lib/utils.ts",
+				"lib/hooks/use-on-open.ts",
+				"lib/hooks/use-row-cursor.ts"
+			]
+		},
+		{
+			"slug": "tabs",
+			"name": "Tabs",
+			"files": ["components/motion/tabs.tsx", "lib/ease.ts", "lib/utils.ts"]
+		},
+		{
+			"slug": "tooltip",
+			"name": "Tooltip",
+			"files": [
+				"components/motion/tooltip.tsx",
+				"components/motion/tooltip/grace.ts",
+				"components/motion/tooltip/positioner.tsx",
+				"components/motion/tooltip/use-position.ts",
+				"components/motion/tooltip-surface.tsx",
+				"lib/hooks/use-dismiss.ts",
+				"lib/hooks/use-hover-gesture.ts",
+				"lib/hooks/use-tap-gesture.ts",
+				"lib/utils.ts",
+				"lib/ease.ts",
+				"lib/touch.ts"
+			]
+		},
+		{
+			"slug": "animated-badge",
+			"name": "Animated Badge",
+			"files": [
+				"components/motion/animated-badge.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "alert",
+			"name": "Animated Alert",
+			"files": [
+				"components/motion/alert.tsx",
+				"lib/ease.ts",
+				"lib/presence-gate.tsx",
+				"lib/utils.ts",
+				"components/motion/button/index.tsx",
+				"components/motion/tabs.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"components/motion/button/stateful.tsx",
+				"lib/hooks/use-hover-capable.ts",
+				"components/motion/magnetic.tsx"
+			]
+		},
+		{
+			"slug": "animated-dropdown",
+			"name": "Animated Dropdown",
+			"files": [
+				"components/motion/animated-dropdown.tsx",
+				"components/motion/popover-morph.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"lib/hooks/use-on-open.ts",
+				"lib/presence-gate.tsx",
+				"lib/utils.ts",
+				"components/motion/popover-position.ts",
+				"lib/focusable.ts"
+			]
+		},
+		{
+			"slug": "popover",
+			"name": "Popover",
+			"files": [
+				"components/motion/popover.tsx",
+				"components/motion/popover-position.ts",
+				"lib/hooks/use-dismiss.ts",
+				"lib/hooks/use-hover-gesture.ts",
+				"lib/hooks/use-tap-gesture.ts",
+				"lib/utils.ts",
+				"lib/touch.ts",
+				"components/motion/button/index.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"components/motion/button/stateful.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"components/motion/magnetic.tsx"
+			]
+		},
+		{
+			"slug": "center-morph-modal",
+			"name": "Center Morph Modal",
+			"files": [
+				"components/motion/center-morph-modal.tsx",
+				"lib/ease.ts",
+				"lib/presence-gate.tsx",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "drawer",
+			"name": "Drawer",
+			"files": [
+				"components/motion/drawer.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-focus-trap.ts",
+				"lib/presence-gate.tsx",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "animated-toast-stack",
+			"name": "Animated Toast Stack",
+			"files": [
+				"components/motion/animated-toast-stack.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "theme-toggle",
+			"name": "Theme Toggle",
+			"files": [
+				"components/motion/theme-toggle.tsx",
+				"components/motion/action-swap.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "breadcrumb",
+			"name": "Animated Breadcrumb",
+			"files": [
+				"components/motion/breadcrumb.tsx",
+				"components/motion/popover-morph.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"lib/utils.ts",
+				"components/motion/popover-position.ts",
+				"lib/focusable.ts"
+			]
+		},
+		{
+			"slug": "loader",
+			"name": "Loader",
+			"files": ["components/motion/loader.tsx", "lib/ease.ts", "lib/utils.ts"]
+		},
+		{
+			"slug": "table",
+			"name": "Table",
+			"files": [
+				"components/motion/table/index.tsx",
+				"components/motion/table/editable-cell.tsx",
+				"components/motion/table/overlay-scrollbars.tsx",
+				"components/motion/table/row-handle.tsx",
+				"components/motion/table/skeleton-rows.tsx",
+				"components/motion/table/table-header.tsx",
+				"components/motion/table/types.ts",
+				"components/motion/table/use-column-reorder.ts",
+				"components/motion/table/use-column-resize.ts",
+				"components/motion/table/use-column-sort.ts",
+				"components/motion/table/use-row-selection.ts",
+				"components/motion/table/utils.ts",
+				"components/motion/checkbox.tsx",
+				"lib/utils.ts",
+				"components/motion/table/table-menu.tsx",
+				"lib/ease.ts",
+				"lib/touch.ts"
+			]
+		},
+		{
+			"slug": "combobox",
+			"name": "Combobox",
+			"files": [
+				"components/motion/combobox.tsx",
+				"components/motion/combobox/content.tsx",
+				"components/motion/combobox/context.tsx",
+				"components/motion/combobox/list.tsx",
+				"components/motion/combobox/trigger.tsx",
+				"components/motion/popover-position.ts",
+				"lib/utils.ts",
+				"components/motion/combobox/use-active-option.ts",
+				"lib/ease.ts"
+			]
+		},
+		{
+			"slug": "sortable-stack",
+			"name": "Sortable List",
+			"files": [
+				"components/motion/sortable-list.tsx",
+				"components/motion/sortable-stack.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "number",
+			"name": "Number Animation",
+			"files": [
+				"components/motion/animated-number.tsx",
+				"components/motion/number-ticker.tsx",
+				"components/motion/digit-swap.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts"
+			]
+		},
+		{
+			"slug": "text-animation",
+			"name": "Text Animation",
+			"files": [
+				"components/motion/text-reveal.tsx",
+				"components/motion/chromatic-text-reveal.tsx",
+				"components/motion/text-shimmer.tsx",
+				"components/motion/text-cascade.tsx",
+				"components/motion/text-scramble.tsx",
+				"lib/ease.ts",
+				"lib/utils.ts",
+				"lib/text-shimmer.ts",
+				"components/motion/action-swap.tsx"
+			]
+		},
+		{
+			"slug": "line-chart",
+			"name": "Line Chart",
+			"files": [
+				"components/charts/line-chart.tsx",
+				"components/charts/line-chart/context.tsx",
+				"components/charts/line-chart/legend.tsx",
+				"components/charts/line-chart/plot.tsx",
+				"components/charts/line-chart/tooltip.tsx",
+				"components/charts/xy/data-table.tsx",
+				"components/charts/xy/model.ts",
+				"components/charts/xy/path.ts",
+				"lib/utils.ts",
+				"components/charts/xy/scale.ts",
+				"components/charts/xy/use-inspection.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"components/charts/xy/legend.tsx",
+				"components/charts/xy/axis.tsx",
+				"components/charts/xy/inspector.tsx",
+				"components/charts/xy/use-points.ts",
+				"components/charts/xy/use-width.ts",
+				"components/motion/text-shimmer.tsx",
+				"lib/ease.ts",
+				"components/charts/xy/tooltip-content.tsx",
+				"components/motion/tooltip-surface.tsx",
+				"lib/text-shimmer.ts",
+				"components/motion/number-ticker.tsx",
+				"components/motion/button/index.tsx",
+				"components/motion/tabs.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"components/motion/button/stateful.tsx",
+				"components/motion/magnetic.tsx"
+			]
+		},
+		{
+			"slug": "sparkline",
+			"name": "Sparkline",
+			"files": [
+				"components/charts/sparkline.tsx",
+				"components/charts/xy/inspector.tsx",
+				"components/charts/xy/path.ts",
+				"components/charts/xy/use-inspection.ts",
+				"components/charts/xy/use-points.ts",
+				"components/charts/xy/use-width.ts",
+				"components/motion/number-ticker.tsx",
+				"lib/ease.ts",
+				"lib/hooks/use-hover-capable.ts",
+				"lib/utils.ts",
+				"components/motion/button/index.tsx",
+				"components/motion/button/base.tsx",
+				"components/motion/button/magnetic.tsx",
+				"components/motion/button/metallic.tsx",
+				"components/motion/button/stateful.tsx",
+				"components/motion/magnetic.tsx"
+			]
+		}
+	],
+	"installedFiles": [
+		"components/charts/line-chart.tsx",
+		"components/charts/line-chart/context.tsx",
+		"components/charts/line-chart/legend.tsx",
+		"components/charts/line-chart/plot.tsx",
+		"components/charts/line-chart/tooltip.tsx",
+		"components/charts/sparkline.tsx",
+		"components/charts/xy/axis.tsx",
+		"components/charts/xy/data-table.tsx",
+		"components/charts/xy/inspector.tsx",
+		"components/charts/xy/legend.tsx",
+		"components/charts/xy/model.ts",
+		"components/charts/xy/path.ts",
+		"components/charts/xy/scale.ts",
+		"components/charts/xy/tooltip-content.tsx",
+		"components/charts/xy/use-inspection.ts",
+		"components/charts/xy/use-points.ts",
+		"components/charts/xy/use-width.ts",
+		"components/motion/action-swap.tsx",
+		"components/motion/alert.tsx",
+		"components/motion/animated-badge.tsx",
+		"components/motion/animated-dropdown.tsx",
+		"components/motion/animated-number.tsx",
+		"components/motion/animated-sidebar.tsx",
+		"components/motion/animated-toast-stack.tsx",
+		"components/motion/breadcrumb.tsx",
+		"components/motion/button/base.tsx",
+		"components/motion/button/index.tsx",
+		"components/motion/button/magnetic.tsx",
+		"components/motion/button/metallic.tsx",
+		"components/motion/button/stateful.tsx",
+		"components/motion/card.tsx",
+		"components/motion/center-morph-modal.tsx",
+		"components/motion/checkbox.tsx",
+		"components/motion/chromatic-text-reveal.tsx",
+		"components/motion/combobox.tsx",
+		"components/motion/combobox/content.tsx",
+		"components/motion/combobox/context.tsx",
+		"components/motion/combobox/list.tsx",
+		"components/motion/combobox/trigger.tsx",
+		"components/motion/combobox/use-active-option.ts",
+		"components/motion/digit-swap.tsx",
+		"components/motion/drawer.tsx",
+		"components/motion/input.tsx",
+		"components/motion/loader.tsx",
+		"components/motion/magnetic.tsx",
+		"components/motion/number-ticker.tsx",
+		"components/motion/popover-morph.tsx",
+		"components/motion/popover-position.ts",
+		"components/motion/popover.tsx",
+		"components/motion/select.tsx",
+		"components/motion/shared-layout-bg.tsx",
+		"components/motion/sortable-list.tsx",
+		"components/motion/sortable-stack.tsx",
+		"components/motion/switch.tsx",
+		"components/motion/table/editable-cell.tsx",
+		"components/motion/table/index.tsx",
+		"components/motion/table/overlay-scrollbars.tsx",
+		"components/motion/table/row-handle.tsx",
+		"components/motion/table/skeleton-rows.tsx",
+		"components/motion/table/table-header.tsx",
+		"components/motion/table/table-menu.tsx",
+		"components/motion/table/types.ts",
+		"components/motion/table/use-column-reorder.ts",
+		"components/motion/table/use-column-resize.ts",
+		"components/motion/table/use-column-sort.ts",
+		"components/motion/table/use-row-selection.ts",
+		"components/motion/table/utils.ts",
+		"components/motion/tabs.tsx",
+		"components/motion/text-cascade.tsx",
+		"components/motion/text-reveal.tsx",
+		"components/motion/text-scramble.tsx",
+		"components/motion/text-shimmer.tsx",
+		"components/motion/theme-toggle.tsx",
+		"components/motion/tooltip-surface.tsx",
+		"components/motion/tooltip.tsx",
+		"components/motion/tooltip/grace.ts",
+		"components/motion/tooltip/positioner.tsx",
+		"components/motion/tooltip/use-position.ts",
+		"components/workspace/workspace-sidebar-shell.tsx",
+		"components/workspace/workspace-sidebar.tsx",
+		"lib/ease.ts",
+		"lib/focusable.ts",
+		"lib/hooks/use-dismiss.ts",
+		"lib/hooks/use-focus-trap.ts",
+		"lib/hooks/use-hover-capable.ts",
+		"lib/hooks/use-hover-gesture.ts",
+		"lib/hooks/use-listbox.ts",
+		"lib/hooks/use-on-open.ts",
+		"lib/hooks/use-row-cursor.ts",
+		"lib/hooks/use-tap-gesture.ts",
+		"lib/presence-gate.tsx",
+		"lib/text-shimmer.ts",
+		"lib/touch.ts",
+		"lib/utils.ts"
+	]
 }

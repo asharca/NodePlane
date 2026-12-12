@@ -26,19 +26,29 @@ type Exporter interface {
 }
 
 // ExportFilter narrows and re-ranks exported proxies for scenario-specific
-// Mihomo proxy-providers (e.g. Pool-Relay, Pool-AI, Pool-Fast, Pool-General).
+// Mihomo proxy-providers (e.g. Pool-Relay, Pool-AI, Pool-Google-AI, Pool-Fast, Pool-General).
 type ExportFilter struct {
-	Top          int
-	FallbackTop  int
-	MinSpeedKbps int
-	MaxLatencyMs int
-	Platforms    []string
-	Countries    []string
-	IncludeSubs  []string
-	ExcludeSubs  []string
-	ExcludeName  string
-	Sort         string // "", "score", "speed_desc", "latency_asc"
-	excludeRe    *regexp.Regexp
+	Top              int
+	FallbackTop      int
+	MinSpeedKbps     int
+	MaxLatencyMs     int
+	Platforms        []string
+	Countries        []string
+	ExcludeCountries []string
+	PreferCountries  []string
+	IncludeSubs      []string
+	ExcludeSubs      []string
+	ExcludeName      string
+	ExcludeInfo      bool
+	CleanIP          bool
+	DedupIP          bool
+	PerSubMax        int
+	PerCountryMax    int
+	PerServerMax     int
+	StableName       bool
+	StickyHead       bool
+	Sort             string // "", "score", "ai_clean", "speed_desc", "latency_asc"
+	excludeRe        *regexp.Regexp
 }
 
 func (f ExportFilter) active() bool {
@@ -48,9 +58,19 @@ func (f ExportFilter) active() bool {
 		f.MaxLatencyMs > 0 ||
 		len(f.Platforms) > 0 ||
 		len(f.Countries) > 0 ||
+		len(f.ExcludeCountries) > 0 ||
+		len(f.PreferCountries) > 0 ||
 		len(f.IncludeSubs) > 0 ||
 		len(f.ExcludeSubs) > 0 ||
 		f.ExcludeName != "" ||
+		f.ExcludeInfo ||
+		f.CleanIP ||
+		f.DedupIP ||
+		f.PerSubMax > 0 ||
+		f.PerCountryMax > 0 ||
+		f.PerServerMax > 0 ||
+		f.StableName ||
+		f.StickyHead ||
 		f.Sort != ""
 }
 
@@ -121,21 +141,40 @@ func parsePositiveInt(raw string) int {
 	return v
 }
 
+func parseBoolParam(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func parseExportFilter(req *http.Request) (ExportFilter, error) {
 	q := req.URL.Query()
 	f := ExportFilter{
-		Top:          parsePositiveInt(q.Get("top")),
-		FallbackTop:  parsePositiveInt(q.Get("fallback_top")),
-		MinSpeedKbps: parsePositiveInt(q.Get("min_speed")),
-		MaxLatencyMs: parsePositiveInt(q.Get("max_latency")),
-		Platforms:    parseCSVParam(q.Get("platforms"), true),
-		Countries:    parseCSVParam(q.Get("countries"), false),
-		IncludeSubs:  parseCSVParam(q.Get("include_subs"), true),
-		ExcludeSubs:  parseCSVParam(q.Get("exclude_subs"), true),
-		ExcludeName:  strings.TrimSpace(q.Get("exclude_name")),
-		Sort:         strings.ToLower(strings.TrimSpace(q.Get("sort"))),
+		Top:              parsePositiveInt(q.Get("top")),
+		FallbackTop:      parsePositiveInt(q.Get("fallback_top")),
+		MinSpeedKbps:     parsePositiveInt(q.Get("min_speed")),
+		MaxLatencyMs:     parsePositiveInt(q.Get("max_latency")),
+		Platforms:        parseCSVParam(q.Get("platforms"), true),
+		Countries:        parseCSVParam(q.Get("countries"), false),
+		ExcludeCountries: parseCSVParam(q.Get("exclude_countries"), false),
+		PreferCountries:  parseCSVParam(q.Get("prefer_countries"), false),
+		IncludeSubs:      parseCSVParam(q.Get("include_subs"), true),
+		ExcludeSubs:      parseCSVParam(q.Get("exclude_subs"), true),
+		ExcludeName:      strings.TrimSpace(q.Get("exclude_name")),
+		ExcludeInfo:      parseBoolParam(q.Get("exclude_info")),
+		CleanIP:          parseBoolParam(q.Get("clean_ip")),
+		DedupIP:          parseBoolParam(q.Get("dedup_ip")),
+		PerSubMax:        parsePositiveInt(q.Get("per_sub_max")),
+		PerCountryMax:    parsePositiveInt(q.Get("per_country_max")),
+		PerServerMax:     parsePositiveInt(q.Get("per_server_max")),
+		StableName:       parseBoolParam(q.Get("stable_name")),
+		StickyHead:       parseBoolParam(q.Get("sticky_head")),
+		Sort:             strings.ToLower(strings.TrimSpace(q.Get("sort"))),
 	}
-	if f.Sort != "" && f.Sort != "score" && f.Sort != "speed_desc" && f.Sort != "latency_asc" {
+	if f.Sort != "" && f.Sort != "score" && f.Sort != "ai_clean" && f.Sort != "speed_desc" && f.Sort != "latency_asc" {
 		return f, fmt.Errorf("invalid sort %q", f.Sort)
 	}
 	if f.ExcludeName != "" {

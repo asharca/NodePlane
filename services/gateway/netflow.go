@@ -575,6 +575,13 @@ var staticGatewayClientIPs = map[string]bool{
 	"192.168.10.1": true,
 	"192.168.20.1": true,
 	"192.168.99.1": true,
+	"10.0.0.1":     true,
+	"10.0.1.1":     true,
+	"10.0.10.1":    true,
+	"10.0.200.1":   true,
+	"192.168.5.1":  true,
+	"10.10.10.1":   true,
+	"10.8.0.1":     true,
 }
 
 type netflowSiteRule struct {
@@ -597,31 +604,38 @@ type netflowBucketVal struct {
 }
 
 type netflowCollector struct {
-	listenAddr string
-	lanCIDRs   []netip.Prefix
-	siteRules  []netflowSiteRule
-	resolver   *dnsIPResolver
-	decoder    *netflowDecoder
+	listenAddr      string
+	guiyangExporter string
+	lanCIDRs        []netip.Prefix
+	siteRules       []netflowSiteRule
+	resolver        *dnsIPResolver
+	decoder         *netflowDecoder
 
-	mu                 sync.Mutex
-	staticExcludedIfs  map[uint32]bool
-	dynamicExcludedIfs map[uint32]bool
-	infraIPs           map[string]bool
-	buffer             map[netflowBucketKey]*netflowBucketVal
+	mu                        sync.Mutex
+	staticExcludedGlobal      map[uint32]bool
+	staticExcludedByExporter  map[string]map[uint32]bool
+	dynamicExcludedByExporter map[string]map[uint32]bool
+	staticExcludedClients     map[string]bool
+	infraIPs                  map[string]bool
+	buffer                    map[netflowBucketKey]*netflowBucketVal
 
 	// Diagnostic counters
-	packetsTotal          int64
-	recordsAccepted       int64
-	upBytesAccepted       int64
-	downBytesAccepted     int64
-	dnsResolved           int64
-	droppedExcludedIface  int64
-	droppedNoTemplate     int64
-	loggedFirstFlush      bool
+	packetsTotal         int64
+	recordsAccepted      int64
+	upBytesAccepted      int64
+	downBytesAccepted    int64
+	dnsResolved          int64
+	droppedExcludedIface int64
+	droppedNoTemplate    int64
+	loggedFirstFlush     bool
 }
 
 func newNetflowCollector(resolver *dnsIPResolver) *netflowCollector {
 	listenAddr := strings.TrimSpace(os.Getenv("NETFLOW_LISTEN_ADDR"))
+	guiyangExporter := strings.TrimSpace(os.Getenv("NETFLOW_GUIYANG_EXPORTER_IP"))
+	if guiyangExporter == "" {
+		guiyangExporter = "172.16.1.2"
+	}
 
 	rawLANs := strings.TrimSpace(os.Getenv("NETFLOW_LAN_CIDRS"))
 	var lanStrs []string
@@ -637,14 +651,34 @@ func newNetflowCollector(resolver *dnsIPResolver) *netflowCollector {
 		}
 	}
 
-	staticEx := make(map[uint32]bool)
+	staticGlobal := make(map[uint32]bool)
+	staticByExp := make(map[string]map[uint32]bool)
 	for _, s := range strings.Split(os.Getenv("NETFLOW_EXCLUDE_IFINDEXES"), ",") {
 		s = strings.TrimSpace(s)
 		if s == "" {
 			continue
 		}
+		if exp, idStr, ok := strings.Cut(s, ":"); ok {
+			exp = strings.TrimSpace(exp)
+			idStr = strings.TrimSpace(idStr)
+			if id, err := strconv.ParseUint(idStr, 10, 32); err == nil && exp != "" {
+				if staticByExp[exp] == nil {
+					staticByExp[exp] = make(map[uint32]bool)
+				}
+				staticByExp[exp][uint32(id)] = true
+			}
+			continue
+		}
 		if id, err := strconv.ParseUint(s, 10, 32); err == nil {
-			staticEx[uint32(id)] = true
+			staticGlobal[uint32(id)] = true
+		}
+	}
+
+	staticClients := make(map[string]bool)
+	for _, s := range strings.Split(os.Getenv("NETFLOW_EXCLUDE_CLIENT_IPS"), ",") {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			staticClients[s] = true
 		}
 	}
 
@@ -665,24 +699,30 @@ func newNetflowCollector(resolver *dnsIPResolver) *netflowCollector {
 		}
 	}
 
-	infra := make(map[string]bool, len(infraHardcoded)+len(staticGatewayClientIPs))
+	infra := make(map[string]bool, len(infraHardcoded)+len(staticGatewayClientIPs)+len(staticClients))
 	for k := range infraHardcoded {
 		infra[k] = true
 	}
 	for k := range staticGatewayClientIPs {
 		infra[k] = true
 	}
+	for k := range staticClients {
+		infra[k] = true
+	}
 
 	return &netflowCollector{
-		listenAddr:         listenAddr,
-		lanCIDRs:           lanCIDRs,
-		siteRules:          siteRules,
-		resolver:           resolver,
-		decoder:            newNetflowDecoder(),
-		staticExcludedIfs:  staticEx,
-		dynamicExcludedIfs: make(map[uint32]bool),
-		infraIPs:           infra,
-		buffer:             make(map[netflowBucketKey]*netflowBucketVal),
+		listenAddr:                listenAddr,
+		guiyangExporter:           guiyangExporter,
+		lanCIDRs:                  lanCIDRs,
+		siteRules:                 siteRules,
+		resolver:                  resolver,
+		decoder:                   newNetflowDecoder(),
+		staticExcludedGlobal:      staticGlobal,
+		staticExcludedByExporter:  staticByExp,
+		dynamicExcludedByExporter: make(map[string]map[uint32]bool),
+		staticExcludedClients:     staticClients,
+		infraIPs:                  infra,
+		buffer:                    make(map[netflowBucketKey]*netflowBucketVal),
 	}
 }
 
@@ -709,18 +749,29 @@ func (c *netflowCollector) resolveSite(ip netip.Addr) string {
 	return inferSiteFromIP(unmapped.String())
 }
 
-func (c *netflowCollector) isExcludedIfaceLocked(ifIndex uint32) bool {
+func (c *netflowCollector) isExcludedIfaceLocked(exporter string, ifIndex uint32) bool {
 	if ifIndex == 0 {
 		return false
 	}
-	return c.staticExcludedIfs[ifIndex] || c.dynamicExcludedIfs[ifIndex]
+	if c.staticExcludedGlobal[ifIndex] {
+		return true
+	}
+	if exporter != "" {
+		if m := c.staticExcludedByExporter[exporter]; m != nil && m[ifIndex] {
+			return true
+		}
+		if m := c.dynamicExcludedByExporter[exporter]; m != nil && m[ifIndex] {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *netflowCollector) isInfraIPLocked(ip string) bool {
 	return c.infraIPs[ip]
 }
 
-func (c *netflowCollector) processRecord(now time.Time, rec netflowRecord) {
+func (c *netflowCollector) processRecord(now time.Time, exporter string, rec netflowRecord) {
 	if !rec.SrcIP.IsValid() || !rec.DstIP.IsValid() {
 		return
 	}
@@ -775,7 +826,7 @@ func (c *netflowCollector) processRecord(now time.Time, rec netflowRecord) {
 	remoteStr := remoteIP.String()
 
 	c.mu.Lock()
-	excluded := c.isExcludedIfaceLocked(rec.InputIface) || c.isExcludedIfaceLocked(rec.OutputIface)
+	excluded := c.isExcludedIfaceLocked(exporter, rec.InputIface) || c.isExcludedIfaceLocked(exporter, rec.OutputIface)
 	if excluded {
 		c.droppedExcludedIface++
 		c.mu.Unlock()
@@ -837,7 +888,7 @@ func (c *netflowCollector) handlePacket(now time.Time, exporter string, pkt []by
 	c.mu.Unlock()
 
 	for _, rec := range records {
-		c.processRecord(now, rec)
+		c.processRecord(now, exporter, rec)
 	}
 }
 
@@ -1074,8 +1125,11 @@ func (c *netflowCollector) refreshInfraAndIfaces(ctx context.Context) {
 
 	// 1. Refresh infrastructure IP set from DB.
 	dbInfra := loadInfrastructureIPSet(ctx)
-	mergedInfra := make(map[string]bool, len(dbInfra)+len(staticGatewayClientIPs))
+	mergedInfra := make(map[string]bool, len(dbInfra)+len(staticGatewayClientIPs)+len(c.staticExcludedClients))
 	for k := range staticGatewayClientIPs {
+		mergedInfra[k] = true
+	}
+	for k := range c.staticExcludedClients {
 		mergedInfra[k] = true
 	}
 	for k, v := range dbInfra {
@@ -1114,7 +1168,7 @@ func (c *netflowCollector) refreshInfraAndIfaces(ctx context.Context) {
 	wgIfs := parseRouterOSExcludedWGIfIndexes(terseOut, oidOut)
 	if len(wgIfs) > 0 {
 		c.mu.Lock()
-		c.dynamicExcludedIfs = wgIfs
+		c.dynamicExcludedByExporter[c.guiyangExporter] = wgIfs
 		c.mu.Unlock()
 	}
 }

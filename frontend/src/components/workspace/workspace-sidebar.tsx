@@ -1,15 +1,25 @@
 "use client";
+
 // asharca.github.io/ui/components/blocks/workspace-sidebar
 
-import { motion, useReducedMotion } from "motion/react";
 import { PanelLeft, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
-  AnimatedSidebar, AnimatedSidebarClose, AnimatedSidebarContent,
-  AnimatedSidebarFooter, AnimatedSidebarGroup,
-  AnimatedSidebarHeader, AnimatedSidebarMenu, AnimatedSidebarMenuButton,
-  AnimatedSidebarMenuItem, AnimatedSidebarMenuSub, AnimatedSidebarMenuSubButton,
-  AnimatedSidebarMenuSubItem, AnimatedSidebarTrigger, useAnimatedSidebar,
+	AnimatedSidebar,
+	AnimatedSidebarClose,
+	AnimatedSidebarContent,
+	AnimatedSidebarFooter,
+	AnimatedSidebarGroup,
+	AnimatedSidebarHeader,
+	AnimatedSidebarMenu,
+	AnimatedSidebarMenuButton,
+	AnimatedSidebarMenuItem,
+	AnimatedSidebarMenuSub,
+	AnimatedSidebarMenuSubButton,
+	AnimatedSidebarMenuSubItem,
+	AnimatedSidebarTrigger,
+	useAnimatedSidebar,
 } from "@/components/motion/animated-sidebar";
 import { EASE_OUT, SPRING_LAYOUT } from "@/lib/ease";
 import { useHoverCapable } from "@/lib/hooks/use-hover-capable";
@@ -17,16 +27,20 @@ import { useOnOpen } from "@/lib/hooks/use-on-open";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceSidebarItem {
-  id: string;
-  label: string;
-  icon?: ReactNode;
-  badge?: ReactNode;
-  href?: string;
-  disabled?: boolean;
-  /** Exactly one nested level. Parents toggle their children instead of navigating. */
-  children?: Omit<WorkspaceSidebarItem, "children">[];
+	id: string;
+	label: string;
+	icon?: ReactNode;
+	badge?: ReactNode;
+	href?: string;
+	disabled?: boolean;
+	/** Exactly one nested level. Parents toggle their children instead of navigating. */
+	children?: Omit<WorkspaceSidebarItem, "children">[];
 }
-export interface WorkspaceSidebarGroup { id: string; title?: string; items: WorkspaceSidebarItem[] }
+export interface WorkspaceSidebarGroup {
+	id: string;
+	title?: string;
+	items: WorkspaceSidebarItem[];
+}
 export interface WorkspaceSidebarProps {
 	groups: WorkspaceSidebarGroup[];
 	activeId?: string;
@@ -40,44 +54,87 @@ export interface WorkspaceSidebarProps {
 	className?: string;
 }
 
-function WorkspaceNavigationItem({ item, activeId, onSelect, compact }: {
-  item: WorkspaceSidebarItem;
-  activeId?: string;
-  onSelect?: (id: string) => void;
-  compact: boolean;
+function WorkspaceNavigationItem({
+	item,
+	activeId,
+	onSelect,
+	compact,
+}: {
+	item: WorkspaceSidebarItem;
+	activeId?: string;
+	onSelect?: (id: string) => void;
+	compact: boolean;
 }) {
-  const children = item.children?.length ? item.children : undefined;
-  const activeChild = children?.some((child) => child.id === activeId) ?? false;
-  const [expanded, setExpanded] = useState(activeChild);
-  const [previousActive, setPreviousActive] = useState(activeId);
-  if (previousActive !== activeId) {
-    setPreviousActive(activeId);
-    if (activeChild) setExpanded(true);
-  }
-  return <AnimatedSidebarMenuItem>
-    <AnimatedSidebarMenuButton
-      isActive={activeId === item.id || (compact && activeChild)}
-      ariaExpanded={children ? !compact && expanded : undefined}
-      onSelect={() => children ? setExpanded((current) => compact || !current) : onSelect?.(item.id)}
-      href={children ? undefined : item.href} icon={item.icon} badge={item.badge} disabled={item.disabled}
-      className={cn("min-h-9 gap-2 overflow-visible rounded-lg px-2 text-xs [&>span:first-child:not([aria-hidden])]:rounded-lg [&>span[aria-hidden=true]]:size-5 [&_svg]:size-[18px] [&>span.absolute]:bg-[var(--workspace-surface,var(--background))]", activeChild && !compact && "bg-foreground/5 text-foreground")}
-    >
-      {item.label}
-    </AnimatedSidebarMenuButton>
-    {children && <div inert={compact || !expanded || item.disabled} aria-hidden={compact || !expanded || item.disabled}>
-      <AnimatedSidebarMenuSub open={expanded} className="ml-4 gap-1 border-foreground/10 pl-3">
-        {children.map((child) => <AnimatedSidebarMenuSubItem key={child.id}>
-          <AnimatedSidebarMenuSubButton href={child.href} icon={child.icon}
-            disabled={item.disabled || child.disabled} isActive={activeId === child.id}
-            onSelect={() => onSelect?.(child.id)}
-            className={cn("min-h-9 [&_svg]:size-3.5", !child.icon && "[&>span[aria-hidden=true]:first-child]:hidden", activeId === child.id && "bg-[var(--workspace-surface,var(--background))] font-medium hover:bg-[var(--workspace-surface,var(--background))]")}
-          >
-            <span className="flex min-w-0 items-center gap-2"><span className="truncate">{child.label}</span>{child.badge != null && <span className="ml-auto shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">{child.badge}</span>}</span>
-          </AnimatedSidebarMenuSubButton>
-        </AnimatedSidebarMenuSubItem>)}
-      </AnimatedSidebarMenuSub>
-    </div>}
-  </AnimatedSidebarMenuItem>;
+	const children = item.children?.length ? item.children : undefined;
+	const activeChild = children?.some((child) => child.id === activeId) ?? false;
+	const [expanded, setExpanded] = useState(activeChild);
+	const [previousActive, setPreviousActive] = useState(activeId);
+	if (previousActive !== activeId) {
+		setPreviousActive(activeId);
+		if (activeChild) setExpanded(true);
+	}
+	return (
+		<AnimatedSidebarMenuItem>
+			<AnimatedSidebarMenuButton
+				isActive={activeId === item.id || (compact && activeChild)}
+				ariaExpanded={children ? !compact && expanded : undefined}
+				onSelect={() =>
+					children
+						? setExpanded((current) => compact || !current)
+						: onSelect?.(item.id)
+				}
+				href={children ? undefined : item.href}
+				icon={item.icon}
+				badge={item.badge}
+				disabled={item.disabled}
+				className={cn(
+					"min-h-9 gap-2 overflow-visible rounded-lg px-2 text-xs [&>span.absolute]:bg-[var(--workspace-surface,var(--background))] [&>span:first-child:not([aria-hidden])]:rounded-lg [&>span[aria-hidden=true]]:size-5 [&_svg]:size-[18px]",
+					activeChild && !compact && "bg-foreground/5 text-foreground",
+				)}
+			>
+				{item.label}
+			</AnimatedSidebarMenuButton>
+			{children && (
+				<div
+					inert={compact || !expanded || item.disabled}
+					aria-hidden={compact || !expanded || item.disabled}
+				>
+					<AnimatedSidebarMenuSub
+						open={expanded}
+						className="ml-4 gap-1 border-foreground/10 pl-3"
+					>
+						{children.map((child) => (
+							<AnimatedSidebarMenuSubItem key={child.id}>
+								<AnimatedSidebarMenuSubButton
+									href={child.href}
+									icon={child.icon}
+									disabled={item.disabled || child.disabled}
+									isActive={activeId === child.id}
+									onSelect={() => onSelect?.(child.id)}
+									className={cn(
+										"min-h-9 [&_svg]:size-3.5",
+										!child.icon &&
+											"[&>span[aria-hidden=true]:first-child]:hidden",
+										activeId === child.id &&
+											"bg-[var(--workspace-surface,var(--background))] font-medium hover:bg-[var(--workspace-surface,var(--background))]",
+									)}
+								>
+									<span className="flex min-w-0 items-center gap-2">
+										<span className="truncate">{child.label}</span>
+										{child.badge != null && (
+											<span className="ml-auto shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+												{child.badge}
+											</span>
+										)}
+									</span>
+								</AnimatedSidebarMenuSubButton>
+							</AnimatedSidebarMenuSubItem>
+						))}
+					</AnimatedSidebarMenuSub>
+				</div>
+			)}
+		</AnimatedSidebarMenuItem>
+	);
 }
 
 /** Composition of beUI primitives, not a second copy of the sidebar engine.

@@ -1,6 +1,5 @@
 import { Database } from "lucide-react";
 import { useState } from "react";
-import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,8 +15,15 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { isApiError } from "@/lib/client";
+import { toast } from "@/lib/toast";
 import {
 	useImportNodes,
 	useRefreshSubscription,
@@ -88,11 +94,12 @@ export function NodeSourceMenu({
 			{ id: subscriptionId, config },
 			{
 				onSuccess: () => {
-					toast.success(config ? `已设置通过 ${node?.name} 拉取` : "已切换为直连拉取");
+					toast.success(
+						config ? `已设置通过 ${node?.name} 拉取` : "已切换为直连拉取",
+					);
 					setProxyOpen(false);
 				},
-				onError: (e) =>
-					toast.error(isApiError(e) ? e.message : "保存失败"),
+				onError: (e) => toast.error(isApiError(e) ? e.message : "保存失败"),
 			},
 		);
 	};
@@ -100,7 +107,10 @@ export function NodeSourceMenu({
 	return (
 		<>
 			<DropdownMenu>
-				<DropdownMenuTrigger aria-label="节点来源" className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted">
+				<DropdownMenuTrigger
+					aria-label="节点来源"
+					className="inline-flex size-8 items-center justify-center rounded-xl border border-border bg-card text-foreground hover:bg-muted"
+				>
 					<Database size={14} />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end">
@@ -129,7 +139,8 @@ export function NodeSourceMenu({
 				<DialogContent>
 					<DialogTitle>导入节点</DialogTitle>
 					<DialogDescription>
-						粘贴 Clash YAML（proxies:）或 V2Ray / Base64 订阅内容，将替换当前分组下的节点列表。
+						粘贴 Clash YAML（proxies:）或 V2Ray / Base64
+						订阅内容，将替换当前分组下的节点列表。
 					</DialogDescription>
 					<textarea
 						value={content}
@@ -141,9 +152,9 @@ export function NodeSourceMenu({
 						className="mt-3 w-full resize-y rounded-lg border border-border-strong/75 bg-background p-3 font-mono text-xs leading-5 outline-none transition-colors placeholder:text-muted-foreground/65 hover:border-border-strong focus:border-primary/60 focus:ring-2 focus:ring-ring/25"
 					/>
 					<DialogFooter>
-						<DialogClose><Button variant="outline">
-							取消
-						</Button></DialogClose>
+						<DialogClose>
+							<Button variant="outline">取消</Button>
+						</DialogClose>
 						<Button
 							onClick={handleImport}
 							loading={importMut.isPending}
@@ -177,9 +188,9 @@ export function NodeSourceMenu({
 						</Select>
 					</div>
 					<DialogFooter>
-						<DialogClose><Button variant="outline">
-							取消
-						</Button></DialogClose>
+						<DialogClose>
+							<Button variant="outline">取消</Button>
+						</DialogClose>
 						<Button onClick={handleSaveProxy} loading={setProxyMut.isPending}>
 							保存
 						</Button>

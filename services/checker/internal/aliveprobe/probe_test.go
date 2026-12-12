@@ -18,9 +18,9 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func TestProbe_AnyHTTPResponseProvesReachability(t *testing.T) {
-	for _, status := range []int{http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
+func TestProbe_AcceptsOnly2xxResponses(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNoContent} {
+		t.Run("ok_"+http.StatusText(status), func(t *testing.T) {
 			var method string
 			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				method = req.Method
@@ -34,7 +34,7 @@ func TestProbe_AnyHTTPResponseProvesReachability(t *testing.T) {
 
 			alive, latency := Probe(context.Background(), client, DefaultTestURL)
 			if !alive {
-				t.Fatalf("HTTP %d completed through the proxy, want alive", status)
+				t.Fatalf("HTTP %d should be alive", status)
 			}
 			if latency <= 0 {
 				t.Fatalf("latency = %d, want a positive value", latency)
@@ -44,12 +44,30 @@ func TestProbe_AnyHTTPResponseProvesReachability(t *testing.T) {
 			}
 		})
 	}
+
+	for _, status := range []int{http.StatusFound, http.StatusForbidden, http.StatusProxyAuthRequired, http.StatusNotFound, http.StatusBadGateway, http.StatusServiceUnavailable} {
+		t.Run("reject_"+http.StatusText(status), func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: status,
+					Body:       http.NoBody,
+					Header:     make(http.Header),
+					Request:    req,
+				}, nil
+			})}
+
+			alive, latency := Probe(context.Background(), client, DefaultTestURL)
+			if alive || latency != 0 {
+				t.Fatalf("HTTP %d must be rejected as dead, got alive=%v latency=%d", status, alive, latency)
+			}
+		})
+	}
 }
 
 func TestProbe_ParityWithMihomoURLTest(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		time.Sleep(5 * time.Millisecond)
-		w.WriteHeader(http.StatusBadGateway)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
 
@@ -66,7 +84,7 @@ func TestProbe_ParityWithMihomoURLTest(t *testing.T) {
 
 	alive, delay := Probe(context.Background(), server.Client(), server.URL)
 	if !alive || delay <= 0 {
-		t.Fatalf("checker probe: alive=%v delay=%d, want Mihomo parity", alive, delay)
+		t.Fatalf("checker probe: alive=%v delay=%d, want Mihomo parity on 204", alive, delay)
 	}
 }
 
@@ -94,18 +112,18 @@ func TestProbe_DoesNotFollowRedirect(t *testing.T) {
 	defer server.Close()
 
 	alive, _ := Probe(context.Background(), server.Client(), server.URL)
-	if !alive {
-		t.Fatal("redirect response should prove reachability")
+	if alive {
+		t.Fatal("302 redirect response should be rejected (captive portal / hijack)")
 	}
 	if followed {
-		t.Fatal("probe followed redirect instead of measuring the first response")
+		t.Fatal("probe followed redirect instead of rejecting the first response")
 	}
 }
 
-func TestProbe_UsesMihomoTimeoutCeiling(t *testing.T) {
+func TestProbe_UsesBoundedTimeoutCeiling(t *testing.T) {
 	var remaining time.Duration
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout: 2 * time.Second,
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			deadline, ok := req.Context().Deadline()
 			if !ok {
@@ -125,8 +143,26 @@ func TestProbe_UsesMihomoTimeoutCeiling(t *testing.T) {
 	if !alive {
 		t.Fatal("probe should complete")
 	}
-	if remaining < 25*time.Second {
-		t.Fatalf("probe deadline remaining = %v, want Mihomo's 30s ceiling instead of the caller client's 10s timeout", remaining)
+	if remaining < 8*time.Second || remaining > 11*time.Second {
+		t.Fatalf("probe deadline remaining = %v, want bounded 10s ceiling", remaining)
+	}
+}
+
+func TestComputeStability(t *testing.T) {
+	// Cold warmup (180ms) excluded when warm samples (40ms, 50ms) exist; 1 of 4 failed -> 25% loss.
+	m := ComputeStability([]int{180, 40, 50}, 4, true)
+	if !m.Alive || m.LatencyMs != 50 || m.JitterMs != 10 || m.PacketLossPct != 25 {
+		t.Fatalf("unexpected stability: %+v", m)
+	}
+	// Single sample falls back to it with 0 jitter.
+	single := ComputeStability([]int{75}, 3, true)
+	if !single.Alive || single.LatencyMs != 75 || single.JitterMs != 0 || single.PacketLossPct != 67 {
+		t.Fatalf("unexpected single-sample stability: %+v", single)
+	}
+	// No samples -> dead with 100% loss.
+	dead := ComputeStability(nil, 3, true)
+	if dead.Alive || dead.PacketLossPct != 100 {
+		t.Fatalf("unexpected dead stability: %+v", dead)
 	}
 }
 

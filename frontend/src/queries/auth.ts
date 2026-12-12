@@ -51,3 +51,22 @@ export function useChangePassword() {
 		mutationFn: (p: auth.ChangePasswordParams) => client.auth.ChangePassword(p),
 	});
 }
+
+export function useAdminUsers() {
+	return useQuery({
+		queryKey: queryKeys.adminUsers(),
+		queryFn: () => client.auth.AdminListUsers(),
+	});
+}
+
+export function useAdminUpdateUserRole() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, role }: { id: string; role: "admin" | "user" }) =>
+			client.auth.AdminUpdateUserRole(id, { role }),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: queryKeys.adminUsers() });
+			void qc.invalidateQueries({ queryKey: queryKeys.me() });
+		},
+	});
+}

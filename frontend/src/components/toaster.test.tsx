@@ -2,9 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/motion/animated-toast-stack", () => ({
-	AnimatedToastStack: ({ position }: { toasts: unknown[]; position: string }) => (
-		<div data-testid="toast-stack" data-position={position} />
-	),
+	AnimatedToastStack: ({
+		position,
+	}: {
+		toasts: unknown[];
+		position: string;
+	}) => <div data-testid="toast-stack" data-position={position} />,
 }));
 
 // Provide a stable empty array to avoid infinite useSyncExternalStore rerenders

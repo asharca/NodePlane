@@ -25,6 +25,8 @@ type Node struct {
 	Enabled         bool                       `json:"enabled"`
 	Alive           bool                       `json:"alive"`
 	LatencyMs       int                        `json:"latency_ms"`
+	JitterMs        int                        `json:"jitter_ms,omitempty"`
+	PacketLossPct   int                        `json:"packet_loss_pct,omitempty"`
 	SpeedKbps       int                        `json:"speed_kbps"`
 	UploadSpeedKbps int                        `json:"upload_speed_kbps"`
 	Country         string                     `json:"country"`
@@ -65,11 +67,7 @@ func ListNodes(ctx context.Context, subscriptionID string) (*ListNodesResponse, 
 // can be tested without an auth context.
 func (s *jobStore) listNodes(ctx context.Context, subscriptionID string) ([]Node, error) {
 	crKey := nodeIdentityKey("cr")
-	// nodes-table identity must match the check_results identity (server:port
-	// from the proxy config, falling back to the display name).
-	nodeKey := `CASE WHEN COALESCE(n.config->>'server','') <> '' ` +
-		`THEN (n.config->>'server') || ':' || COALESCE(n.config->>'port','') ` +
-		`ELSE n.name END`
+	nodeKey := identityKeyExpr("n.config", "n.name")
 
 	rows, err := db.Query(ctx, `
 		WITH node_keys AS (
@@ -81,44 +79,65 @@ func (s *jobStore) listNodes(ctx context.Context, subscriptionID string) ([]Node
 			WHERE n.subscription_id = $1
 		),
 		hist AS (
-			SELECT `+crKey+` AS node_key, cr.alive, cr.latency_ms, cr.ip,
-			       cr.speed_kbps, cr.upload_speed_kbps, cr.country, cr.platforms,
-			       cr.traffic_bytes, cr.checked_at
+			SELECT `+crKey+` AS node_key, cr.alive, cr.latency_ms,
+			       COALESCE(cr.jitter_ms, 0) AS jitter_ms,
+			       COALESCE(cr.packet_loss_pct, 0) AS packet_loss_pct,
+			       cr.ip, cr.speed_kbps, cr.upload_speed_kbps,
+			       cr.speed_tested, cr.upload_tested,
+			       cr.country, cr.platforms, cr.traffic_bytes, cr.checked_at
 				FROM check_results cr
 				JOIN check_jobs cj ON cj.id = cr.job_id
 				WHERE cj.subscription_id = $1
 				  AND cj.status = 'completed'
 		),
+		recent_hist AS (
+			SELECT * FROM hist WHERE checked_at >= NOW() - INTERVAL '7 days'
+		),
 		latest AS (
-			SELECT DISTINCT ON (node_key) node_key, alive, latency_ms, ip, traffic_bytes, checked_at
+			SELECT DISTINCT ON (node_key) node_key, alive, latency_ms, jitter_ms, packet_loss_pct,
+			       speed_kbps, upload_speed_kbps, speed_tested, upload_tested,
+			       country, ip, traffic_bytes, checked_at
 			FROM hist ORDER BY node_key, checked_at DESC
 		),
 		spd AS (
 			SELECT DISTINCT ON (node_key) node_key, speed_kbps
-			FROM hist WHERE speed_kbps > 0 ORDER BY node_key, checked_at DESC
+			FROM recent_hist WHERE speed_kbps > 0 ORDER BY node_key, checked_at DESC
 		),
 		upl AS (
 			SELECT DISTINCT ON (node_key) node_key, upload_speed_kbps
-			FROM hist WHERE upload_speed_kbps > 0 ORDER BY node_key, checked_at DESC
+			FROM recent_hist WHERE upload_speed_kbps > 0 ORDER BY node_key, checked_at DESC
 		),
 		ctry AS (
 			SELECT DISTINCT ON (node_key) node_key, country
-			FROM hist WHERE country <> '' ORDER BY node_key, checked_at DESC
+			FROM recent_hist WHERE country <> '' ORDER BY node_key, checked_at DESC
 		),
 		plat_kv AS (
 			SELECT DISTINCT ON (node_key, kv.key) node_key, kv.key AS key, kv.value AS value
-			FROM hist CROSS JOIN LATERAL jsonb_each(hist.platforms) AS kv(key, value)
-			WHERE hist.platforms IS NOT NULL AND hist.platforms <> '{}'::jsonb
-			ORDER BY node_key, kv.key, hist.checked_at DESC
+			FROM recent_hist CROSS JOIN LATERAL jsonb_each(recent_hist.platforms) AS kv(key, value)
+			WHERE recent_hist.platforms IS NOT NULL AND recent_hist.platforms <> '{}'::jsonb
+			ORDER BY node_key, kv.key, recent_hist.checked_at DESC
 		),
 		plat AS (
 			SELECT node_key, jsonb_object_agg(key, value) AS platforms
 			FROM plat_kv GROUP BY node_key
 		)
 		SELECT nk.id, nk.name, nk.type, nk.enabled, nk.server, nk.port, nk.config,
-		       COALESCE(latest.alive, false), COALESCE(latest.latency_ms, 0),
-		       COALESCE(spd.speed_kbps, 0), COALESCE(upl.upload_speed_kbps, 0),
-		       COALESCE(ctry.country, ''), COALESCE(latest.ip, ''),
+		       COALESCE(latest.alive, false),
+		       COALESCE(latest.latency_ms, 0),
+		       COALESCE(latest.jitter_ms, 0),
+		       COALESCE(latest.packet_loss_pct, 0),
+		       CASE WHEN COALESCE(latest.speed_tested, false) THEN COALESCE(latest.speed_kbps, 0)
+		            WHEN COALESCE(latest.speed_kbps, 0) > 0 THEN latest.speed_kbps
+		            ELSE COALESCE(spd.speed_kbps, 0)
+		       END,
+		       CASE WHEN COALESCE(latest.upload_tested, false) THEN COALESCE(latest.upload_speed_kbps, 0)
+		            WHEN COALESCE(latest.upload_speed_kbps, 0) > 0 THEN latest.upload_speed_kbps
+		            ELSE COALESCE(upl.upload_speed_kbps, 0)
+		       END,
+		       CASE WHEN COALESCE(latest.country, '') <> '' THEN latest.country
+		            ELSE COALESCE(ctry.country, '')
+		       END,
+		       COALESCE(latest.ip, ''),
 		       COALESCE(plat.platforms, '{}'::jsonb),
 		       COALESCE(latest.traffic_bytes, 0),
 		       latest.checked_at
@@ -142,7 +161,8 @@ func (s *jobStore) listNodes(ctx context.Context, subscriptionID string) ([]Node
 		var checkedAt *time.Time
 		if err := rows.Scan(
 			&n.NodeID, &n.NodeName, &n.NodeType, &n.Enabled, &n.Server, &n.Port, &n.Config,
-			&n.Alive, &n.LatencyMs, &n.SpeedKbps, &n.UploadSpeedKbps, &n.Country, &n.IP,
+			&n.Alive, &n.LatencyMs, &n.JitterMs, &n.PacketLossPct,
+			&n.SpeedKbps, &n.UploadSpeedKbps, &n.Country, &n.IP,
 			&platformsJSON, &n.TrafficBytes, &checkedAt,
 		); err != nil {
 			return nil, err

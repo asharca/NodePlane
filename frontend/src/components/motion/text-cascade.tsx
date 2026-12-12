@@ -4,9 +4,9 @@
 import { ActionSwapText } from "./action-swap";
 
 export interface TextCascadeProps {
-  /** Current text. Changing it cascades the letters to the new value. */
-  text: string;
-  className?: string;
+	/** Current text. Changing it cascades the letters to the new value. */
+	text: string;
+	className?: string;
 }
 
 /**
@@ -15,9 +15,9 @@ export interface TextCascadeProps {
  * cascade variant, with a text-first API.
  */
 export function TextCascade({ text, className }: TextCascadeProps) {
-  return (
-    <ActionSwapText value={text} animation="cascade" className={className}>
-      {text}
-    </ActionSwapText>
-  );
+	return (
+		<ActionSwapText value={text} animation="cascade" className={className}>
+			{text}
+		</ActionSwapText>
+	);
 }

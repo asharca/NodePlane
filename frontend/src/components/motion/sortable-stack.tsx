@@ -1,24 +1,24 @@
 "use client";
+
 // asharca.github.io/ui/components/motion/sortable-stack
 
+export type {
+	SortableListGroupProps,
+	SortableListHandleProps,
+	SortableListItemContentProps,
+	SortableListItemProps,
+	SortableListProps,
+	SortableListProps as SortableStackProps,
+	SortableListUndoProps,
+} from "./sortable-list";
 // Preserve imports from the original registry installation.
-export { SortableList, SortableList as SortableStack } from "./sortable-list";
-export type {
-  SortableListProps,
-  SortableListProps as SortableStackProps,
-} from "./sortable-list";
 export {
-  SortableListGroup,
-  SortableListItem,
-  SortableListHandle,
-  SortableListItemContent,
-  SortableListUndo,
-  useSortableList,
-} from "./sortable-list";
-export type {
-  SortableListGroupProps,
-  SortableListItemProps,
-  SortableListHandleProps,
-  SortableListItemContentProps,
-  SortableListUndoProps,
+	SortableList,
+	SortableList as SortableStack,
+	SortableListGroup,
+	SortableListHandle,
+	SortableListItem,
+	SortableListItemContent,
+	SortableListUndo,
+	useSortableList,
 } from "./sortable-list";

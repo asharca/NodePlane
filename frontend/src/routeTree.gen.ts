@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as UsersRouteImport } from './routes/users'
 import { Route as TrafficRouteImport } from './routes/traffic'
 import { Route as SharesRouteImport } from './routes/shares'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -29,6 +30,11 @@ import { Route as SettingsExportTagsRouteImport } from './routes/settings/export
 import { Route as SettingsExportRouteImport } from './routes/settings/export'
 import { Route as SettingsAccountRouteImport } from './routes/settings/account'
 
+const UsersRoute = UsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrafficRoute = TrafficRouteImport.update({
   id: '/traffic',
   path: '/traffic',
@@ -136,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
+  '/users': typeof UsersRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
@@ -156,6 +163,7 @@ export interface FileRoutesByTo {
   '/scheduler': typeof SchedulerRoute
   '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
+  '/users': typeof UsersRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
@@ -178,6 +186,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/shares': typeof SharesRoute
   '/traffic': typeof TrafficRoute
+  '/users': typeof UsersRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/export': typeof SettingsExportRoute
   '/settings/export-tags': typeof SettingsExportTagsRoute
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shares'
     | '/traffic'
+    | '/users'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/scheduler'
     | '/shares'
     | '/traffic'
+    | '/users'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shares'
     | '/traffic'
+    | '/users'
     | '/settings/account'
     | '/settings/export'
     | '/settings/export-tags'
@@ -264,12 +276,20 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRouteWithChildren
   SharesRoute: typeof SharesRoute
   TrafficRoute: typeof TrafficRoute
+  UsersRoute: typeof UsersRoute
   SubscriptionsIdRoute: typeof SubscriptionsIdRoute
   SubscriptionsIndexRoute: typeof SubscriptionsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/users': {
+      id: '/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/traffic': {
       id: '/traffic'
       path: '/traffic'
@@ -441,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRouteWithChildren,
   SharesRoute: SharesRoute,
   TrafficRoute: TrafficRoute,
+  UsersRoute: UsersRoute,
   SubscriptionsIdRoute: SubscriptionsIdRoute,
   SubscriptionsIndexRoute: SubscriptionsIndexRoute,
 }

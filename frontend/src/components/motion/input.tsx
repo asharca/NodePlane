@@ -2,120 +2,119 @@
 // asharca.github.io/ui/components/motion/input
 
 import {
-  AnimatePresence,
-  animate,
-  motion,
-  useReducedMotion,
+	AnimatePresence,
+	animate,
+	motion,
+	useReducedMotion,
 } from "motion/react";
 import {
-  type ChangeEvent,
-  forwardRef,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type InputHTMLAttributes,
-  type ReactNode,
+	type ChangeEvent,
+	forwardRef,
+	type InputHTMLAttributes,
+	type ReactNode,
+	useEffect,
+	useId,
+	useRef,
+	useState,
 } from "react";
 import { cn } from "@/lib/utils";
 
 export type InputClassNames = {
-  root?: string;
-  label?: string;
-  field?: string;
-  input?: string;
-  leftIcon?: string;
-  rightIcon?: string;
-  successIcon?: string;
-  errorMessage?: string;
+	root?: string;
+	label?: string;
+	field?: string;
+	input?: string;
+	leftIcon?: string;
+	rightIcon?: string;
+	successIcon?: string;
+	errorMessage?: string;
 };
 
-export interface InputProps extends Omit<
-  InputHTMLAttributes<HTMLInputElement>,
-  "value" | "defaultValue" | "onChange"
-> {
-  label?: string;
-  value?: string;
-  defaultValue?: string;
-  onChange?: (value: string, event: ChangeEvent<HTMLInputElement>) => void;
-  /** Truthy error triggers a shake, red border and (if a string) a message. */
-  error?: string | boolean;
-  /** Reserve one message line so validation does not shift nearby content. */
-  reserveErrorLine?: boolean;
-  success?: boolean;
-  leftIcon?: ReactNode;
-  rightIcon?: ReactNode;
-  className?: string;
-  classNames?: InputClassNames;
+export interface InputProps
+	extends Omit<
+		InputHTMLAttributes<HTMLInputElement>,
+		"value" | "defaultValue" | "onChange"
+	> {
+	label?: string;
+	value?: string;
+	defaultValue?: string;
+	onChange?: (value: string, event: ChangeEvent<HTMLInputElement>) => void;
+	/** Truthy error triggers a shake, red border and (if a string) a message. */
+	error?: string | boolean;
+	/** Reserve one message line so validation does not shift nearby content. */
+	reserveErrorLine?: boolean;
+	success?: boolean;
+	leftIcon?: ReactNode;
+	rightIcon?: ReactNode;
+	className?: string;
+	classNames?: InputClassNames;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  {
-    label,
-    value: valueProp,
-    defaultValue,
-    onChange,
-    onFocus,
-    onBlur,
-    error,
-    reserveErrorLine = false,
-    success,
-    leftIcon,
-    rightIcon,
-    className,
-    classNames,
-    disabled,
-    id: idProp,
-    type,
-    ...rest
-  },
-  ref,
+	{
+		label,
+		value: valueProp,
+		defaultValue,
+		onChange,
+		onFocus,
+		onBlur,
+		error,
+		reserveErrorLine = false,
+		success,
+		leftIcon,
+		rightIcon,
+		className,
+		classNames,
+		disabled,
+		id: idProp,
+		type,
+		...rest
+	},
+	ref,
 ) {
-  const reactId = useId();
-  const id = idProp ?? reactId;
-  const reduce = useReducedMotion();
+	const reactId = useId();
+	const id = idProp ?? reactId;
+	const reduce = useReducedMotion();
 
-  const controlled = valueProp !== undefined;
+	const controlled = valueProp !== undefined;
 
-  const [focused, setFocused] = useState(false);
+	const [focused, setFocused] = useState(false);
 
-  const fieldRef = useRef<HTMLDivElement>(null);
+	const fieldRef = useRef<HTMLDivElement>(null);
 
-  const hasError = Boolean(error);
-  const errorMessage = typeof error === "string" ? error : null;
+	const hasError = Boolean(error);
+	const errorMessage = typeof error === "string" ? error : null;
 
-  // Right edge shows the success check, otherwise the caller's right icon.
-  const rightSlot = success ? null : rightIcon;
+	// Right edge shows the success check, otherwise the caller's right icon.
+	const rightSlot = success ? null : rightIcon;
 
-  // Shake the field when an error appears.
-  useEffect(() => {
-    if (!fieldRef.current || reduce || !hasError) return;
-    animate(
-      fieldRef.current,
-      { x: [0, -6, 6, -4, 4, -2, 0] },
-      { duration: 0.45 },
-    );
-  }, [hasError, reduce]);
+	// Shake the field when an error appears.
+	useEffect(() => {
+		if (!fieldRef.current || reduce || !hasError) return;
+		animate(
+			fieldRef.current,
+			{ x: [0, -6, 6, -4, 4, -2, 0] },
+			{ duration: 0.45 },
+		);
+	}, [hasError, reduce]);
 
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    onChange?.(event.target.value, event);
-  };
+	const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+		onChange?.(event.target.value, event);
+	};
 
-  return (
-    <div
-      className={cn("flex flex-col gap-1.5", className, classNames?.root)}
-    >
-      {label ? (
-        <label
-          htmlFor={id}
-          className={cn(
-            "px-1 text-sm font-medium text-foreground",
-            classNames?.label,
-          )}
-        >
-          {label}
-        </label>
-      ) : null}
+	return (
+		<div className={cn("flex flex-col gap-1.5", className, classNames?.root)}>
+			{label ? (
+				<label
+					htmlFor={id}
+					className={cn(
+						"px-1 font-medium text-foreground text-sm",
+						classNames?.label,
+					)}
+				>
+					{label}
+				</label>
+			) : null}
 
 			<div
 				ref={fieldRef}
@@ -148,37 +147,37 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 					</span>
 				) : null}
 
-        <input
-          ref={ref}
-          id={id}
-          type={type}
-          {...(controlled
-            ? { value: valueProp ?? "" }
-            : defaultValue !== undefined
-              ? { defaultValue }
-              : {})}
-          disabled={disabled}
-          aria-invalid={hasError || undefined}
-          aria-describedby={errorMessage ? `${id}-error` : undefined}
-          {...rest}
-          onChange={handleChange}
-          onFocus={(event) => {
-            setFocused(true);
-            onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            setFocused(false);
-            onBlur?.(event);
-          }}
-          className={cn(
-            "peer h-full w-full bg-transparent text-sm leading-5 text-foreground caret-foreground outline-none",
-            "placeholder:text-muted-foreground/65",
-            leftIcon ? "pl-9" : "pl-3",
-            rightSlot || success ? "pr-9" : "pr-3",
-            disabled && "cursor-not-allowed",
-            classNames?.input,
-          )}
-        />
+				<input
+					ref={ref}
+					id={id}
+					type={type}
+					{...(controlled
+						? { value: valueProp ?? "" }
+						: defaultValue !== undefined
+							? { defaultValue }
+							: {})}
+					disabled={disabled}
+					aria-invalid={hasError || undefined}
+					aria-describedby={errorMessage ? `${id}-error` : undefined}
+					{...rest}
+					onChange={handleChange}
+					onFocus={(event) => {
+						setFocused(true);
+						onFocus?.(event);
+					}}
+					onBlur={(event) => {
+						setFocused(false);
+						onBlur?.(event);
+					}}
+					className={cn(
+						"peer h-full w-full bg-transparent text-foreground text-sm leading-5 caret-foreground outline-none",
+						"placeholder:text-muted-foreground/65",
+						leftIcon ? "pl-9" : "pl-3",
+						rightSlot || success ? "pr-9" : "pr-3",
+						disabled && "cursor-not-allowed",
+						classNames?.input,
+					)}
+				/>
 
 				{success ? (
 					<motion.svg
@@ -212,34 +211,34 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 				) : null}
 			</div>
 
-      <div className={reserveErrorLine ? "min-h-4" : "contents"}>
-        <AnimatePresence initial={false}>
-          {errorMessage ? (
-            <motion.p
-              id={`${id}-error`}
-              role="alert"
-              initial={
-                reduce
-                  ? { opacity: 0 }
-                  : { opacity: 0, y: -4, filter: "blur(4px)" }
-              }
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={
-                reduce
-                  ? { opacity: 0 }
-                  : { opacity: 0, y: -4, filter: "blur(4px)" }
-              }
-              transition={{ duration: 0.2 }}
-              className={cn(
-                "px-1 text-xs text-destructive",
-                classNames?.errorMessage,
-              )}
-            >
-              {errorMessage}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
+			<div className={reserveErrorLine ? "min-h-4" : "contents"}>
+				<AnimatePresence initial={false}>
+					{errorMessage ? (
+						<motion.p
+							id={`${id}-error`}
+							role="alert"
+							initial={
+								reduce
+									? { opacity: 0 }
+									: { opacity: 0, y: -4, filter: "blur(4px)" }
+							}
+							animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+							exit={
+								reduce
+									? { opacity: 0 }
+									: { opacity: 0, y: -4, filter: "blur(4px)" }
+							}
+							transition={{ duration: 0.2 }}
+							className={cn(
+								"px-1 text-destructive text-xs",
+								classNames?.errorMessage,
+							)}
+						>
+							{errorMessage}
+						</motion.p>
+					) : null}
+				</AnimatePresence>
+			</div>
+		</div>
+	);
 });

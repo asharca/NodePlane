@@ -24,9 +24,7 @@ export function ExportPopover({ subscriptionId }: { subscriptionId: string }) {
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent className="w-96">
-				<p className="mb-2 font-medium text-foreground text-xs">
-					分组订阅链接
-				</p>
+				<p className="mb-2 font-medium text-foreground text-xs">分组订阅链接</p>
 				{apiKeyQuery.isLoading ? (
 					<Spinner />
 				) : (

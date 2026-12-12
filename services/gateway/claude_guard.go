@@ -52,10 +52,28 @@ func isFailClosedReject(name string) bool {
 	}
 }
 
-// ValidateProxySelection enforces bidirectional residential isolation for Claude:
+func isResidentialAllowedGroup(cfg GatewayConfig, groupName string) bool {
+	group := strings.TrimSpace(groupName)
+	if group == "" {
+		return false
+	}
+	if group == strings.TrimSpace(cfg.ClaudeGroupName) || group == strings.TrimSpace(cfg.ResidentialGroupName) {
+		return true
+	}
+	switch group {
+	case "Google AI", "Google-AI-固定", "Google-AI-故转", "Google-AI-美区", "Google-AI-其他纯净",
+		"AI-其他", "AI-智选", "AI-洁净-智选", "AI-故转", "GPT", "Grok":
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidateProxySelection enforces residential isolation for Claude while allowing
+// designated AI groups to use the static residential exit:
 //   - Claude and Residential groups may ONLY select configured residential proxies
 //     or a fail-closed REJECT target.
-//   - All other business groups may NOT select residential proxies.
+//   - Non-AI business groups may NOT select residential proxies.
 func ValidateProxySelection(cfg GatewayConfig, groupName, targetProxy string) error {
 	if !cfg.ClaudeGuardEnabled {
 		return nil
@@ -74,9 +92,9 @@ func ValidateProxySelection(cfg GatewayConfig, groupName, targetProxy string) er
 		return nil
 	}
 
-	if group != "GLOBAL" && isResidentialProxy(cfg, target) {
+	if group != "GLOBAL" && !isResidentialAllowedGroup(cfg, group) && isResidentialProxy(cfg, target) {
 		return errs.B().Code(errs.InvalidArgument).Msg(
-			fmt.Sprintf("住宅节点 %q 仅限 %s 策略组使用，禁止 %s 选用", target, claudeGroup, group),
+			fmt.Sprintf("住宅节点 %q 仅限 %s 及 AI 策略组使用，禁止 %s 选用", target, claudeGroup, group),
 		).Err()
 	}
 
@@ -170,7 +188,7 @@ func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) Cl
 	sort.Strings(groupNames)
 
 	for _, name := range groupNames {
-		if name == claudeGroupName || name == resGroupName || name == "GLOBAL" {
+		if isResidentialAllowedGroup(cfg, name) || name == "GLOBAL" {
 			continue
 		}
 		p := proxies[name]
@@ -178,12 +196,12 @@ func AuditMihomoCompliance(cfg GatewayConfig, proxies map[string]MihomoProxy) Cl
 			continue
 		}
 		if isResidentialProxy(cfg, p.Now) {
-			res.Issues = append(res.Issues, fmt.Sprintf("非 Claude 策略组 %s 当前正使用住宅节点 %s", name, p.Now))
+			res.Issues = append(res.Issues, fmt.Sprintf("非 AI 策略组 %s 当前正使用住宅节点 %s", name, p.Now))
 		}
 		for _, candidate := range p.All {
 			if isResidentialProxy(cfg, candidate) {
-				if !slices.Contains(res.Issues, fmt.Sprintf("非 Claude 策略组 %s 候选列表中包含住宅节点 %s", name, candidate)) {
-					res.Issues = append(res.Issues, fmt.Sprintf("非 Claude 策略组 %s 候选列表中包含住宅节点 %s", name, candidate))
+				if !slices.Contains(res.Issues, fmt.Sprintf("非 AI 策略组 %s 候选列表中包含住宅节点 %s", name, candidate)) {
+					res.Issues = append(res.Issues, fmt.Sprintf("非 AI 策略组 %s 候选列表中包含住宅节点 %s", name, candidate))
 				}
 			}
 		}

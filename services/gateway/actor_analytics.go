@@ -35,6 +35,8 @@ type ActorSummary struct {
 	CurrentHost   string    `json:"current_host"`
 	CurrentBrand  string    `json:"current_brand"`
 	RangeBytes    int64     `json:"range_bytes"`
+	DomesticBytes int64     `json:"domestic_bytes"`
+	OverseasBytes int64     `json:"overseas_bytes"`
 	RangeHits     int64     `json:"range_hits"`
 	LastActiveAt  string    `json:"last_active_at"`
 	ClientIPs     []string  `json:"client_ips"`
@@ -76,20 +78,27 @@ type SiteVisitSummary struct {
 	UploadBytes   int64  `json:"upload_bytes"`
 	DownloadBytes int64  `json:"download_bytes"`
 	TotalBytes    int64  `json:"total_bytes"`
+	DomesticBytes int64  `json:"domestic_bytes"`
+	OverseasBytes int64  `json:"overseas_bytes"`
+	Route         string `json:"route"` // "domestic" | "overseas" | "mixed"
 	LastSeenAt    string `json:"last_seen_at"`
 }
 
 type CategoryBreakdown struct {
-	Category string  `json:"category"`
-	Hits     int64   `json:"hits"`
-	Bytes    int64   `json:"bytes"`
-	Pct      float64 `json:"pct"`
+	Category      string  `json:"category"`
+	Hits          int64   `json:"hits"`
+	Bytes         int64   `json:"bytes"`
+	DomesticBytes int64   `json:"domestic_bytes"`
+	OverseasBytes int64   `json:"overseas_bytes"`
+	Pct           float64 `json:"pct"`
 }
 
 type HourBucket struct {
-	Hour int   `json:"hour"`
-	Hits int64 `json:"hits"`
-	Bytes int64 `json:"bytes"`
+	Hour          int   `json:"hour"`
+	Hits          int64 `json:"hits"`
+	Bytes         int64 `json:"bytes"`
+	DomesticBytes int64 `json:"domestic_bytes"`
+	OverseasBytes int64 `json:"overseas_bytes"`
 }
 
 type IPTrailEntry struct {
@@ -665,7 +674,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 		return nil, err
 	}
 
-	since, _ := resolveRange(p.Range)
+	since, until, _, _ := resolveTimeWindow(p.Range)
 	live := fetchLiveActivity(ctx, claims.UserID)
 
 	// Build online map from live data.
@@ -721,9 +730,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					COALESCE(SUM(conn_hits), 0),
 					MAX(bucket_ts)
 				FROM traffic_minute_stats
-				WHERE bucket_ts >= $1
+				WHERE bucket_ts >= $1 AND bucket_ts <= $2
 				GROUP BY source_ip
-			`, since)
+			`, since, until)
 			if err == nil {
 				for rows.Next() {
 					var ip string
@@ -737,6 +746,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 						continue
 					}
 					a := addActor(ActorKindLAN, ip)
+					a.OverseasBytes = bytes
 					a.RangeBytes = bytes
 					a.RangeHits = hits
 					a.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
@@ -751,9 +761,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					COALESCE(SUM(flow_hits), 0),
 					MAX(bucket_ts)
 				FROM lan_netflow_host_minute_stats
-				WHERE bucket_ts >= $1
+				WHERE bucket_ts >= $1 AND bucket_ts <= $2
 				GROUP BY source_ip
-			`, since)
+			`, since, until)
 			if err == nil {
 				for nfRows.Next() {
 					var ip string
@@ -767,6 +777,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 						continue
 					}
 					a := addActor(ActorKindLAN, ip)
+					a.DomesticBytes += bytes
 					a.RangeBytes += bytes
 					if a.RangeHits == 0 {
 						a.RangeHits += hits
@@ -784,9 +795,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					COALESCE(SUM(hits), 0),
 					MAX(bucket_ts)
 				FROM lan_dns_host_minute_stats
-				WHERE bucket_ts >= $1
+				WHERE bucket_ts >= $1 AND bucket_ts <= $2
 				GROUP BY client_ip
-			`, since)
+			`, since, until)
 			if err == nil {
 				for dnsRows.Next() {
 					var ip string
@@ -845,7 +856,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 				if a.Kind != ActorKindLAN {
 					continue
 				}
-				a.TopCategories = queryLANTopCategories(ctx, a.Key, since)
+				a.TopCategories = queryLANTopCategories(ctx, a.Key, since, until)
 				_ = ak
 			}
 		}
@@ -860,9 +871,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					COALESCE(SUM(upload_bytes + download_bytes), 0),
 					MAX(bucket_ts)
 				FROM proxy_account_minute_stats
-				WHERE source = 'hysteria2' AND bucket_ts >= $1
+				WHERE source = 'hysteria2' AND bucket_ts >= $1 AND bucket_ts <= $2
 				GROUP BY account
-			`, since)
+			`, since, until)
 			if err == nil {
 				for rows.Next() {
 					var acc string
@@ -876,6 +887,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 						continue
 					}
 					a := addActor(ActorKindProxy, acc)
+					a.OverseasBytes += bytes
 					a.RangeBytes += bytes
 					if lt := lastTS.UTC().Format(time.RFC3339); lt > a.LastActiveAt {
 						a.LastActiveAt = lt
@@ -890,9 +902,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 					COALESCE(SUM(hits), 0),
 					MAX(bucket_ts)
 				FROM proxy_account_host_minute_stats
-				WHERE bucket_ts >= $1
+				WHERE bucket_ts >= $1 AND bucket_ts <= $2
 				GROUP BY account
-			`, since)
+			`, since, until)
 			if err == nil {
 				for rows.Next() {
 					var acc string
@@ -918,9 +930,9 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 			rows, err = db.Query(ctx, `
 				SELECT account, client_ip
 				FROM proxy_account_client_ips
-				WHERE last_seen_at >= $1
+				WHERE last_seen_at >= $1 AND first_seen_at <= $2
 				ORDER BY account, last_seen_at DESC
-			`, since)
+			`, since, until)
 			if err == nil {
 				ipsByAccount := make(map[string][]string)
 				for rows.Next() {
@@ -973,7 +985,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 
 			// TopCategories from proxy_account_host_minute_stats.
 			if db != nil {
-				a.TopCategories = queryProxyTopCategories(ctx, a.Key, since)
+				a.TopCategories = queryProxyTopCategories(ctx, a.Key, since, until)
 			}
 		}
 	}
@@ -1013,7 +1025,7 @@ func ListTrafficActors(ctx context.Context, p *ListTrafficActorsParams) (*Actors
 	}, nil
 }
 
-func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []string {
+func queryLANTopCategories(ctx context.Context, ip string, since, until time.Time) []string {
 	type hostStat struct {
 		cat   string
 		bytes int64
@@ -1040,11 +1052,11 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 	rows, err := db.Query(ctx, `
 		SELECT host, outbound, rule_group, SUM(upload_bytes + download_bytes) AS bytes, COALESCE(SUM(conn_hits), 0) AS hits
 		FROM traffic_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host, outbound, rule_group
 		ORDER BY bytes DESC, hits DESC
 		LIMIT 50
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for rows.Next() {
 			var host, outbound, rg string
@@ -1060,11 +1072,11 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 	nfRows, err := db.Query(ctx, `
 		SELECT host, SUM(upload_bytes + download_bytes) AS bytes, COALESCE(SUM(flow_hits), 0) AS hits
 		FROM lan_netflow_host_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY bytes DESC, hits DESC
 		LIMIT 100
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for nfRows.Next() {
 			var host string
@@ -1080,11 +1092,11 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 	dnsRows, err := db.Query(ctx, `
 		SELECT host, COALESCE(SUM(hits), 0) AS hits
 		FROM lan_dns_host_minute_stats
-		WHERE client_ip = $1 AND bucket_ts >= $2
+		WHERE client_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY hits DESC
 		LIMIT 100
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for dnsRows.Next() {
 			var host string
@@ -1134,15 +1146,15 @@ func queryLANTopCategories(ctx context.Context, ip string, since time.Time) []st
 	return topNCategories(scores, 3)
 }
 
-func queryProxyTopCategories(ctx context.Context, account string, since time.Time) []string {
+func queryProxyTopCategories(ctx context.Context, account string, since, until time.Time) []string {
 	rows, err := db.Query(ctx, `
 		SELECT host, SUM(upload_bytes + download_bytes) AS bytes, SUM(hits) AS h
 		FROM proxy_account_host_minute_stats
-		WHERE account = $1 AND bucket_ts >= $2
+		WHERE account = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY bytes DESC, h DESC
 		LIMIT 50
-	`, account, since)
+	`, account, since, until)
 	if err != nil {
 		return []string{}
 	}
@@ -1200,7 +1212,7 @@ func GetTrafficActorDetail(ctx context.Context, kind string, key string, p *Acto
 		return nil, errs.B().Code(errs.InvalidArgument).Msg("key is required").Err()
 	}
 
-	since, _ := resolveRange(p.Range)
+	since, until, _, _ := resolveTimeWindow(p.Range)
 	ak := ActorKind(kind)
 
 	resp := &ActorDetailResponse{
@@ -1219,11 +1231,10 @@ func GetTrafficActorDetail(ctx context.Context, kind string, key string, p *Acto
 	}
 
 	if ak == ActorKindLAN {
-		buildLANActorDetail(ctx, key, since, resp)
+		buildLANActorDetailRange(ctx, key, since, until, resp)
 	} else {
-		buildProxyActorDetail(ctx, key, since, resp)
+		buildProxyActorDetailRange(ctx, key, since, until, resp)
 	}
-
 	// Live sessions from fetchLiveActivity.
 	live := fetchLiveActivity(ctx, "")
 	for _, it := range live.Items {
@@ -1264,6 +1275,10 @@ func GetTrafficActorDetail(ctx context.Context, kind string, key string, p *Acto
 }
 
 func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *ActorDetailResponse) {
+	buildLANActorDetailRange(ctx, ip, since, time.Now().UTC().Add(time.Hour), resp)
+}
+
+func buildLANActorDetailRange(ctx context.Context, ip string, since, until time.Time, resp *ActorDetailResponse) {
 	deviceMap := loadDeviceAliasMap(ctx)
 	if dev, ok := deviceMap[ip]; ok {
 		resp.Actor.DisplayName = dev.DisplayName
@@ -1277,12 +1292,12 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		return
 	}
 
-	// Total bytes and hits (Mihomo + RouterOS NetFlow).
+	// Total bytes and hits (Mihomo overseas + RouterOS NetFlow domestic).
 	var lastTS *time.Time
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), COALESCE(SUM(conn_hits), 0), MAX(bucket_ts)
-		FROM traffic_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2
-	`, ip, since).Scan(&resp.Actor.RangeBytes, &resp.Actor.RangeHits, &lastTS)
+		FROM traffic_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
+	`, ip, since, until).Scan(&resp.Actor.OverseasBytes, &resp.Actor.RangeHits, &lastTS)
 	if lastTS != nil && !lastTS.IsZero() {
 		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
 	}
@@ -1291,9 +1306,10 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 	var nfLastTS *time.Time
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), COALESCE(SUM(flow_hits), 0), MAX(bucket_ts)
-		FROM lan_netflow_host_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2
-	`, ip, since).Scan(&nfBytes, &nfHits, &nfLastTS)
-	resp.Actor.RangeBytes += nfBytes
+		FROM lan_netflow_host_minute_stats WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
+	`, ip, since, until).Scan(&nfBytes, &nfHits, &nfLastTS)
+	resp.Actor.DomesticBytes = nfBytes
+	resp.Actor.RangeBytes = resp.Actor.OverseasBytes + nfBytes
 	if resp.Actor.RangeHits == 0 {
 		resp.Actor.RangeHits = nfHits
 	}
@@ -1306,6 +1322,8 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 	// Top sites combining Mihomo (traffic_minute_stats), RouterOS NetFlow (lan_netflow_host_minute_stats), and SmartDNS (lan_dns_host_minute_stats).
 	type hostAgg struct {
 		up, down, hits int64
+		domBytes       int64
+		overseasBytes  int64
 		lastTS         string
 		outbound       string
 		ruleGroup      string
@@ -1319,10 +1337,10 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			SUM(upload_bytes) AS up, SUM(download_bytes) AS down,
 			SUM(conn_hits) AS hits, MAX(bucket_ts) AS last_ts
 		FROM traffic_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host, outbound, rule_group
 		ORDER BY (SUM(upload_bytes) + SUM(download_bytes)) DESC, SUM(conn_hits) DESC
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for rows.Next() {
 			var host, outbound, rg string
@@ -1339,6 +1357,7 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			}
 			ha.up += up
 			ha.down += down
+			ha.overseasBytes += up + down
 			ha.hits += hits
 			lt := lastTS.UTC().Format(time.RFC3339)
 			if lt > ha.lastTS {
@@ -1359,11 +1378,11 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			SUM(upload_bytes) AS up, SUM(download_bytes) AS down,
 			SUM(flow_hits) AS hits, MAX(bucket_ts) AS last_ts
 		FROM lan_netflow_host_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY (SUM(upload_bytes) + SUM(download_bytes)) DESC, SUM(flow_hits) DESC
 		LIMIT 200
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for nfSiteRows.Next() {
 			var host string
@@ -1387,6 +1406,7 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 			}
 			ha.up += up
 			ha.down += down
+			ha.domBytes += up + down
 			if hits > ha.hits {
 				ha.hits = hits
 			}
@@ -1400,11 +1420,11 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 	dnsRows, err := db.Query(ctx, `
 		SELECT host, COALESCE(SUM(hits), 0), MAX(bucket_ts)
 		FROM lan_dns_host_minute_stats
-		WHERE client_ip = $1 AND bucket_ts >= $2
+		WHERE client_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY SUM(hits) DESC
 		LIMIT 300
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for dnsRows.Next() {
 			var host string
@@ -1505,6 +1525,18 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 		for _, h := range chosen {
 			ha := hostMap[h]
 			brand, category := classifySite(h, ha.outbound, ha.ruleGroup)
+			route := "domestic"
+			switch {
+			case ha.domBytes > 0 && ha.overseasBytes > 0:
+				route = "mixed"
+			case ha.overseasBytes > 0:
+				route = "overseas"
+			case ha.domBytes > 0:
+				route = "domestic"
+			default:
+				// DNS-only hit without measured NetFlow or Mihomo bytes defaults to domestic.
+				route = "domestic"
+			}
 			resp.TopSites = append(resp.TopSites, SiteVisitSummary{
 				Host:          h,
 				Brand:         brand,
@@ -1513,14 +1545,16 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 				UploadBytes:   ha.up,
 				DownloadBytes: ha.down,
 				TotalBytes:    ha.up + ha.down,
+				DomesticBytes: ha.domBytes,
+				OverseasBytes: ha.overseasBytes,
+				Route:         route,
 				LastSeenAt:    ha.lastTS,
 			})
 		}
 	}
 
 	// Hourly heatmap AT TIME ZONE 'Asia/Shanghai'.
-	resp.HourlyHeatmap = queryHourlyHeatmapLAN(ctx, ip, since)
-
+	resp.HourlyHeatmap = queryHourlyHeatmapLAN(ctx, ip, since, until)
 	// IP trail: just the device itself.
 	resp.IPTrail = []IPTrailEntry{{
 		IP:        ip,
@@ -1541,6 +1575,10 @@ func buildLANActorDetail(ctx context.Context, ip string, since time.Time, resp *
 }
 
 func buildProxyActorDetail(ctx context.Context, account string, since time.Time, resp *ActorDetailResponse) {
+	buildProxyActorDetailRange(ctx, account, since, time.Now().UTC().Add(time.Hour), resp)
+}
+
+func buildProxyActorDetailRange(ctx context.Context, account string, since, until time.Time, resp *ActorDetailResponse) {
 	userMap := loadAccountUserMap(ctx)
 	if info, ok := userMap[account]; ok {
 		resp.Actor.DisplayName = info.DisplayName
@@ -1555,8 +1593,9 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 	_ = db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(upload_bytes + download_bytes), 0), MAX(bucket_ts)
 		FROM proxy_account_minute_stats
-		WHERE source = 'hysteria2' AND account = $1 AND bucket_ts >= $2
-	`, account, since).Scan(&resp.Actor.RangeBytes, &lastTS)
+		WHERE source = 'hysteria2' AND account = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
+	`, account, since, until).Scan(&resp.Actor.RangeBytes, &lastTS)
+	resp.Actor.OverseasBytes = resp.Actor.RangeBytes
 	if lastTS != nil && !lastTS.IsZero() {
 		resp.Actor.LastActiveAt = lastTS.UTC().Format(time.RFC3339)
 	}
@@ -1566,11 +1605,11 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 		SELECT host,
 			SUM(hits), SUM(upload_bytes), SUM(download_bytes), MAX(bucket_ts)
 		FROM proxy_account_host_minute_stats
-		WHERE account = $1 AND bucket_ts >= $2
+		WHERE account = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY host
 		ORDER BY (SUM(upload_bytes) + SUM(download_bytes)) DESC, SUM(hits) DESC
 		LIMIT 200
-	`, account, since)
+	`, account, since, until)
 	if err == nil {
 		for rows.Next() {
 			var host string
@@ -1592,6 +1631,8 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 				UploadBytes:   up,
 				DownloadBytes: down,
 				TotalBytes:    up + down,
+				OverseasBytes: up + down,
+				Route:         "overseas",
 				LastSeenAt:    lastSeenStr,
 			})
 			resp.Actor.RangeHits += hits
@@ -1600,15 +1641,15 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 	}
 
 	// Hourly heatmap.
-	resp.HourlyHeatmap = queryHourlyHeatmapProxy(ctx, account, since)
+	resp.HourlyHeatmap = queryHourlyHeatmapProxy(ctx, account, since, until)
 
 	// IP trail from proxy_account_client_ips.
 	rows, err = db.Query(ctx, `
 		SELECT client_ip, ip_region, instance, active_conns, first_seen_at, last_seen_at
 		FROM proxy_account_client_ips
-		WHERE account = $1 AND last_seen_at >= $2
+		WHERE account = $1 AND last_seen_at >= $2 AND first_seen_at <= $3
 		ORDER BY last_seen_at DESC
-	`, account, since)
+	`, account, since, until)
 	if err == nil {
 		type ipAgg struct {
 			region    string
@@ -1683,7 +1724,7 @@ func buildProxyActorDetail(ctx context.Context, account string, since time.Time,
 	}
 }
 
-func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []HourBucket {
+func queryHourlyHeatmapLAN(ctx context.Context, ip string, since, until time.Time) []HourBucket {
 	heatmap := make([]HourBucket, 24)
 	for i := range heatmap {
 		heatmap[i].Hour = i
@@ -1696,9 +1737,9 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 			COALESCE(SUM(conn_hits), 0),
 			COALESCE(SUM(upload_bytes + download_bytes), 0)
 		FROM traffic_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY hr
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for rows.Next() {
 			var hr int
@@ -1706,6 +1747,7 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 			if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
 				heatmap[hr].Hits += hits
 				heatmap[hr].Bytes += bytes
+				heatmap[hr].OverseasBytes += bytes
 			}
 		}
 		rows.Close()
@@ -1716,15 +1758,16 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 			COALESCE(SUM(flow_hits), 0),
 			COALESCE(SUM(upload_bytes + download_bytes), 0)
 		FROM lan_netflow_host_minute_stats
-		WHERE source_ip = $1 AND bucket_ts >= $2
+		WHERE source_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY hr
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for nfRows.Next() {
 			var hr int
 			var hits, bytes int64
 			if nfRows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
 				heatmap[hr].Bytes += bytes
+				heatmap[hr].DomesticBytes += bytes
 				if heatmap[hr].Hits == 0 {
 					heatmap[hr].Hits += hits
 				}
@@ -1737,9 +1780,9 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 		SELECT EXTRACT(HOUR FROM bucket_ts AT TIME ZONE 'Asia/Shanghai')::int AS hr,
 			COALESCE(SUM(hits), 0)
 		FROM lan_dns_host_minute_stats
-		WHERE client_ip = $1 AND bucket_ts >= $2
+		WHERE client_ip = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY hr
-	`, ip, since)
+	`, ip, since, until)
 	if err == nil {
 		for dnsRows.Next() {
 			var hr int
@@ -1753,7 +1796,7 @@ func queryHourlyHeatmapLAN(ctx context.Context, ip string, since time.Time) []Ho
 	return heatmap
 }
 
-func queryHourlyHeatmapProxy(ctx context.Context, account string, since time.Time) []HourBucket {
+func queryHourlyHeatmapProxy(ctx context.Context, account string, since, until time.Time) []HourBucket {
 	heatmap := make([]HourBucket, 24)
 	for i := range heatmap {
 		heatmap[i].Hour = i
@@ -1766,9 +1809,9 @@ func queryHourlyHeatmapProxy(ctx context.Context, account string, since time.Tim
 			COALESCE(SUM(hits), 0),
 			COALESCE(SUM(upload_bytes + download_bytes), 0)
 		FROM proxy_account_host_minute_stats
-		WHERE account = $1 AND bucket_ts >= $2
+		WHERE account = $1 AND bucket_ts >= $2 AND bucket_ts <= $3
 		GROUP BY hr
-	`, account, since)
+	`, account, since, until)
 	if err == nil {
 		for rows.Next() {
 			var hr int
@@ -1776,6 +1819,7 @@ func queryHourlyHeatmapProxy(ctx context.Context, account string, since time.Tim
 			if rows.Scan(&hr, &hits, &bytes) == nil && hr >= 0 && hr < 24 {
 				heatmap[hr].Hits = hits
 				heatmap[hr].Bytes = bytes
+				heatmap[hr].OverseasBytes = bytes
 			}
 		}
 		rows.Close()
@@ -1785,8 +1829,10 @@ func queryHourlyHeatmapProxy(ctx context.Context, account string, since time.Tim
 
 func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 	type catAcc struct {
-		hits  int64
-		bytes int64
+		hits          int64
+		bytes         int64
+		domesticBytes int64
+		overseasBytes int64
 	}
 	catMap := make(map[string]*catAcc)
 	for _, s := range sites {
@@ -1797,6 +1843,8 @@ func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 		}
 		ca.hits += s.Hits
 		ca.bytes += s.TotalBytes
+		ca.domesticBytes += s.DomesticBytes
+		ca.overseasBytes += s.OverseasBytes
 	}
 
 	out := make([]CategoryBreakdown, 0, len(catMap))
@@ -1820,10 +1868,12 @@ func computeCategories(sites []SiteVisitSummary) []CategoryBreakdown {
 			pct = float64(ca.hits) / float64(totalHits) * 100
 		}
 		out = append(out, CategoryBreakdown{
-			Category: cat,
-			Hits:     ca.hits,
-			Bytes:    ca.bytes,
-			Pct:      pct,
+			Category:      cat,
+			Hits:          ca.hits,
+			Bytes:         ca.bytes,
+			DomesticBytes: ca.domesticBytes,
+			OverseasBytes: ca.overseasBytes,
+			Pct:           pct,
 		})
 	}
 

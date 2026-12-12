@@ -248,16 +248,14 @@ function TraceView({
 
 	if (steps.length === 0) {
 		return (
-			<p className="px-3 py-6 text-center text-[#858585]">
-				未捕获到调试步骤。
-			</p>
+			<p className="px-3 py-6 text-center text-[#858585]">未捕获到调试步骤。</p>
 		);
 	}
 
 	return (
-		<div className="flex flex-col sm:flex-row sm:max-h-[60vh]">
+		<div className="flex flex-col sm:max-h-[60vh] sm:flex-row">
 			{/* Step list */}
-			<div className="w-full sm:w-2/5 overflow-y-auto border-white/5 border-b sm:border-b-0 sm:border-r max-h-48 sm:max-h-none">
+			<div className="max-h-48 w-full overflow-y-auto border-white/5 border-b sm:max-h-none sm:w-2/5 sm:border-r sm:border-b-0">
 				{trace && (
 					<div className="border-white/5 border-b px-3 py-1.5">
 						<span className="text-[#858585] text-[10px]">
@@ -286,7 +284,7 @@ function TraceView({
 			</div>
 
 			{/* Detail panel */}
-			<div className="w-full sm:w-3/5 overflow-y-auto">
+			<div className="w-full overflow-y-auto sm:w-3/5">
 				{steps[selected] ? (
 					<StepDetail step={steps[selected]} />
 				) : (
@@ -422,11 +420,7 @@ function HTTPResponseDetail({ details }: { details: Record<string, unknown> }) {
 					}
 				/>
 				{duration != null && (
-					<DetailInline
-						label="耗时"
-						value={`${duration} ms`}
-						color="#858585"
-					/>
+					<DetailInline label="耗时" value={`${duration} ms`} color="#858585" />
 				)}
 				{size != null && (
 					<DetailInline label="大小" value={humanBytes(size)} color="#858585" />

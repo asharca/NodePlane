@@ -168,7 +168,7 @@ func ExportFilteredNodes(ctx context.Context, p *ExportNodesParams) (*ExportNode
 	sortMode := strings.ToLower(strings.TrimSpace(p.Sort))
 	if sortMode == "" {
 		sortMode = "score"
-	} else if sortMode != "score" && sortMode != "speed_desc" && sortMode != "latency_asc" {
+	} else if sortMode != "score" && sortMode != "ai_clean" && sortMode != "speed_desc" && sortMode != "latency_asc" {
 		return nil, errs.B().Code(errs.InvalidArgument).Msg(fmt.Sprintf("invalid sort %q", sortMode)).Err()
 	}
 

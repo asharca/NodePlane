@@ -1,5 +1,5 @@
 {
-  "title": "使用指南",
-  "defaultOpen": true,
-  "pages": ["overview", "portal-quickstart", "portal-toggle"]
+	"title": "使用指南",
+	"defaultOpen": true,
+	"pages": ["overview", "portal-quickstart", "portal-toggle"]
 }

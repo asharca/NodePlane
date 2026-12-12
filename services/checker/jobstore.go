@@ -187,12 +187,14 @@ func (s *jobStore) insertResult(ctx context.Context, jobID, nodeID string, proxy
 	}
 	_, err := db.Exec(ctx, `
 		INSERT INTO check_results
-		  (id, job_id, node_id, node_name, node_type, node_config, checked_at, alive, latency_ms, speed_kbps, upload_speed_kbps, country, ip,
-		   platforms, traffic_bytes)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		  (id, job_id, node_id, node_name, node_type, node_config, checked_at, alive, latency_ms, jitter_ms, packet_loss_pct,
+		   speed_kbps, upload_speed_kbps, speed_tested, upload_tested, country, ip,
+		   ip_hosting, ip_proxy, ip_isp, platforms, traffic_bytes)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 	`, uuid.New().String(), jobID, nodeID, res.NodeName, nodeType, nodeConfigJSON, time.Now(),
-		res.Alive, res.LatencyMs, res.SpeedKbps, res.UploadSpeedKbps, res.Country, res.IP,
-		platformsJSON, res.TrafficBytes,
+		res.Alive, res.LatencyMs, res.JitterMs, res.PacketLossPct,
+		res.SpeedKbps, res.UploadSpeedKbps, res.SpeedTested, res.UploadTested, res.Country, res.IP,
+		res.IPHosting, res.IPProxy, res.IPISP, platformsJSON, res.TrafficBytes,
 	)
 	return err
 }
@@ -259,7 +261,7 @@ func (s *jobStore) loadInheritanceBaseline(ctx context.Context, subscriptionID s
 			       cr.country, cr.platforms, cr.checked_at
 			FROM check_results cr
 			JOIN check_jobs cj ON cj.id = cr.job_id
-			WHERE cj.subscription_id = $1
+			WHERE cj.subscription_id = $1 AND cr.checked_at >= NOW() - INTERVAL '7 days'
 		),
 		spd AS (
 			SELECT DISTINCT ON (node_key) node_key, speed_kbps

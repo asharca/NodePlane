@@ -14,9 +14,7 @@ export function groupSourceLabel(
 	if (group.kind === "node") return "直连分享链接";
 	try {
 		const url = new URL(group.url);
-		return ["https:", "http:"].includes(url.protocol)
-			? url.host
-			: "远程订阅";
+		return ["https:", "http:"].includes(url.protocol) ? url.host : "远程订阅";
 	} catch {
 		return "远程订阅";
 	}

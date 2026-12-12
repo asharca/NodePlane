@@ -12,6 +12,7 @@ type Service struct{}
 type collectorRuntime struct {
 	tracker      *trafficTracker
 	hy2Tracker   *hysteriaStatsTracker
+	stickyGuard  *stickyPinGuard
 	dnsResolver  *dnsIPResolver
 	nfCollector  *netflowCollector
 	configNotify chan struct{}
@@ -30,6 +31,7 @@ func initService() (*Service, error) {
 	rt := &collectorRuntime{
 		tracker:      newTrafficTracker(),
 		hy2Tracker:   newHysteriaStatsTracker(),
+		stickyGuard:  newStickyPinGuard(),
 		dnsResolver:  dnsResolver,
 		nfCollector:  newNetflowCollector(dnsResolver),
 		configNotify: make(chan struct{}, 1),
@@ -131,11 +133,11 @@ func (s *collectorRuntime) runClaudeBreakerLoop(ctx context.Context) {
 		tickCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		cfg, secret := loadActiveGatewayConfig(tickCtx)
-		if !cfg.ClaudeGuardEnabled {
-			return
-		}
 		client := newMihomoClient(cfg.MihomoAPIURL, secret)
-		_, _ = reconcileClaudeFailClosed(tickCtx, client, cfg)
+		if cfg.ClaudeGuardEnabled {
+			_, _ = reconcileClaudeFailClosed(tickCtx, client, cfg)
+		}
+		s.stickyGuard.checkOnce(tickCtx, client, defaultStickyWatchGroups)
 	}
 
 	checkOnce()

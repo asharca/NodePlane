@@ -5,6 +5,7 @@ import type { gateway } from "@/lib/client.gen";
 import { OverseaAccessScreen } from "@/routes/oversea-access";
 import { PortalScreen } from "@/routes/portal";
 
+const mockUseMe = vi.fn();
 const mockUsePortalMe = vi.fn();
 const mockApplyMutate = vi.fn();
 const mockToggleMutate = vi.fn();
@@ -32,6 +33,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 vi.mock("@/queries", () => ({
+	useMe: () => mockUseMe(),
 	useAuthConfig: () => ({
 		data: {
 			oidc_enabled: true,
@@ -70,7 +72,22 @@ function renderWithQC(ui: React.ReactElement) {
 
 describe("Overseas employee portal & admin approval screens", () => {
 	beforeEach(() => {
+		mockUseMe.mockReturnValue({
+			data: {
+				user_id: "admin-1",
+				username: "admin",
+				email: "admin@rhdata.cn",
+				display_name: "管理员张三",
+				role: "admin",
+				auth_provider: "oidc",
+			},
+		});
 		mockUsePortalMe.mockReset();
+		mockUsePortalMe.mockReturnValue({
+			data: undefined,
+			isLoading: false,
+			isError: false,
+		});
 		mockApplyMutate.mockReset();
 		mockToggleMutate.mockReset();
 		mockCancelMutate.mockReset();
@@ -127,12 +144,15 @@ describe("Overseas employee portal & admin approval screens", () => {
 
 		const reasonBox = screen.getByPlaceholderText(/查阅海外技术文档/);
 		fireEvent.click(screen.getByLabelText(/遵义服务器/));
-		fireEvent.change(reasonBox, { target: { value: "需要查 GitHub 文档并连测试库" } });
+		fireEvent.change(reasonBox, {
+			target: { value: "需要查 GitHub 文档并连测试库" },
+		});
 		fireEvent.click(screen.getByRole("button", { name: "提交开通申请" }));
 
 		expect(mockApplyMutate).toHaveBeenCalledTimes(1);
 		expect(mockApplyMutate.mock.calls[0][0]).toEqual({
 			device_ip: "192.168.10.55",
+			device_name: "张三 MacBook",
 			duration: "today",
 			reason: "需要查 GitHub 文档并连测试库",
 			request_oversea: true,
@@ -166,6 +186,7 @@ describe("Overseas employee portal & admin approval screens", () => {
 					user_display_name: "张三",
 					user_email: "",
 					device_ip: "10.0.1.8",
+					device_name: "",
 					mac_address: "",
 					site: "遵义",
 					router_device: "zhuhailu",
@@ -191,7 +212,10 @@ describe("Overseas employee portal & admin approval screens", () => {
 		renderWithQC(<PortalScreen />);
 		expect(screen.getByText("申请审批中")).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "撤回申请" }));
-		expect(mockCancelMutate).toHaveBeenCalledWith("req-123", expect.any(Object));
+		expect(mockCancelMutate).toHaveBeenCalledWith(
+			"req-123",
+			expect.any(Object),
+		);
 	});
 
 	it("renders toggle switch for approved device grant", () => {
@@ -219,6 +243,7 @@ describe("Overseas employee portal & admin approval screens", () => {
 					user_display_name: "张三",
 					user_email: "",
 					device_ip: "192.168.10.55",
+					device_name: "张三 PC",
 					mac_address: "",
 					site: "贵阳",
 					router_device: "guiyang",
@@ -290,6 +315,7 @@ describe("Overseas employee portal & admin approval screens", () => {
 						user_display_name: "王五",
 						user_email: "wangwu@rhzy.ai",
 						device_ip: "192.168.11.66",
+						device_name: "",
 						mac_address: "",
 						site: "贵阳",
 						router_device: "guiyang",
@@ -329,6 +355,83 @@ describe("Overseas employee portal & admin approval screens", () => {
 					grant_oversea: true,
 					grant_zunyi_server: true,
 				},
+			},
+			expect.any(Object),
+		);
+	});
+
+	it("allows admin to add/apply machine attributed to the current admin", () => {
+		mockUsePortalMe.mockReturnValue({
+			data: {
+				user: {
+					user_id: "admin-1",
+					username: "admin",
+					display_name: "管理员张三",
+					email: "admin@rhdata.cn",
+					role: "admin",
+				},
+				detected_device: {
+					ip: "192.168.10.107",
+					is_office_lan: true,
+					site: "贵阳",
+					router_device: "guiyang",
+					device_name: "管理员 Mac",
+					mac_address: "",
+				},
+				current_grant: null as unknown as gateway.OverseaAccessGrant,
+				pending_request: null as unknown as gateway.OverseaAccessRequest,
+				my_grants: [],
+				my_requests: [],
+			} satisfies gateway.PortalMeResponse,
+			isLoading: false,
+			isError: false,
+		});
+		mockUseAdminOverview.mockReturnValue({
+			data: {
+				stats: {
+					pending_count: 0,
+					active_count: 0,
+					total_grants: 0,
+					failed_syncs: 0,
+					ros_ready: true,
+				},
+				pending_requests: [],
+				recent_requests: [],
+				grants: [],
+				audit_logs: [],
+			} satisfies gateway.AdminOverseasOverviewResponse,
+			isLoading: false,
+			isError: false,
+		});
+
+		renderWithQC(<OverseaAccessScreen />);
+
+		fireEvent.click(
+			screen.getAllByRole("button", { name: "申请 / 添加机器" })[0],
+		);
+		expect(screen.getByText(/机器归属管理员：管理员张三/)).toBeTruthy();
+
+		fireEvent.change(screen.getByPlaceholderText(/例如 192.168.10.55/), {
+			target: { value: "10.0.10.88" },
+		});
+		fireEvent.change(screen.getByPlaceholderText(/我的工作机/), {
+			target: { value: "遵义测试服务器" },
+		});
+		fireEvent.change(screen.getByPlaceholderText(/简要说明需要开通/), {
+			target: { value: "调试镜像拉取" },
+		});
+
+		fireEvent.click(
+			screen.getByRole("button", { name: "提交申请（归属本人）" }),
+		);
+		expect(mockApplyMutate).toHaveBeenCalledWith(
+			{
+				device_ip: "10.0.10.88",
+				device_name: "遵义测试服务器",
+				duration: "today",
+				reason: "调试镜像拉取",
+				request_oversea: true,
+				request_zunyi_server: false,
 			},
 			expect.any(Object),
 		);

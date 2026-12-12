@@ -7,7 +7,10 @@ export default defineEventHandler(async (event) => {
 	const hasBody = ["POST", "PUT", "PATCH", "DELETE"].includes(event.req.method);
 	const body = hasBody ? await readRawBody(event) : undefined;
 
-	const forwardedHost = getHeader(event, "x-forwarded-host") || getHeader(event, "host") || event.url.host;
+	const forwardedHost =
+		getHeader(event, "x-forwarded-host") ||
+		getHeader(event, "host") ||
+		event.url.host;
 	const forwardedProto =
 		getHeader(event, "x-forwarded-proto") ||
 		event.url.protocol.replace(/:$/, "") ||

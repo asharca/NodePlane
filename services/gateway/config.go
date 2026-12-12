@@ -25,13 +25,13 @@ func defaultGatewayConfig() (GatewayConfig, string) {
 		MihomoAPIURL:          apiURL,
 		HasSecret:             secret != "",
 		AutoRefreshAfterCheck: true,
-		AutoRefreshProviders:  []string{"Pool-Relay", "Pool-AI", "Pool-Fast", "Pool-General", "Rhzy"},
+		AutoRefreshProviders:  []string{"Pool-Relay", "Pool-Google-AI-US", "Pool-Google-AI-Alt", "Pool-AI", "Pool-Fast", "Pool-General", "Rhzy"},
 		ClaudeGuardEnabled:    true,
 		ClaudeGroupName:       "Claude",
 		ResidentialGroupName:  "住宅IP",
 		ResidentialProxyNames: []string{"🏠静态住宅ip", "住宅IP"},
-		CelerityPanelURL:      "https://oversea.rhzy.ai",
-		TrafficRetentionDays:  14,
+		CelerityPanelURL:      "",
+		TrafficRetentionDays:  0, // 0 = unlimited retention (no automatic purge)
 		ConfigEditable:        isConfigEditable(),
 		ConfigPath:            mihomoConfigPath(),
 	}, secret
@@ -86,7 +86,7 @@ func loadUserGatewayConfig(ctx context.Context, userID string) (GatewayConfig, s
 		cfg.ResidentialGroupName = strings.TrimSpace(resGroup)
 	}
 	cfg.CelerityPanelURL = strings.TrimSpace(celerityURL)
-	if retentionDays > 0 {
+	if retentionDays >= 0 {
 		cfg.TrafficRetentionDays = retentionDays
 	}
 	cfg.ConfigEditable = isConfigEditable()
@@ -123,13 +123,12 @@ func loadActiveCollectorTarget(ctx context.Context) (apiURL, secret string, rete
 		if strings.TrimSpace(dbSecret) != "" {
 			secret = strings.TrimSpace(dbSecret)
 		}
-		if dbDays > 0 {
+		if dbDays >= 0 {
 			retentionDays = dbDays
 		}
 	}
 	return apiURL, secret, retentionDays
 }
-
 func loadActiveGatewayConfig(ctx context.Context) (GatewayConfig, string) {
 	var userID string
 	err := db.QueryRow(ctx, `

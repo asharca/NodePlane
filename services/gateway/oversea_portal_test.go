@@ -410,10 +410,122 @@ func TestAdminUpsertGrantPinsDHCPStaticLeaseAndCommentFallback(t *testing.T) {
 	if !grant.ROSSynced {
 		t.Fatalf("expected ROSSynced=true, got %+v", grant)
 	}
-	if len(pinCalls) != 1 || pinCalls[0] != "guiyang:"+testIP+":"+testIP {
-		t.Fatalf("expected DHCP static lease pin with fallback IP comment, got %v", pinCalls)
+	if grant.UserID != adminUID || grant.UserDisplayName != "管理员" {
+		t.Fatalf("expected grant owned by operating admin %q ('管理员'), got %q (%q)", adminUID, grant.UserID, grant.UserDisplayName)
+	}
+	if len(pinCalls) != 1 || pinCalls[0] != "guiyang:"+testIP+":admin" {
+		t.Fatalf("expected DHCP static lease pin with admin ASCII fallback comment, got %v", pinCalls)
+	}
+	var aliasOwnerID, aliasCustomName string
+	if err := db.QueryRow(ctx, `SELECT owner_user_id, custom_name FROM gateway_device_aliases WHERE ip = $1`, testIP).Scan(&aliasOwnerID, &aliasCustomName); err != nil {
+		t.Fatalf("query alias: %v", err)
+	}
+	if aliasOwnerID != adminUID || aliasCustomName != "管理员 · 杜松" {
+		t.Fatalf("unexpected device alias binding: owner=%q custom=%q", aliasOwnerID, aliasCustomName)
 	}
 
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+}
+
+func TestAdminApplyMachineBelongsToAdminAndSelfApproves(t *testing.T) {
+	if db == nil {
+		t.Skip("no DB available")
+	}
+	ctx := context.Background()
+	testIP := "10.0.10.244"
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
+	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)
+
+	var syncCalls []string
+	origSync := syncIPToROSListFn
+	origRemove := removeIPFromROSListFn
+	origPin := pinDHCPStaticLeaseFn
+	syncIPToROSListFn = func(_ context.Context, routerDevice, listName, ip, _ string, _ *time.Time) error {
+		syncCalls = append(syncCalls, routerDevice+":"+listName+":"+ip)
+		return nil
+	}
+	removeIPFromROSListFn = func(_ context.Context, _, _, _ string) error { return nil }
+	pinDHCPStaticLeaseFn = func(_ context.Context, _, _, _ string) error { return nil }
+	defer func() {
+		syncIPToROSListFn = origSync
+		removeIPFromROSListFn = origRemove
+		pinDHCPStaticLeaseFn = origPin
+	}()
+
+	adminUID := "admin-self-apply-test"
+	et.OverrideAuthInfo(auth.UID(adminUID), &authsvc.UserClaims{
+		UserID:      adminUID,
+		Username:    "admin",
+		DisplayName: "管理员",
+		Email:       "admin@rhdata.cn",
+		Role:        "admin",
+	})
+
+	reqResp, err := ApplyOverseasAccess(ctx, &ApplyOverseasParams{
+		DeviceIP:           testIP,
+		DeviceName:         "遵义测试机",
+		Duration:           "7d",
+		Reason:             "管理员新增测试机申请访问",
+		RequestOversea:     true,
+		RequestZunyiServer: true,
+	})
+	if err != nil {
+		t.Fatalf("ApplyOverseasAccess failed: %v", err)
+	}
+	if reqResp.UserID != adminUID || reqResp.Status != "pending" {
+		t.Fatalf("unexpected admin apply response: %+v", reqResp)
+	}
+	if reqResp.DeviceName != "管理员 · 遵义测试机" {
+		t.Fatalf("expected DeviceName '管理员 · 遵义测试机', got %q", reqResp.DeviceName)
+	}
+
+	var ownerUID, ownerDisp, customName string
+	if err := db.QueryRow(ctx, `
+		SELECT owner_user_id, owner_display_name, custom_name
+		FROM gateway_device_aliases WHERE ip = $1
+	`, testIP).Scan(&ownerUID, &ownerDisp, &customName); err != nil {
+		t.Fatalf("query gateway_device_aliases: %v", err)
+	}
+	if ownerUID != adminUID || ownerDisp != "管理员" || customName != "管理员 · 遵义测试机" {
+		t.Fatalf("unexpected alias row: uid=%q disp=%q custom=%q", ownerUID, ownerDisp, customName)
+	}
+
+	// Admin self-approves their pending application.
+	revResp, err := AdminReviewOverseasRequest(ctx, reqResp.ID, &AdminReviewRequestParams{
+		Approve:          true,
+		GrantOversea:     true,
+		GrantZunyiServer: true,
+		Note:             "自审通过",
+	})
+	if err != nil {
+		t.Fatalf("self-approve failed: %v", err)
+	}
+	if revResp.Status != "approved" || len(syncCalls) != 2 {
+		t.Fatalf("unexpected self-approve result: %+v syncCalls=%v", revResp, syncCalls)
+	}
+
+	overview, err := AdminListOverseasOverview(ctx)
+	if err != nil {
+		t.Fatalf("AdminListOverseasOverview failed: %v", err)
+	}
+	var foundGrant bool
+	for _, g := range overview.Grants {
+		if g.DeviceIP == testIP {
+			foundGrant = true
+			if g.UserID != adminUID || g.DeviceName != "管理员 · 遵义测试机" {
+				t.Fatalf("unexpected overview grant: %+v", g)
+			}
+		}
+	}
+	if !foundGrant {
+		t.Fatalf("expected grant for %s in AdminListOverseasOverview", testIP)
+	}
+
+	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_requests WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_access_grants WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM oversea_audit_logs WHERE device_ip = $1`, testIP)
 	_, _ = db.Exec(ctx, `DELETE FROM gateway_device_aliases WHERE ip = $1`, testIP)

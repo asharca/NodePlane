@@ -7,6 +7,7 @@ import {
 	summarizeGroups,
 } from "./group-view";
 import { getWorkspacePage } from "./navigation";
+
 const groups = [
 	{
 		id: "one",
@@ -90,6 +91,7 @@ describe("group presentation", () => {
 	});
 	it("keeps settings subroutes active without matching unrelated prefixes", () => {
 		expect(getWorkspacePage("/settings/account").id).toBe("settings");
+		expect(getWorkspacePage("/users").id).toBe("users");
 		expect(getWorkspacePage("/rules").id).toBe("rules");
 		expect(getWorkspacePage("/settings-other").id).toBe("groups");
 	});

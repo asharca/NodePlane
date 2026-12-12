@@ -9,11 +9,14 @@ import (
 	"time"
 )
 
+// defaultBrowserUA is applied when a rule or speed probe omits User-Agent so
+// Go's default "Go-http-client/1.1" does not trigger trivial WAF blocks.
+const defaultBrowserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36"
+
 // Maximum body bytes captured for the debug trace. Larger responses are
 // truncated (with a marker appended) so the UI doesn't try to render
 // hundreds of MB into the trace JSON.
 const maxDebugBodyBytes = 1024 * 1024 // 1 MB
-
 // httpRequestResult is the canonical result of a tracked HTTP request inside a rule engine.
 type httpRequestResult struct {
 	Status   int
@@ -47,10 +50,16 @@ func trackedHTTPRequest(ctx context.Context, client *http.Client, method, url st
 		}
 		return httpRequestResult{Err: err}
 	}
+	hasUA := false
 	for k, v := range headers {
+		if strings.EqualFold(k, "User-Agent") {
+			hasUA = true
+		}
 		req.Header.Set(k, v)
 	}
-
+	if !hasUA {
+		req.Header.Set("User-Agent", defaultBrowserUA)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		if dr != nil {

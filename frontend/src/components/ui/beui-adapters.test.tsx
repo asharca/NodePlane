@@ -1,20 +1,23 @@
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Mock motion to avoid framer-motion runtime in tests
 vi.mock("motion/react", async () => {
-	const actual = await vi.importActual<typeof import("motion/react")>("motion/react");
+	const actual =
+		await vi.importActual<typeof import("motion/react")>("motion/react");
 	return {
 		...actual,
 		useReducedMotion: () => true,
-		AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+		AnimatePresence: ({ children }: { children: React.ReactNode }) => (
+			<>{children}</>
+		),
 	};
 });
 
 import { Button } from "./button";
+import { Checkbox } from "./checkbox";
 import { Progress } from "./progress";
 import { Switch } from "./switch";
-import { Checkbox } from "./checkbox";
 
 afterEach(cleanup);
 
@@ -42,7 +45,11 @@ describe("Progress", () => {
 
 	it("clamps value to 0-100", () => {
 		render(<Progress value={150} label="Over" />);
-		expect(screen.getByRole("progressbar", { name: "Over" }).getAttribute("aria-valuenow")).toBe("100");
+		expect(
+			screen
+				.getByRole("progressbar", { name: "Over" })
+				.getAttribute("aria-valuenow"),
+		).toBe("100");
 	});
 });
 
@@ -62,7 +69,11 @@ describe("Checkbox", () => {
 	it("calls onCheckedChange when clicked", () => {
 		const onChange = vi.fn();
 		render(
-			<Checkbox checked={false} onCheckedChange={onChange} label="Accept terms" />,
+			<Checkbox
+				checked={false}
+				onCheckedChange={onChange}
+				label="Accept terms"
+			/>,
 		);
 		const cb = screen.getByRole("checkbox");
 		fireEvent.click(cb);
