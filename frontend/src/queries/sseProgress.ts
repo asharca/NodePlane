@@ -15,6 +15,8 @@ export interface SSEProgress {
 	enabled?: boolean;
 	alive?: boolean;
 	latency_ms?: number;
+	jitter_ms?: number;
+	packet_loss_pct?: number;
 	speed_kbps?: number;
 	upload_speed_kbps?: number;
 	country?: string;

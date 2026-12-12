@@ -125,6 +125,8 @@ func resolveRange(raw string) (since time.Time, bucketSeconds int) {
 	return since, bucketSeconds
 }
 
+const mihomoDirectCond = "LOWER(outbound) IN ('direct', '直连')"
+
 func buildTrafficWhere(p *TrafficRangeParams) (clause string, args []any, since time.Time, bucketSeconds int) {
 	rangeVal := ""
 	if p != nil {
@@ -151,6 +153,12 @@ func buildTrafficWhere(p *TrafficRangeParams) (clause string, args []any, since 
 		conds = append(conds, fmt.Sprintf("%s = $%d", col, len(args)))
 	}
 	if p != nil {
+		switch strings.ToLower(strings.TrimSpace(p.Route)) {
+		case "mihomo_direct":
+			conds = append(conds, mihomoDirectCond)
+		case "overseas", "mihomo_overseas":
+			conds = append(conds, "NOT ("+mihomoDirectCond+")")
+		}
 		addEq("source_ip", p.SourceIP)
 		addEq("host", p.Host)
 		addEq("outbound", p.Outbound)
@@ -164,7 +172,8 @@ func buildNetflowWhere(p *TrafficRangeParams) (clause string, args []any, eligib
 	rangeVal := ""
 	if p != nil {
 		rangeVal = p.Range
-		if strings.EqualFold(strings.TrimSpace(p.Route), "overseas") {
+		switch strings.ToLower(strings.TrimSpace(p.Route)) {
+		case "overseas", "mihomo_overseas", "mihomo_direct":
 			return "", nil, false
 		}
 		if strings.TrimSpace(p.Outbound) != "" || strings.TrimSpace(p.RuleGroup) != "" || strings.TrimSpace(p.Process) != "" {
@@ -191,22 +200,25 @@ func buildNetflowWhere(p *TrafficRangeParams) (clause string, args []any, eligib
 	return strings.Join(conds, " AND "), args, true
 }
 type TrafficSummaryResponse struct {
-	Range                 string  `json:"range"`
-	UploadBytes           int64   `json:"upload_bytes"`
-	DownloadBytes         int64   `json:"download_bytes"`
-	ConnHits              int64   `json:"conn_hits"`
-	DomesticUploadBytes   int64   `json:"domestic_upload_bytes"`
-	DomesticDownloadBytes int64   `json:"domestic_download_bytes"`
-	DomesticBytes         int64   `json:"domestic_bytes"`
-	OverseasUploadBytes   int64   `json:"overseas_upload_bytes"`
-	OverseasDownloadBytes int64   `json:"overseas_download_bytes"`
-	OverseasBytes         int64   `json:"overseas_bytes"`
-	DistinctHosts         int64   `json:"distinct_hosts"`
-	DistinctNodes         int64   `json:"distinct_outbounds"`
-	TopOutbound           string  `json:"top_outbound"`
-	TopRuleGroup          string  `json:"top_rule_group"`
-	RetentionDays         int     `json:"retention_days"`
-	ApproxTableMB         float64 `json:"approx_table_mb"`
+	Range                     string  `json:"range"`
+	UploadBytes               int64   `json:"upload_bytes"`
+	DownloadBytes             int64   `json:"download_bytes"`
+	ConnHits                  int64   `json:"conn_hits"`
+	DomesticUploadBytes       int64   `json:"domestic_upload_bytes"`
+	DomesticDownloadBytes     int64   `json:"domestic_download_bytes"`
+	DomesticBytes             int64   `json:"domestic_bytes"`
+	MihomoDirectUploadBytes   int64   `json:"mihomo_direct_upload_bytes"`
+	MihomoDirectDownloadBytes int64   `json:"mihomo_direct_download_bytes"`
+	MihomoDirectBytes         int64   `json:"mihomo_direct_bytes"`
+	OverseasUploadBytes       int64   `json:"overseas_upload_bytes"`
+	OverseasDownloadBytes     int64   `json:"overseas_download_bytes"`
+	OverseasBytes             int64   `json:"overseas_bytes"`
+	DistinctHosts             int64   `json:"distinct_hosts"`
+	DistinctNodes             int64   `json:"distinct_outbounds"`
+	TopOutbound               string  `json:"top_outbound"`
+	TopRuleGroup              string  `json:"top_rule_group"`
+	RetentionDays             int     `json:"retention_days"`
+	ApproxTableMB             float64 `json:"approx_table_mb"`
 }
 
 //encore:api auth method=GET path=/gateway/traffic/summary
@@ -230,17 +242,19 @@ func queryTrafficSummary(ctx context.Context, userID string, p *TrafficRangePara
 	where, args, _, _ := buildTrafficWhere(p)
 	nfWhere, nfArgs, nfEligible := buildNetflowWhere(p)
 
-	var overseasUp, overseasDown, overseasHits, hosts, outbounds int64
+	var overseasUp, overseasDown, mihomoDirectUp, mihomoDirectDown, overseasHits, hosts, outbounds int64
 	var topOutbound, topRuleGroup string
 	if includeOverseas {
 		if err := db.QueryRow(ctx, `
-			SELECT COALESCE(SUM(upload_bytes), 0),
-			       COALESCE(SUM(download_bytes), 0),
+			SELECT COALESCE(SUM(CASE WHEN NOT (`+mihomoDirectCond+`) THEN upload_bytes ELSE 0 END), 0),
+			       COALESCE(SUM(CASE WHEN NOT (`+mihomoDirectCond+`) THEN download_bytes ELSE 0 END), 0),
+			       COALESCE(SUM(CASE WHEN `+mihomoDirectCond+` THEN upload_bytes ELSE 0 END), 0),
+			       COALESCE(SUM(CASE WHEN `+mihomoDirectCond+` THEN download_bytes ELSE 0 END), 0),
 			       COALESCE(SUM(conn_hits), 0),
 			       COUNT(DISTINCT NULLIF(host, '')),
 			       COUNT(DISTINCT outbound)
 			FROM traffic_minute_stats
-			WHERE `+where, args...).Scan(&overseasUp, &overseasDown, &overseasHits, &hosts, &outbounds); err != nil {
+			WHERE `+where, args...).Scan(&overseasUp, &overseasDown, &mihomoDirectUp, &mihomoDirectDown, &overseasHits, &hosts, &outbounds); err != nil {
 			return nil, errs.B().Code(errs.Internal).Msg("failed to summarize traffic").Err()
 		}
 		_ = db.QueryRow(ctx, `
@@ -295,32 +309,36 @@ func queryTrafficSummary(ctx context.Context, userID string, p *TrafficRangePara
 		rng = p.Range
 	}
 	return &TrafficSummaryResponse{
-		Range:                 rng,
-		UploadBytes:           overseasUp + domUp,
-		DownloadBytes:         overseasDown + domDown,
-		ConnHits:              overseasHits + domHits,
-		DomesticUploadBytes:   domUp,
-		DomesticDownloadBytes: domDown,
-		DomesticBytes:         domUp + domDown,
-		OverseasUploadBytes:   overseasUp,
-		OverseasDownloadBytes: overseasDown,
-		OverseasBytes:         overseasUp + overseasDown,
-		DistinctHosts:         hosts,
-		DistinctNodes:         outbounds,
-		TopOutbound:           topOutbound,
-		TopRuleGroup:          topRuleGroup,
-		RetentionDays:         cfg.TrafficRetentionDays,
-		ApproxTableMB:         float64(tableBytes+nfTableBytes) / (1024 * 1024),
+		Range:                     rng,
+		UploadBytes:               overseasUp + mihomoDirectUp + domUp,
+		DownloadBytes:             overseasDown + mihomoDirectDown + domDown,
+		ConnHits:                  overseasHits + domHits,
+		DomesticUploadBytes:       domUp,
+		DomesticDownloadBytes:     domDown,
+		DomesticBytes:             domUp + domDown,
+		MihomoDirectUploadBytes:   mihomoDirectUp,
+		MihomoDirectDownloadBytes: mihomoDirectDown,
+		MihomoDirectBytes:         mihomoDirectUp + mihomoDirectDown,
+		OverseasUploadBytes:       overseasUp,
+		OverseasDownloadBytes:     overseasDown,
+		OverseasBytes:             overseasUp + overseasDown,
+		DistinctHosts:             hosts,
+		DistinctNodes:             outbounds,
+		TopOutbound:               topOutbound,
+		TopRuleGroup:              topRuleGroup,
+		RetentionDays:             cfg.TrafficRetentionDays,
+		ApproxTableMB:             float64(tableBytes+nfTableBytes) / (1024 * 1024),
 	}, nil
 }
 
 type TrafficSeriesPoint struct {
-	Timestamp     string `json:"timestamp"`
-	UploadBytes   int64  `json:"upload_bytes"`
-	DownloadBytes int64  `json:"download_bytes"`
-	ConnHits      int64  `json:"conn_hits"`
-	DomesticBytes int64  `json:"domestic_bytes"`
-	OverseasBytes int64  `json:"overseas_bytes"`
+	Timestamp         string `json:"timestamp"`
+	UploadBytes       int64  `json:"upload_bytes"`
+	DownloadBytes     int64  `json:"download_bytes"`
+	ConnHits          int64  `json:"conn_hits"`
+	DomesticBytes     int64  `json:"domestic_bytes"`
+	MihomoDirectBytes int64  `json:"mihomo_direct_bytes"`
+	OverseasBytes     int64  `json:"overseas_bytes"`
 }
 
 type TrafficTimeseriesResponse struct {
@@ -385,7 +403,9 @@ func queryTrafficTimeseries(ctx context.Context, p *TrafficRangeParams) (*Traffi
 			SELECT (to_timestamp(floor(extract(epoch from bucket_ts) / `+stepParam+`) * `+stepParam+`) AT TIME ZONE 'UTC') AS bucket,
 			       SUM(upload_bytes),
 			       SUM(download_bytes),
-			       SUM(conn_hits)
+			       SUM(conn_hits),
+			       SUM(CASE WHEN `+mihomoDirectCond+` THEN upload_bytes + download_bytes ELSE 0 END),
+			       SUM(CASE WHEN NOT (`+mihomoDirectCond+`) THEN upload_bytes + download_bytes ELSE 0 END)
 			FROM traffic_minute_stats
 			WHERE `+where+`
 			GROUP BY bucket
@@ -396,8 +416,8 @@ func queryTrafficTimeseries(ctx context.Context, p *TrafficRangeParams) (*Traffi
 		}
 		for rows.Next() {
 			var ts time.Time
-			var up, down, hits int64
-			if err := rows.Scan(&ts, &up, &down, &hits); err != nil {
+			var up, down, hits, mihomoDirect, over int64
+			if err := rows.Scan(&ts, &up, &down, &hits, &mihomoDirect, &over); err != nil {
 				rows.Close()
 				return nil, errs.B().Code(errs.Internal).Msg("scan timeseries failed").Err()
 			}
@@ -405,7 +425,8 @@ func queryTrafficTimeseries(ctx context.Context, p *TrafficRangeParams) (*Traffi
 			pt.UploadBytes += up
 			pt.DownloadBytes += down
 			pt.ConnHits += hits
-			pt.OverseasBytes += up + down
+			pt.MihomoDirectBytes += mihomoDirect
+			pt.OverseasBytes += over
 		}
 		rows.Close()
 	}
@@ -466,16 +487,17 @@ type TrafficBreakdownParams struct {
 }
 
 type TrafficBreakdownRow struct {
-	Label         string `json:"label"`
-	DisplayName   string `json:"display_name,omitempty"`
-	Site          string `json:"site,omitempty"`
-	Detail        string `json:"detail,omitempty"`
-	UploadBytes   int64  `json:"upload_bytes"`
-	DownloadBytes int64  `json:"download_bytes"`
-	TotalBytes    int64  `json:"total_bytes"`
-	ConnHits      int64  `json:"conn_hits"`
-	DomesticBytes int64  `json:"domestic_bytes"`
-	OverseasBytes int64  `json:"overseas_bytes"`
+	Label             string `json:"label"`
+	DisplayName       string `json:"display_name,omitempty"`
+	Site              string `json:"site,omitempty"`
+	Detail            string `json:"detail,omitempty"`
+	UploadBytes       int64  `json:"upload_bytes"`
+	DownloadBytes     int64  `json:"download_bytes"`
+	TotalBytes        int64  `json:"total_bytes"`
+	ConnHits          int64  `json:"conn_hits"`
+	DomesticBytes     int64  `json:"domestic_bytes"`
+	MihomoDirectBytes int64  `json:"mihomo_direct_bytes"`
+	OverseasBytes     int64  `json:"overseas_bytes"`
 }
 
 type TrafficBreakdownResponse struct {
@@ -547,7 +569,9 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 			       SUM(upload_bytes) AS up,
 			       SUM(download_bytes) AS down,
 			       SUM(upload_bytes + download_bytes) AS total,
-			       SUM(conn_hits) AS hits
+			       SUM(conn_hits) AS hits,
+			       SUM(CASE WHEN `+mihomoDirectCond+` THEN upload_bytes + download_bytes ELSE 0 END) AS mihomo_direct,
+			       SUM(CASE WHEN NOT (`+mihomoDirectCond+`) THEN upload_bytes + download_bytes ELSE 0 END) AS over
 			FROM traffic_minute_stats
 			WHERE `+where+`
 			GROUP BY label
@@ -559,10 +583,9 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 		defer rows.Close()
 		for rows.Next() {
 			var r TrafficBreakdownRow
-			if err := rows.Scan(&r.Label, &r.UploadBytes, &r.DownloadBytes, &r.TotalBytes, &r.ConnHits); err != nil {
+			if err := rows.Scan(&r.Label, &r.UploadBytes, &r.DownloadBytes, &r.TotalBytes, &r.ConnHits, &r.MihomoDirectBytes, &r.OverseasBytes); err != nil {
 				return nil, errs.B().Code(errs.Internal).Msg("scan breakdown failed").Err()
 			}
-			r.OverseasBytes = r.TotalBytes
 			out = append(out, r)
 		}
 		return &TrafficBreakdownResponse{GroupBy: groupBy, Rows: out}, nil
@@ -581,7 +604,9 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 			       SUM(upload_bytes) AS up,
 			       SUM(download_bytes) AS down,
 			       SUM(upload_bytes + download_bytes) AS total,
-			       SUM(conn_hits) AS hits
+			       SUM(conn_hits) AS hits,
+			       SUM(CASE WHEN `+mihomoDirectCond+` THEN upload_bytes + download_bytes ELSE 0 END) AS mihomo_direct,
+			       SUM(CASE WHEN NOT (`+mihomoDirectCond+`) THEN upload_bytes + download_bytes ELSE 0 END) AS over
 			FROM traffic_minute_stats
 			WHERE `+where+`
 			GROUP BY label
@@ -592,8 +617,8 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 		}
 		for rows.Next() {
 			var label string
-			var up, down, total, hits int64
-			if err := rows.Scan(&label, &up, &down, &total, &hits); err != nil {
+			var up, down, total, hits, mihomoDirect, over int64
+			if err := rows.Scan(&label, &up, &down, &total, &hits, &mihomoDirect, &over); err != nil {
 				rows.Close()
 				return nil, errs.B().Code(errs.Internal).Msg("scan breakdown failed").Err()
 			}
@@ -606,7 +631,8 @@ func queryTrafficBreakdown(ctx context.Context, p *TrafficBreakdownParams) (*Tra
 			r.DownloadBytes += down
 			r.TotalBytes += total
 			r.ConnHits += hits
-			r.OverseasBytes += total
+			r.MihomoDirectBytes += mihomoDirect
+			r.OverseasBytes += over
 		}
 		rows.Close()
 	}

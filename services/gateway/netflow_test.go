@@ -639,4 +639,38 @@ func TestDomesticVsOverseasSplitQueriesAndActorDetail(t *testing.T) {
 	if hmDom != 21000 || hmOver != 12000 {
 		t.Fatalf("expected heatmap dom=21000 over=12000, got dom=%d over=%d", hmDom, hmOver)
 	}
+
+	// Mihomo DIRECT / 直连 traffic is split into mihomo_direct_bytes instead of overseas_bytes
+	if _, err := db.Exec(ctx, `
+		INSERT INTO traffic_minute_stats (bucket_ts, source_ip, host, outbound, rule_group, process, upload_bytes, download_bytes, conn_hits)
+		VALUES
+			($1, $2, 'cn.example.com', 'DIRECT', '国内直连', '', 500, 1500, 2),
+			($1, $2, 'cn2.example.com', '直连', '国内直连', '', 300, 700, 1)
+	`, nowBucket, ip1); err != nil {
+		t.Fatalf("insert mihomo direct traffic_minute_stats: %v", err)
+	}
+
+	sumSplit, err := queryTrafficSummary(ctx, "admin-route-split-test", &TrafficRangeParams{Range: "1h", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficSummary split failed: %v", err)
+	}
+	if sumSplit.DomesticBytes != 21000 || sumSplit.MihomoDirectBytes != 3000 || sumSplit.OverseasBytes != 12000 {
+		t.Fatalf("expected dom=21000 mihomo_direct=3000 over=12000, got %+v", sumSplit)
+	}
+
+	sumMD, err := queryTrafficSummary(ctx, "admin-route-split-test", &TrafficRangeParams{Range: "1h", Route: "mihomo_direct", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficSummary mihomo_direct failed: %v", err)
+	}
+	if sumMD.DomesticBytes != 0 || sumMD.MihomoDirectBytes != 3000 || sumMD.OverseasBytes != 0 {
+		t.Fatalf("expected mihomo_direct-only summary, got %+v", sumMD)
+	}
+
+	sumOver, err := queryTrafficSummary(ctx, "admin-route-split-test", &TrafficRangeParams{Range: "1h", Route: "overseas", SourceIP: ip1})
+	if err != nil {
+		t.Fatalf("queryTrafficSummary overseas failed: %v", err)
+	}
+	if sumOver.DomesticBytes != 0 || sumOver.MihomoDirectBytes != 0 || sumOver.OverseasBytes != 12000 {
+		t.Fatalf("expected overseas-only summary, got %+v", sumOver)
+	}
 }

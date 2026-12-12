@@ -517,6 +517,8 @@ export namespace checker {
         enabled: boolean
         alive: boolean
         "latency_ms": number
+        "jitter_ms": number
+        "packet_loss_pct": number
         "speed_kbps": number
         "upload_speed_kbps": number
         country: string
@@ -539,6 +541,8 @@ export namespace checker {
         enabled: boolean
         alive: boolean
         "latency_ms": number
+        "jitter_ms": number
+        "packet_loss_pct": number
         "speed_kbps": number
         "upload_speed_kbps": number
         country: string
@@ -1747,12 +1751,13 @@ export namespace gateway {
         "total_bytes": number
         "conn_hits": number
         "domestic_bytes": number
+        "mihomo_direct_bytes": number
         "overseas_bytes": number
     }
 
     export interface TrafficRangeParams {
         /**
-         * 1h, 6h, 24h, 7d, 14d
+         * 1h, 6h, 24h, 7d, 14d, 30d, 90d, 180d, 365d, all, or custom:<start>..<end>
          */
         Range: string
 
@@ -1774,6 +1779,7 @@ export namespace gateway {
         "download_bytes": number
         "conn_hits": number
         "domestic_bytes": number
+        "mihomo_direct_bytes": number
         "overseas_bytes": number
     }
 
@@ -1785,6 +1791,9 @@ export namespace gateway {
         "domestic_upload_bytes": number
         "domestic_download_bytes": number
         "domestic_bytes": number
+        "mihomo_direct_upload_bytes": number
+        "mihomo_direct_download_bytes": number
+        "mihomo_direct_bytes": number
         "overseas_upload_bytes": number
         "overseas_download_bytes": number
         "overseas_bytes": number

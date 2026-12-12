@@ -73,7 +73,7 @@ export const Route = createFileRoute("/traffic")({
 });
 
 type WorkspaceView = "overview" | "actors" | "live";
-type RouteFilter = "" | "domestic" | "overseas";
+type RouteFilter = "" | "domestic" | "mihomo_direct" | "overseas";
 
 const DIMENSIONS = [
 	{ id: "outbound", label: "出站节点" },
@@ -138,21 +138,25 @@ function formatBucketLabel(
 }
 function RouteSplitBar({
 	domesticBytes,
+	mihomoDirectBytes,
 	overseasBytes,
 	totalBytes,
 	label,
 }: {
 	domesticBytes: number;
+	mihomoDirectBytes: number;
 	overseasBytes: number;
 	totalBytes: number;
 	label: string;
 }) {
-	const sum = domesticBytes + overseasBytes;
+	const sum = domesticBytes + mihomoDirectBytes + overseasBytes;
 	if (sum <= 0 && totalBytes <= 0) {
 		return <span className="text-muted-foreground text-xs">—</span>;
 	}
 	const domPct = sum > 0 ? Math.round((domesticBytes / sum) * 100) : 0;
-	const overPct = sum > 0 ? 100 - domPct : 0;
+	const mihomoDirectPct =
+		sum > 0 ? Math.round((mihomoDirectBytes / sum) * 100) : 0;
+	const overPct = sum > 0 ? Math.max(0, 100 - domPct - mihomoDirectPct) : 0;
 
 	return (
 		<div className="space-y-1">
@@ -164,21 +168,33 @@ function RouteSplitBar({
 					<div
 						className="h-full bg-teal-500"
 						style={{ width: `${domPct}%` }}
-						title={`国内 · ROS: ${formatBytes(domesticBytes)}`}
+						title={`国内 · ROS 直连: ${formatBytes(domesticBytes)}`}
+					/>
+				)}
+				{mihomoDirectPct > 0 && (
+					<div
+						className="h-full bg-amber-500"
+						style={{ width: `${mihomoDirectPct}%` }}
+						title={`Mihomo 直连: ${formatBytes(mihomoDirectBytes)}`}
 					/>
 				)}
 				{overPct > 0 && (
 					<div
 						className="h-full bg-indigo-500"
 						style={{ width: `${overPct}%` }}
-						title={`国外 · Mihomo: ${formatBytes(overseasBytes)}`}
+						title={`Mihomo 国外: ${formatBytes(overseasBytes)}`}
 					/>
 				)}
 			</div>
-			<div className="flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
+			<div className="flex flex-wrap items-center justify-between gap-x-1.5 text-[10px] text-muted-foreground tabular-nums">
 				<span className="text-teal-700 dark:text-teal-400">
-					内 {domesticBytes > 0 ? formatBytes(domesticBytes) : "0"}
+					ROS {domesticBytes > 0 ? formatBytes(domesticBytes) : "0"}
 				</span>
+				{mihomoDirectBytes > 0 && (
+					<span className="text-amber-700 dark:text-amber-400">
+						直 {formatBytes(mihomoDirectBytes)}
+					</span>
+				)}
 				<span className="text-indigo-700 dark:text-indigo-400">
 					外 {overseasBytes > 0 ? formatBytes(overseasBytes) : "0"}
 				</span>
@@ -269,13 +285,17 @@ function TrafficPage() {
 	}, [devicesList]);
 
 	const domesticBytes = summary?.domestic_bytes ?? 0;
+	const mihomoDirectBytes = summary?.mihomo_direct_bytes ?? 0;
 	const overseasBytes = summary?.overseas_bytes ?? 0;
 	const totalTrafficBytes =
 		(summary?.download_bytes ?? 0) + (summary?.upload_bytes ?? 0);
-	const routeSum = domesticBytes + overseasBytes;
+	const routeSum = domesticBytes + mihomoDirectBytes + overseasBytes;
 	const domSharePct =
 		routeSum > 0 ? Math.round((domesticBytes / routeSum) * 100) : 0;
-	const overSharePct = routeSum > 0 ? 100 - domSharePct : 0;
+	const mihomoDirectSharePct =
+		routeSum > 0 ? Math.round((mihomoDirectBytes / routeSum) * 100) : 0;
+	const overSharePct =
+		routeSum > 0 ? Math.max(0, 100 - domSharePct - mihomoDirectSharePct) : 0;
 
 	const maxAccountTotal = Math.max(
 		1,
@@ -330,9 +350,11 @@ function TrafficPage() {
 			"流量路线",
 			routeFilter === "domestic"
 				? "国内 · ROS 直连"
-				: routeFilter === "overseas"
-					? "国外 · Mihomo"
-					: "",
+				: routeFilter === "mihomo_direct"
+					? "Mihomo 直连"
+					: routeFilter === "overseas"
+						? "Mihomo 国外"
+						: "",
 		],
 		["SourceIP", "来源 IP", filters.SourceIP],
 		["Host", "域名", filters.Host],
@@ -441,6 +463,7 @@ function TrafficPage() {
 		const downloadValues = points.map((p) => p.download_bytes);
 		const uploadValues = points.map((p) => p.upload_bytes);
 		const domesticValues = points.map((p) => p.domestic_bytes ?? 0);
+		const mihomoDirectValues = points.map((p) => p.mihomo_direct_bytes ?? 0);
 		const overseasValues = points.map((p) => p.overseas_bytes ?? 0);
 		return {
 			categories,
@@ -454,8 +477,14 @@ function TrafficPage() {
 								values: domesticValues,
 							},
 							{
+								id: "mihomo_direct",
+								name: "Mihomo 直连",
+								color: "#f59e0b",
+								values: mihomoDirectValues,
+							},
+							{
 								id: "overseas",
-								name: "国外代理 · Mihomo",
+								name: "Mihomo 国外",
 								color: "#6366f1",
 								values: overseasValues,
 							},
@@ -565,9 +594,10 @@ function TrafficPage() {
 				cell: (r) => (
 					<RouteSplitBar
 						domesticBytes={r.domestic_bytes ?? 0}
+						mihomoDirectBytes={r.mihomo_direct_bytes ?? 0}
 						overseasBytes={r.overseas_bytes ?? 0}
 						totalBytes={r.total_bytes}
-						label={`${r.label} 国内国外占比`}
+						label={`${r.label} 路线占比`}
 					/>
 				),
 			},
@@ -948,17 +978,22 @@ function TrafficPage() {
 						})}
 					</div>
 
-					{/* Inline Domestic vs Overseas split indicator */}
+					{/* Inline Domestic vs Mihomo Direct vs Mihomo Overseas split indicator */}
 					{routeSum > 0 && (
 						<div className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/60 px-3 py-1 text-[11px] tabular-nums md:inline-flex">
 							<span className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-400">
 								<span className="size-1.5 rounded-full bg-teal-500" />
-								国内 {formatBytes(domesticBytes)} ({domSharePct}%)
+								ROS 直连 {formatBytes(domesticBytes)} ({domSharePct}%)
+							</span>
+							<span className="text-muted-foreground/50">/</span>
+							<span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+								<span className="size-1.5 rounded-full bg-amber-500" />
+								Mihomo 直连 {formatBytes(mihomoDirectBytes)} ({mihomoDirectSharePct}%)
 							</span>
 							<span className="text-muted-foreground/50">/</span>
 							<span className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-400">
 								<span className="size-1.5 rounded-full bg-indigo-500" />
-								国外 {formatBytes(overseasBytes)} ({overSharePct}%)
+								Mihomo 国外 {formatBytes(overseasBytes)} ({overSharePct}%)
 							</span>
 						</div>
 					)}
@@ -1010,8 +1045,8 @@ function TrafficPage() {
 							</Alert>
 						)}
 
-						{/* 4 KPI cards highlighting Domestic vs Overseas split */}
-						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						{/* 5 KPI cards highlighting ROS Direct vs Mihomo Direct vs Mihomo Overseas */}
+						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
 							<Card size="compact" className="gap-1.5 p-4">
 								<div className="flex items-center justify-between text-muted-foreground text-xs">
 									<span>区间总流量</span>
@@ -1027,6 +1062,12 @@ function TrafficPage() {
 												<div
 													className="h-full bg-teal-500"
 													style={{ width: `${domSharePct}%` }}
+												/>
+											)}
+											{mihomoDirectSharePct > 0 && (
+												<div
+													className="h-full bg-amber-500"
+													style={{ width: `${mihomoDirectSharePct}%` }}
 												/>
 											)}
 											{overSharePct > 0 && (
@@ -1096,6 +1137,41 @@ function TrafficPage() {
 
 							<button
 								type="button"
+								aria-pressed={routeFilter === "mihomo_direct"}
+								onClick={() =>
+									setRouteFilter((prev) =>
+										prev === "mihomo_direct" ? "" : "mihomo_direct",
+									)
+								}
+								className={cn(
+									"flex flex-col gap-1.5 rounded-2xl border bg-background p-4 text-left transition-colors",
+									routeFilter === "mihomo_direct"
+										? "border-amber-500/50 bg-amber-500/[0.06] ring-1 ring-amber-500/20"
+										: "border-border hover:border-amber-500/35",
+								)}
+							>
+								<div className="flex w-full items-center justify-between text-xs">
+									<span className="inline-flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
+										<span className="size-2 rounded-full bg-amber-500" />
+										Mihomo 直连
+									</span>
+									<Router
+										className="size-3.5 text-amber-600/80 dark:text-amber-400/80"
+										aria-hidden="true"
+									/>
+								</div>
+								<p className="mt-0.5 font-semibold text-2xl tabular-nums">
+									{formatBytes(mihomoDirectBytes)}
+								</p>
+								<p className="text-muted-foreground text-xs tabular-nums">
+									↓ {formatBytes(summary?.mihomo_direct_download_bytes ?? 0)} · ↑{" "}
+									{formatBytes(summary?.mihomo_direct_upload_bytes ?? 0)}
+									{routeSum > 0 ? ` (${mihomoDirectSharePct}%)` : ""}
+								</p>
+							</button>
+
+							<button
+								type="button"
 								aria-pressed={routeFilter === "overseas"}
 								onClick={() =>
 									setRouteFilter((prev) =>
@@ -1112,7 +1188,7 @@ function TrafficPage() {
 								<div className="flex w-full items-center justify-between text-xs">
 									<span className="inline-flex items-center gap-1.5 font-medium text-indigo-700 dark:text-indigo-400">
 										<span className="size-2 rounded-full bg-indigo-500" />
-										国外流量 · Mihomo
+										Mihomo 国外
 									</span>
 									<Globe
 										className="size-3.5 text-indigo-600/80 dark:text-indigo-400/80"
@@ -1172,7 +1248,7 @@ function TrafficPage() {
 						<Panel
 							title={
 								seriesMode === "route"
-									? "流量趋势（国内 ROS 直连 / 国外 Mihomo）"
+									? "流量趋势（国内 ROS 直连 / Mihomo 直连 / Mihomo 国外）"
 									: "流量趋势（下载 / 上传）"
 							}
 							description={`按 ${Math.max(1, Math.round((tsQuery.data?.bucket_seconds ?? 60) / 60))} 分钟桶聚合 · 鼠标悬停查看各时段明细`}
@@ -1270,10 +1346,16 @@ function TrafficPage() {
 													国内 · ROS
 												</TabsTrigger>
 												<TabsTrigger
+													value="mihomo_direct"
+													className="px-2.5 py-1 text-xs"
+												>
+													Mihomo 直连
+												</TabsTrigger>
+												<TabsTrigger
 													value="overseas"
 													className="px-2.5 py-1 text-xs"
 												>
-													国外 · Mihomo
+													Mihomo 国外
 												</TabsTrigger>
 											</TabsList>
 										</Tabs>
